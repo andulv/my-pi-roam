@@ -1,8 +1,9 @@
 import { googlePlugin } from "./plugin.ts";
+import { UNNAMED } from "./services.ts";
 
 export const messages = googlePlugin.messages({
 	en: {
-		account: "Google account",
+		account: UNNAMED,
 		drive: "Google Drive",
 		client: "Google sign-in",
 		read: "Read files",
@@ -54,17 +55,35 @@ export const messages = googlePlugin.messages({
 		me: "me",
 		open: (name: string) => `Open ${name}`,
 		close: (name: string) => `Close ${name}`,
-		folder: (name: string) => `Folder: ${name}`,
 		explorer: "Back to the folder",
 		frameNote:
 			"The document asks you to sign in? Sign in to Google in this browser first, and allow its cookies for this page.",
 
-		newTitle: "New in Google Drive",
-		type: "Type",
+		newIn: (folder: string) => `New in ${folder}`,
+		folder: "Folder",
+		newFolder: "New folder",
+		untitledFolder: "Untitled folder",
 		document: "Document",
+		newDocument: "New document",
+		untitledDocument: "Untitled document",
 		spreadsheet: "Spreadsheet",
+		newSpreadsheet: "New spreadsheet",
+		untitledSpreadsheet: "Untitled spreadsheet",
 		presentation: "Presentation",
-		newFolder: "Folder",
+		newPresentation: "New presentation",
+		untitledPresentation: "Untitled presentation",
+		form: "Form",
+		newForm: "New form",
+		untitledForm: "Untitled form",
+		createHint:
+			"Was this folder made outside Pi? Then Google may want more access: tick “Organize Drive” under Add access.",
+		upload: "Upload files…",
+		uploading: (name: string, at: number, of: number) =>
+			of > 1 ? `Uploading ${name} (${at} of ${of})…` : `Uploading ${name}…`,
+		uploadTooLarge: "It is over 8 MB. Upload it at drive.google.com.",
+		uploadFailed: (status: number) => `Pi didn't take it (error ${status}).`,
+		notUploaded: (name: string, why: string) => `${name} wasn't uploaded. ${why}`,
+		dismiss: "Dismiss",
 		name: "Name",
 		cancel: "Cancel",
 		creating: "Creating…",

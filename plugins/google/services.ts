@@ -32,10 +32,23 @@ export const scopesFor = (access: readonly Access[]): string[] => [
 export const accessIn = (scopes: readonly string[]): Access[] =>
 	ACCESS_NAMES.filter((one) => ACCESS[one].every((scope) => scopes.includes(scope)));
 
+/** What an account is called until it is connected, and named after its address. */
+export const UNNAMED = "Google account";
+
 const NATIVE = "application/vnd.google-apps.";
 export const FOLDER = `${NATIVE}folder`;
-export const NEW_TYPES = ["document", "spreadsheet", "presentation", "folder"] as const;
-export const mimeOf = (type: (typeof NEW_TYPES)[number]) => `${NATIVE}${type}`;
+/** Google sorts by date or relevance only: folders first here, then by name. */
+export const byName = (a: { mimeType: string; title: string }, b: { mimeType: string; title: string }) =>
+	Number(b.mimeType === FOLDER) - Number(a.mimeType === FOLDER) ||
+	a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+
+/** What Google makes empty. */
+export const NEW_TYPES = ["folder", "document", "spreadsheet", "presentation", "form"] as const;
+export type NewType = (typeof NEW_TYPES)[number];
+export const mimeOf = (type: NewType) => `${NATIVE}${type}`;
+
+/** The largest file sent to Google or fetched from it: it travels as text in one message. */
+export const FILE_MAX = 8 * 1024 * 1024;
 
 /** The editor of each native type, as its address names it. */
 const EDITORS: Readonly<Record<string, string>> = {

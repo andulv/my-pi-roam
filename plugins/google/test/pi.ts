@@ -58,11 +58,10 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 	const ann = await owner(server, context);
 	const client = await server.client(ann, context);
 
-	async function account(): Promise<AccountId> {
+	async function account(name = "Google"): Promise<AccountId> {
 		const place = client.hold(Workspace, { workspace: pi }, context);
 		await until(place.state, () => place.makeThing !== undefined, within("Make in Pi", context));
-		return (await place.makeThing!({ kind: AccountKind.name, name: "Google", input: {} }, context))
-			.thing as AccountId;
+		return (await place.makeThing!({ kind: AccountKind.name, name, input: {} }, context)).thing as AccountId;
 	}
 	const hold = (thing: AccountId, as: Client = client) =>
 		as.hold(AccountKind.contract, { workspace: pi, thing }, context);
@@ -143,6 +142,6 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 		});
 
 	const drive = { google, server, pi, ann, client, account, hold, setUp, connect, connected };
-	return { ...drive, asAnn, project, sessionRunning, mainOf, write };
+	return { ...drive, asAnn, asServer, project, sessionRunning, mainOf, write };
 }
 export type Pi = Awaited<ReturnType<typeof startPi>>;

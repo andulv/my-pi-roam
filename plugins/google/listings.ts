@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { type AccountKind, type Answer, DRIVES, type File, SHARED } from "./contract.ts";
 import type { Question } from "./mcp.ts";
 import { messages } from "./messages.ts";
-import { FOLDER } from "./services.ts";
+import { byName, FOLDER } from "./services.ts";
 
 type Held = ThingViewProps<typeof AccountKind, readonly ["info"]>["held"];
 type Read = NonNullable<Held["can"]["read"]>;
@@ -53,6 +53,15 @@ function useAsked<T>(ask: (id: string, answer?: Answer) => Promise<T>) {
 		[load],
 	);
 	const keep = useCallback((id: string, value: T) => setAll((before) => ({ ...before, [id]: value })), []);
+	/** What is known of `id` made anew; nothing where nothing is. */
+	const change = useCallback(
+		(id: string, to: (now: T) => T) =>
+			setAll((before) => {
+				const now = before[id];
+				return now === undefined ? before : { ...before, [id]: to(now) };
+			}),
+		[],
+	);
 	/** Forgets the rest: it is asked for again once somebody looks. */
 	const refresh = useCallback(
 		(shown: readonly string[]) => {
@@ -63,7 +72,7 @@ function useAsked<T>(ask: (id: string, answer?: Answer) => Promise<T>) {
 		},
 		[load],
 	);
-	return { all, keep, load, refresh, want };
+	return { all, change, keep, load, refresh, want };
 }
 
 export function useListings(held: Held) {
@@ -134,7 +143,17 @@ export function useListings(held: Held) {
 	const remember = (file: File) => {
 		if (!file.shortcut || !(listed.has(file.id) || foundFile(file.id))) keep(file.id, { kind: "file", file });
 	};
+	const { change } = folders;
+	/** A file just made, shown at once: Google's search can take a while to find it. */
+	const add = (folder: string, file: File) => {
+		change(folder, (now) =>
+			now.kind === "files"
+				? { ...now, files: [...now.files.filter(({ id }) => id !== file.id), file].sort(byName) }
+				: now,
+		);
+	};
 	return {
+		add,
 		folders: folders.all,
 		found: files.all,
 		fileOf,

@@ -82,6 +82,26 @@ const address = (url: string) => page.browser.wait(`document.querySelector(${js(
 const frame = (part: string) =>
 	page.browser.wait(`document.querySelector("iframe")?.src.includes(${js(part)}) === true`);
 
+/** Fills the page's file box, as a person's file dialog does. */
+async function pick(files: string[]) {
+	type Found = { root: { nodeId: number }; nodeId: number };
+	const { root } = (await page.browser.call("DOM.getDocument", { depth: 0 })) as Found;
+	const at = { nodeId: root.nodeId, selector: "input[type=file]" };
+	const { nodeId } = (await page.browser.call("DOM.querySelector", at)) as Found;
+	await page.browser.call("DOM.setFileInputFiles", { nodeId, files });
+}
+/** Picks from the menu New opens. */
+async function choose(item: string) {
+	await press("New");
+	const row = `[...document.querySelectorAll("[role=menuitem]")].find((one) => one.innerText.trim() === ${js(item)})`;
+	await page.browser.wait(`!!${row}`);
+	// Once it stands still.
+	if (SHOTS) await new Promise((resolve) => setTimeout(resolve, 500));
+	await shot(`5-menu-${item}`);
+	await page.browser.wait(`(${row}.setAttribute("data-press", ""), true)`);
+	await page.browser.click("[data-press]");
+}
+
 it("leads from no client over the access to Google's page", async () => {
 	const thing = await ann.account();
 	await view(thing);
@@ -93,11 +113,7 @@ it("leads from no client over the access to Google's page", async () => {
 	const choose = async (content: string) => {
 		const file = join(await mkdtemp(join(tmpdir(), "google-client-")), "client.json");
 		await writeFile(file, content);
-		type Found = { root: { nodeId: number }; nodeId: number };
-		const { root } = (await page.browser.call("DOM.getDocument", { depth: 0 })) as Found;
-		const at = { nodeId: root.nodeId, selector: "input[type=file]" };
-		const { nodeId } = (await page.browser.call("DOM.querySelector", at)) as Found;
-		await page.browser.call("DOM.setFileInputFiles", { nodeId, files: [file] });
+		await pick([file]);
 	};
 	await choose("{}");
 	await shows("This isn't the JSON file of a Google OAuth client");
@@ -157,26 +173,101 @@ it("browses, opens a file in its editor, by its address too, and offers it to th
 	await press("Back to the folder");
 	await shows("Contracts");
 	await shot("4-phone");
+	await choose("Document");
+	await page.browser.wait(`getSelection().toString() === "Untitled document"`);
+	if (SHOTS) await new Promise((resolve) => setTimeout(resolve, 500));
+	await shot("15-phone-new");
 });
 
-it("creates a document in the selected folder and opens it", async () => {
+it("creates folders and files where one is, under the name given, and opens them", async () => {
 	const { thing } = await ann.connected(["drive", "docs"]);
 	await view(thing);
 	await press("Contracts");
 	await shows("Lease.pdf");
-	await press("New");
-	await shows("Folder: Contracts");
-	await page.browser.type("form[aria-label='New in Google Drive'] input", "Rent 2027");
+	await choose("Folder");
+	const name = "form[aria-label='New folder'] input";
+	// The name offered is selected: typing replaces it.
+	await page.browser.wait(`getSelection().toString() === "Untitled folder"`);
+	await shows("My Drive › Contracts");
 	await shot("5-new");
+	await page.browser.call("Input.insertText", { text: "Rent" });
+	await page.browser.wait(`document.querySelector(${js(name)}).value === "Rent"`);
+	await page.browser.enter();
+	await crumbs("My Drive > Contracts > Rent");
+	await shows("Nothing here");
+	const rent = google.files.at(-1);
+	assert.deepEqual([rent?.title, rent?.parentId], ["Rent", "folder0000001"]);
+	for (const [item, words, type, url] of [
+		["Spreadsheet", "spreadsheet", "spreadsheet", "/spreadsheets/d/made"],
+		["Presentation", "presentation", "presentation", "/presentation/d/made"],
+		["Form", "form", "form", "/forms/d/made"],
+	] as const) {
+		await choose(item);
+		await page.browser.wait(`getSelection().toString() === "Untitled ${words}"`);
+		await press("Create");
+		await frame(url);
+		assert.equal(google.files.at(-1)?.mimeType, NATIVE + type);
+		assert.equal(google.files.at(-1)?.parentId, rent?.id);
+	}
+	// Cancel makes nothing.
+	const before = google.files.length;
+	await choose("Document");
+	await press("Cancel");
+	await page.browser.wait(`!document.querySelector("form[aria-label='New document']")`);
+	assert.equal(google.files.length, before);
+	await choose("Document");
+	await page.browser.wait(`getSelection().toString() === "Untitled document"`);
+	await page.browser.call("Input.insertText", { text: "Rent 2027" });
 	await press("Create");
 	await frame("/document/d/made");
-	assert.equal(google.files.at(-1)?.parentId, "folder0000001");
+	assert.equal(google.files.at(-1)?.parentId, rent?.id);
+	// Google's search may find new files late: they are listed without it.
+	assert.equal(google.log.filter((one) => one === "drive search_files").length, 3 * 2);
 	await shows("Rent 2027");
 	await press("Google account");
 	await shows("ann@example.com");
 	await shot("6-account");
 	await press("Disconnect");
 	await shows("Pi forgets this sign-in");
+});
+
+it("uploads files into the folder shown, and says what didn't go", async () => {
+	const { thing } = await ann.connected(["drive"]);
+	await view(thing);
+	await press("Contracts");
+	await shows("Lease.pdf");
+	const folder = await mkdtemp(join(tmpdir(), "google-upload-"));
+	const file = async (name: string, content: string | Uint8Array) => {
+		await writeFile(join(folder, name), content);
+		return join(folder, name);
+	};
+	const big = new Uint8Array(7_900_000).fill(7);
+	await pick([
+		await file("a.docx", big),
+		await file("refused.txt", "no"),
+		await file("huge.zip", new Uint8Array(8 * 1024 * 1024 + 1)),
+		await file("b.txt", "Hello"),
+	]);
+	await shows("refused.txt wasn't uploaded. The storage is full.");
+	await shows("huge.zip wasn't uploaded. It is over 8 MB. Upload it at drive.google.com.");
+	await lists("Signed | a.docx | b.txt | Kick-off | Lease.pdf");
+	await shows("7.9 MB");
+	await shot("14-uploaded");
+	assert.deepEqual(
+		google.files.filter(({ id }) => id.startsWith("made")).map(({ parentId, title }) => [title, parentId]),
+		[
+			["a.docx", "folder0000001"],
+			["b.txt", "folder0000001"],
+		],
+	);
+	await press("Dismiss");
+	await page.browser.wait(`!document.body.innerText.includes("wasn't uploaded")`);
+	// Nobody else gets in by the address.
+	const stranger = await fetch(`${page.origin}/x/catherder.google/upload/${ann.pi}/${thing}`, {
+		method: "PUT",
+		body: "{}",
+	});
+	assert.ok([401, 403].includes(stranger.status), String(stranger.status));
 });
 
 /** The names in the folder's list, from the top. */

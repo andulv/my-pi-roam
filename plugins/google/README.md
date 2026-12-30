@@ -36,7 +36,7 @@ One thing is one Google account: add another for a second one. The gear shows th
 
 ## Use
 
-The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** creates into that folder, or into the open file's. The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
+A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files of up to 8 MB from your computer as they are. The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
 
 The editor in the frame is Google's page, signed in as whoever this **browser** is signed in as at Google, not through Pi. If it asks for a sign-in, sign in to Google in the same browser and allow its cookies for Pi's page (Safari, Brave and strict modes block them). "Open in new tab" always works.
 

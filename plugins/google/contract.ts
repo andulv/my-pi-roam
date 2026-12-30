@@ -18,11 +18,12 @@ import {
 	union,
 	unknown,
 	viewer,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { messages } from "./messages.ts";
 import { googlePlugin } from "./plugin.ts";
-import { ACCESS_NAMES, NEW_TYPES, SERVICE_NAMES } from "./services.ts";
+import { ACCESS_NAMES, FILE_MAX, NEW_TYPES, SERVICE_NAMES } from "./services.ts";
 
 export const DriveView = googlePlugin.view("drive");
 
@@ -92,6 +93,16 @@ const Tool = obj({
 });
 const Call = obj({ service: ServiceName, tool: str(), args: map(unknown()), answer: opt(Answer) });
 
+/** A file from the person's computer, its bytes in base64. */
+export const Upload = obj({
+	title: str({ max: 500 }),
+	mimeType: str({ max: 200 }),
+	folder: str({ max: 200 }),
+	content: str({ max: Math.ceil(FILE_MAX / 3) * 4 }),
+	answer: opt(Answer),
+});
+export const UPLOAD_PATH = googlePlugin.route("upload");
+
 /** Places in the tree that are no folder of their own. */
 export const SHARED = "shared";
 export const DRIVES = "drives";
@@ -114,6 +125,9 @@ export const AccountKind = googlePlugin.thing("account", {
 			obj({ type: oneOf(...NEW_TYPES), title: str({ max: 500 }), folder: str({ max: 200 }), answer: opt(Answer) }),
 			union([obj({ kind: lit("file"), file: File }), Ask, Failed]),
 		),
+		/** Where the page sends an `Upload`: a file is larger than what a call from the page may carry. */
+		uploadTo: method(obj({ workspace: WorkspaceId }), obj({ url: str() })),
+		upload: method(Upload, union([obj({ kind: lit("file"), file: File }), Ask, Failed])),
 		look: method(Call, Round),
 		change: method(Call, Round),
 		startSignIn: method(obj({ method: str(), access: arr(AccessName) }), AttemptId),
@@ -126,7 +140,11 @@ export const AccountKind = googlePlugin.thing("account", {
 			atLeast: viewer,
 			gives: ["info", "browse", "find", "tools", "look"],
 		},
-		write: { label: messages.message("write"), atLeast: participant, gives: ["read", "create", "change"] },
+		write: {
+			label: messages.message("write"),
+			atLeast: participant,
+			gives: ["read", "create", "uploadTo", "upload", "change"],
+		},
 		manage: {
 			label: messages.message("manage"),
 			atLeast: admin,

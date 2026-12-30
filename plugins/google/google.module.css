@@ -142,7 +142,8 @@
 	background: var(--semantic-color-background-fill-secondary-information);
 }
 .entry button,
-.folder button {
+.path nav button,
+.folder table button {
 	border: 0;
 	background: none;
 	color: inherit;
@@ -218,7 +219,7 @@
 	min-width: 0;
 	font-size: 15px;
 }
-.path svg {
+.path nav svg {
 	flex: none;
 	width: 16px;
 	height: 16px;
@@ -351,24 +352,47 @@
 	gap: 6px;
 }
 .new {
-	position: absolute;
-	z-index: 2;
-	top: 36px;
-	left: 4px;
 	display: grid;
-	gap: 8px;
-	box-sizing: border-box;
-	width: min(280px, calc(100% - 8px));
-	padding: 12px;
-	border: 1px solid var(--line);
-	border-radius: 8px;
-	background: var(--semantic-color-background-canvas);
-	box-shadow: 0 6px 24px #0004;
+	gap: 14px;
 }
-.new label {
+.new p {
+	margin: 0;
+}
+.where {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.where > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.menu {
+	min-width: 200px;
+	max-width: 280px;
+}
+.shell .create {
+	font-size: 13px;
+}
+.uploads {
 	display: grid;
-	gap: 2px;
-	font-size: 12px;
+	flex: none;
+	justify-items: start;
+	gap: 4px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--line);
+	font-size: 13px;
 }
 .panel {
 	display: flex;

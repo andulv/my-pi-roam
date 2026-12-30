@@ -194,7 +194,11 @@ export class FakeGoogle {
 					title: String(args.title),
 					mimeType: String(args.contentMimeType),
 					parentId: String(args.parentId ?? ROOT),
+					owner: "ann@example.com",
+					modifiedTime: new Date().toISOString(),
+					fileSize: String(Buffer.from(String(args.base64Content ?? ""), "base64").length),
 				};
+				if (made.title === "refused.txt") throw new Refused("The storage is full.");
 				this.files.push(made);
 				return fields(made);
 			}

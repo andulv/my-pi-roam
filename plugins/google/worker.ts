@@ -35,7 +35,7 @@ import { type AccountId, AccountKind, Approval } from "./contract.ts";
 import { type Edit, EditProblem, outline, planEdits, readDoc } from "./docs.ts";
 import { isRecord, type Json, text } from "./json.ts";
 import type { Question, Tool } from "./mcp.ts";
-import { readLink, type Service } from "./services.ts";
+import { FILE_MAX, readLink, type Service } from "./services.ts";
 
 type Account = {
 	readonly thing: AccountId;
@@ -60,7 +60,6 @@ type Waiting = {
 	readonly asked: number;
 };
 
-const FILE_MAX = 8 * 1024 * 1024;
 const INSTRUCTIONS = `Files are named by ID or by their address at Google; tools take either.
 Reading: read_file_content gives the text of any document, sheet, slides, PDF or Office file. search_files takes a query such as "title contains 'budget' and modifiedTime > '2026-10-01T00:00:00Z'"; set excludeContentSnippets: true unless you need the snippets. For a sheet, read its tabs and sizes first (get_spreadsheet with fields ["sheets.properties"]), then ranges with get_values.
 Writing: for a new document use create_file with textContent and contentMimeType text/markdown (a Google Doc) or text/csv (a sheet). To change a document use edit_doc, which goes by its words; update_doc is for tables, pictures, headers and styles, with the positions from outline_doc. Tables of contents and page numbers can't be made through Google's interface: say so. For cells use update_values, update_formulas and append_values; update_spreadsheet is for formats and structure. Read api("<tool>") before update_doc, update_spreadsheet or update_presentation: it lists every request. Afterwards read again what you changed.

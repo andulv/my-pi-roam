@@ -12,27 +12,26 @@ import {
 	type RouteShape,
 	SettingsIcon,
 	type ThingViewProps,
-	useAction,
 	useLinks,
 	useMessages,
 	usePageSlot,
+	useSheet,
 	useWorkspace,
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccountSettings, Ask, Connect } from "./connect.tsx";
-import type { AccountKind, Answer, File } from "./contract.ts";
+import type { AccountKind, File } from "./contract.ts";
 import { FolderView } from "./folder.tsx";
 import css from "./google.module.css";
 import { answerTo, isPlace, type Listings, place, useListings } from "./listings.ts";
-import type { Question } from "./mcp.ts";
 import { messages } from "./messages.ts";
-import { FOLDER, linkTo, NEW_TYPES, readLink, readPlace } from "./services.ts";
+import { NewFile, NewMenu, useUploads } from "./new.tsx";
+import { FOLDER, linkTo, type NewType, readLink, readPlace } from "./services.ts";
 import { Tree } from "./tree.tsx";
 
 type Props = ThingViewProps<typeof AccountKind, readonly ["info"], File | undefined>;
-type Held = Props["held"];
 
 /** The file open in the view, for the composer beside it. */
 const Open = plugin("catherder.google").pageSlot<{ title: string; url: string } | null>("open", { initial: null });
@@ -60,7 +59,7 @@ export const DriveRoute: RouteShape<File | undefined> = {
 		file ? [file.mimeType.startsWith(NATIVE) ? file.mimeType.slice(NATIVE.length) : "file", file.id] : [],
 };
 
-export function Drive({ held, route, thing }: Props) {
+export function Drive({ held, route, thing, workspace }: Props) {
 	const { access, client, ready, status } = held.data.info;
 	const { t } = useMessages(messages);
 	if (!ready)
@@ -77,7 +76,7 @@ export function Drive({ held, route, thing }: Props) {
 				<Connect held={held} thing={thing} />
 			</div>
 		);
-	return <Browser held={held} route={route} thing={thing} />;
+	return <Browser held={held} route={route} thing={thing} workspace={workspace} />;
 }
 
 /** The way to the Pi's client, for whoever can open Pi itself. */
@@ -117,7 +116,10 @@ function useWholePlace() {
 	return view;
 }
 
-function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">) {
+/** The one sheet of this view. */
+const NEW = "new";
+
+function Browser({ held, route, thing, workspace }: Props) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
@@ -126,7 +128,9 @@ function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">
 	/** The folders open in the tree. */
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set(["root"]));
 	const [settings, showSettings] = useState(false);
-	const [creating, create] = useState(false);
+	const sheet = useSheet();
+	const [making, setMaking] = useState<NewType>("document");
+	const picker = useRef<HTMLInputElement>(null);
 	/** What is being typed over the address of the file with this ID; gone once another one is open. */
 	const [typed, setTyped] = useState<{ readonly over: string; readonly text: string }>();
 	const [problem, setProblem] = useState("");
@@ -136,7 +140,9 @@ function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">
 	const path = listings.pathOf(file);
 	/** Where a new file goes: the folder shown, or the open file's; My Drive for what is no folder of its own. */
 	const folder = isFolder ? file : path.at(-2);
-	const target = folder && !isPlace(folder.id) ? folder : undefined;
+	const target = folder && !isPlace(folder.id) ? folder : place("root", t);
+	const parentId = isPlace(target.id) ? "" : target.id;
+	const uploads = useUploads({ held, workspace }, (into, sent) => listings.add(into || "root", sent));
 
 	const toggle = useCallback(
 		(id: string, on: boolean) =>
@@ -181,14 +187,15 @@ function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">
 	const actions = (
 		<>
 			{held.can.write && (
-				<Button
-					density="compact"
-					iconStart={<AddIcon />}
-					onClick={() => create(!creating)}
-					aria-expanded={creating}
-				>
-					{t("create")}
-				</Button>
+				<NewMenu
+					where={target.title}
+					uploading={uploads.sending}
+					onMake={(type) => {
+						setMaking(type);
+						sheet.open(NEW);
+					}}
+					onUpload={() => picker.current?.click()}
+				/>
 			)}
 			<IconButton aria-label={t("refresh")} title={t("refresh")} onClick={refresh}>
 				<RefreshIcon />
@@ -267,19 +274,36 @@ function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">
 				</IconButton>
 			</header>
 			<ErrorLine {...(problem ? { text: problem } : {})} />
+			{uploads.shown}
+			<input
+				ref={picker}
+				type="file"
+				multiple
+				hidden
+				aria-label={t("upload")}
+				onChange={({ target: { files }, currentTarget }) => {
+					const picked = [...(files ?? [])];
+					currentTarget.value = "";
+					if (picked.length === 0) return;
+					// Where they arrive.
+					if (file.id !== target.id) show(target);
+					void uploads.send(picked, parentId);
+				}}
+			/>
+			{sheet.isOpen(NEW) && (
+				<NewFile
+					folder={parentId}
+					held={held}
+					path={listings.pathOf(target).flatMap(({ title }) => title || [])}
+					type={making}
+					onClose={sheet.close}
+					onMade={(made) => {
+						listings.add(target.id, made);
+						show(made);
+					}}
+				/>
+			)}
 			<div className={css.panes}>
-				{creating && (
-					<NewFile
-						held={held}
-						folder={target}
-						onCancel={() => create(false)}
-						onMade={(made) => {
-							create(false);
-							listings.refresh([target?.id ?? "root"]);
-							show(made);
-						}}
-					/>
-				)}
 				<nav className={css.tree} aria-label={t("drive")}>
 					<div className={css.actions}>{actions}</div>
 					<Tree listings={listings} open={open} selected={file.id} onPick={show} onToggle={toggle} />
@@ -337,78 +361,6 @@ function Viewer({
 	if (about?.kind === "ask")
 		return <Ask question={about.question} onAnswer={(choice) => find(file.id, answerTo(about.question, choice))} />;
 	return about?.kind === "failed" ? <ErrorLine text={about.text} /> : <p className={css.note}>{t("loading")}</p>;
-}
-
-const TYPE_TEXT = {
-	document: "document",
-	spreadsheet: "spreadsheet",
-	presentation: "presentation",
-	folder: "newFolder",
-} as const;
-
-function NewFile({
-	folder,
-	held,
-	onCancel,
-	onMade,
-}: {
-	readonly folder: File | undefined;
-	readonly held: Held;
-	readonly onCancel: () => void;
-	readonly onMade: (file: File) => void;
-}) {
-	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const [type, setType] = useState<(typeof NEW_TYPES)[number]>("document");
-	const [title, setTitle] = useState("");
-	const [asked, setAsked] = useState<Question>();
-	const [problem, setProblem] = useState("");
-	const make = async (answer?: Answer) => {
-		setProblem("");
-		setAsked(undefined);
-		const what = { type, title: title.trim() || t("untitled"), folder: folder?.id ?? "" };
-		const made = await action.run((ctx) => held.can.write!.create({ ...what, ...(answer ? { answer } : {}) }, ctx));
-		if (made.kind !== "done") return;
-		if (made.value.kind === "file") onMade(made.value.file);
-		else if (made.value.kind === "ask") setAsked(made.value.question);
-		else setProblem(made.value.text);
-	};
-	return (
-		<form
-			className={css.new}
-			aria-label={t("newTitle")}
-			onSubmit={(event) => {
-				event.preventDefault();
-				void make();
-			}}
-		>
-			<small>{folder ? t("folder", folder.title) : t("folder", t("myDrive"))}</small>
-			<label>
-				{t("type")}
-				<select value={type} onChange={({ target }) => setType(target.value as typeof type)}>
-					{NEW_TYPES.map((one) => (
-						<option key={one} value={one}>
-							{t(TYPE_TEXT[one])}
-						</option>
-					))}
-				</select>
-			</label>
-			<label>
-				{t("name")}
-				<input value={title} placeholder={t("untitled")} onChange={({ target }) => setTitle(target.value)} />
-			</label>
-			<div className={css.row}>
-				<Button type="submit" density="compact" pending={action.pending}>
-					{t(action.pending ? "creating" : "createNow")}
-				</Button>
-				<Button hierarchy="tertiary" density="compact" onClick={onCancel}>
-					{t("cancel")}
-				</Button>
-			</div>
-			{asked && <Ask question={asked} onAnswer={(choice) => void make(answerTo(asked, choice))} />}
-			<ErrorLine text={problem || action.error} />
-		</form>
-	);
 }
 
 /** Under the message box while a file is open: puts its name and address into the message, for the agent. */

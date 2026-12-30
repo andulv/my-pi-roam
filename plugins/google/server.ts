@@ -1,20 +1,26 @@
 import {
 	arr,
 	bool,
+	checkValue,
 	contribute,
 	defineFacet,
+	forbidden,
+	type IdOf,
 	invalid,
 	method,
 	obj,
 	oneOf,
 	type PersonId,
+	type PiRoamPrincipal,
 	reportError,
 	type Static,
 	sleep,
 	str,
+	ThingId,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { Http, OneThing, serveRequestTypes, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Http, OneThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	type CredentialFlow,
 	CredentialFlows,
@@ -22,13 +28,35 @@ import {
 	saveSignInCredential,
 } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { AccountKind, type Answer, Approval, ClientKind, DRIVES, type File, SHARED } from "./contract.ts";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import {
+	AccountKind,
+	type Answer,
+	Approval,
+	ClientKind,
+	DRIVES,
+	type File,
+	SHARED,
+	UPLOAD_PATH,
+	Upload,
+} from "./contract.ts";
 import { type Json, records, text } from "./json.ts";
 import { callTool, listTools, McpProblem, type Question, type Round, type Tool, Unauthorized } from "./mcp.ts";
 import { messages } from "./messages.ts";
 import * as google from "./oauth.ts";
 import { googlePlugin } from "./plugin.ts";
-import { ACCESS_NAMES, accessIn, FOLDER, mimeOf, SERVICE_NAMES, type Service, scopesFor } from "./services.ts";
+import {
+	ACCESS_NAMES,
+	accessIn,
+	byName,
+	FILE_MAX,
+	FOLDER,
+	mimeOf,
+	SERVICE_NAMES,
+	type Service,
+	scopesFor,
+	UNNAMED,
+} from "./services.ts";
 
 const FLOW = flowOf(AccountKind);
 
@@ -74,12 +102,9 @@ const fileIn = (value: unknown): File => {
 		shortcut: text(target.targetFileId) !== "",
 	};
 };
-/** Google sorts by date or relevance only: folders first here, then by name. */
-const byName = (a: File, b: File) =>
-	Number(b.mimeType === FOLDER) - Number(a.mimeType === FOLDER) ||
-	a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
-
 const PAGES = 10;
+/** An upload's bytes as text, and what is said about it. */
+const UPLOAD_MAX = 1.4 * FILE_MAX;
 
 export default defineFacet((host, self) => {
 	serveRequestTypes(self, [Approval]);
@@ -127,7 +152,29 @@ export default defineFacet((host, self) => {
 	};
 	contribute(host, googlePlugin.id("page"), (self) => {
 		self.contribute(CredentialFlows, [flow]);
-		self.contribute(Http, { csp: { "frame-src": ["https://docs.google.com", "https://drive.google.com"] } });
+		self.contribute(Http, {
+			csp: { "frame-src": ["https://docs.google.com", "https://drive.google.com"] },
+			routes: {
+				[`PUT ${UPLOAD_PATH}/:workspace/:thing`]: {
+					handler: async (request, ctx) => {
+						const { thing = "", workspace = "" } = request.params;
+						if (checkValue(WorkspaceId, workspace) !== undefined || checkValue(ThingId, thing) !== undefined)
+							return { kind: "error", status: 400 };
+						const at = { workspace: workspace as WorkspaceId, thing: thing as IdOf<typeof AccountKind> };
+						// Held as the person who asks: what they may not do is missing.
+						const account = await ctx.get(AccountKind.contract, at);
+						try {
+							if (!account.upload) return { kind: "error", status: 403 };
+							const file = await request.json(UPLOAD_MAX);
+							if (checkValue(Upload, file) !== undefined) return { kind: "error", status: 400 };
+							return { kind: "json", value: await account.upload(file as Static<typeof Upload>, ctx) };
+						} finally {
+							account.release();
+						}
+					},
+				},
+			},
+		});
 	});
 
 	thingServer(host, ClientKind, {
@@ -192,6 +239,18 @@ export default defineFacet((host, self) => {
 			};
 			self.onLive(load);
 			self.on(grant.value, (_grant, ctx) => load(ctx));
+
+			/** Renames the account, unless somebody gave it a name of their own. */
+			const rename = async (from: string, name: string, ctx: Ctx) => {
+				const things = await ctx.get(Things, {});
+				if ((await things.nameOf({ thing }, ctx)) === from) await things.rename({ thing, name }, ctx);
+			};
+			const nameIt = async (ctx: Ctx) => {
+				const { email, status } = grant.value.value;
+				if (status !== "new" && email) await rename(UNNAMED, email, ctx);
+			};
+			self.onLive(nameIt);
+			self.on(grant.value, (_grant, ctx) => nameIt(ctx));
 
 			/** A token Google takes now, renewed once for all who ask meanwhile. `refused`: one it just turned down. */
 			async function access(ctx: Ctx, refused = ""): Promise<string> {
@@ -318,6 +377,31 @@ export default defineFacet((host, self) => {
 							ctx,
 						),
 					),
+				uploadTo: async ({ workspace }, ctx) => {
+					const by = ctx.principal as PiRoamPrincipal | undefined;
+					if (by?.kind !== "person" || by.signIn === undefined)
+						throw forbidden("google: an upload needs a sign-in");
+					// Only an address that is signed in: the route lets in whoever may write here, as this method does.
+					const path = `${UPLOAD_PATH}/${workspace}/${thing}`;
+					return (await ctx.get(SignIns, {})).urlToken({ signIn: by.signIn, path }, ctx);
+				},
+				upload: async ({ answer, content, folder, mimeType, title }, ctx) =>
+					oneFile(
+						await call(
+							"drive",
+							"create_file",
+							{
+								title,
+								contentMimeType: mimeType,
+								base64Content: content,
+								// As Drive's own page does: a Word file stays one.
+								disableConversionToGoogleType: true,
+								...(folder ? { parentId: folder } : {}),
+							},
+							answer,
+							ctx,
+						),
+					),
 				tools: () => self.derive([tools], ([now]) => now),
 				look: (args, ctx) => run(true, args, ctx),
 				change: (args, ctx) => run(false, args, ctx),
@@ -359,7 +443,7 @@ export default defineFacet((host, self) => {
 					return null;
 				},
 				disconnect: async (_args, ctx) => {
-					const { token } = grant.value.value;
+					const { email, token } = grant.value.value;
 					if (!token) return null;
 					const secrets = await ctx.get(Secrets, {});
 					// Pi forgets the sign-in even when Google can't be told.
@@ -367,6 +451,8 @@ export default defineFacet((host, self) => {
 						.then(google.revoke)
 						.catch((error: unknown) => reportError("Google: a sign-in wasn't revoked", error, ctx));
 					await grant.update(() => NOTHING, ctx);
+					// The next one to be connected here may be another.
+					await rename(email, UNNAMED, ctx);
 					tokens.delete(token);
 					await secrets.remove({ thing, token }, ctx);
 					return null;

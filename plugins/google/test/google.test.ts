@@ -1,7 +1,8 @@
 // Signing in to Google, and an account as people and the page use it.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, sleep, until } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { person, within } from "@earendil-works/pi-roam/v1/testing";
 import { DRIVES } from "../contract.ts";
 import { keptClient, readClient, readKept } from "../oauth.ts";
@@ -92,6 +93,30 @@ describe("an account", () => {
 		assert.deepEqual(titles(await ref.browse!({ folder: DRIVES }, context)), ["Team"]);
 	});
 
+	it("is named after its address once connected, unless it has a name of its own, and no longer once disconnected", async () => {
+		await p.setUp();
+		const thing = await p.account("Google account");
+		const ref = p.hold(thing);
+		const named = (id: typeof thing, name: string) =>
+			p.asServer(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				for (let tries = 0; tries < 100; tries++) {
+					if ((await things.nameOf({ thing: id }, ctx)) === name) return;
+					await sleep(50, ctx);
+				}
+				assert.equal(await things.nameOf({ thing: id }, ctx), name);
+			});
+		await p.connect(ref, ["drive"]);
+		await named(thing, "ann@example.com");
+		await ref.disconnect!({}, context);
+		await named(thing, "Google account");
+		await p.connect(ref, ["drive"]);
+		await named(thing, "ann@example.com");
+		const { thing: own } = await p.connected();
+		await sleep(300, context);
+		await named(own, "Google");
+	});
+
 	it("creates a file in a folder", async () => {
 		const { ref } = await p.connected();
 		const made = await ref.create!({ type: "document", title: "Notes", folder: "folder0000001" }, context);
@@ -136,6 +161,8 @@ describe("an account", () => {
 		await until(his.state, ({ kind }) => kind === "live", within("Bo's hold", context));
 		assert.ok(his.browse);
 		assert.equal(his.change, undefined);
+		assert.equal(his.upload, undefined);
+		assert.equal(his.uploadTo, undefined);
 		assert.equal(his.startSignIn, undefined);
 	});
 
