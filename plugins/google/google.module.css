@@ -116,7 +116,8 @@
 	display: none;
 }
 .tree > .actions {
-	padding: 0 4px 6px;
+	justify-content: space-between;
+	padding: 0 0 4px;
 }
 .tree ul,
 .folders ul {
@@ -462,8 +463,11 @@
 	min-width: 200px;
 	max-width: 280px;
 }
+/* As New in Pi's own side menu: no fill, in the colour of the names around it. */
 .shell .create {
+	color: var(--semantic-color-text-primary);
 	font-size: 13px;
+	font-weight: 400;
 }
 .card {
 	position: absolute;

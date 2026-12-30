@@ -58,7 +58,9 @@ export function NewMenu({
 	);
 	return (
 		<Menu.Root popup={popup}>
-			<Menu.Trigger render={<Button density="compact" className={css.create} iconStart={<AddIcon />} />}>
+			<Menu.Trigger
+				render={<Button hierarchy="tertiary" density="compact" className={css.create} iconStart={<AddIcon />} />}
+			>
 				{t("create")}
 			</Menu.Trigger>
 			<Menu.Portal>
