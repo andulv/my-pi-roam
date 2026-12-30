@@ -1,5 +1,6 @@
 // Google's MCP servers. They are stateless (MCP 2026-07-28): every request says who asks and that a person can be asked.
 import { isRecord, type Json, records, text } from "./json.ts";
+import { Unauthorized } from "./rest.ts";
 import { SERVICES, type Service } from "./services.ts";
 
 const PROTOCOL = "2026-07-28";
@@ -11,7 +12,6 @@ const META = {
 	"io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
 };
 
-export class Unauthorized extends Error {}
 /** `sure`: nothing was done. Otherwise a change may have happened although no answer came. */
 export class McpProblem extends Error {
 	readonly sure: boolean;

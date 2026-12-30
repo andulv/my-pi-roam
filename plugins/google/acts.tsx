@@ -166,13 +166,34 @@ export function FileActs({
 			folder.title,
 			true,
 		);
-	const trashAll = (some: readonly File[]) =>
+	/** Over the Drive API: Google asks nothing, and what went to the trash comes back from it. */
+	const direct = held.data.info.view !== "off";
+	const restoreAll = (some: readonly { readonly file: File; readonly from: string }[]) =>
+		work.run(
+			some.map(({ file, from }) => ({
+				name: file.title,
+				run: async (answer) => {
+					const said = await alter(file, { kind: "restore" }, answer);
+					if (said.kind === "done" && from) listings.add(from, file);
+					return said;
+				},
+			})),
+			{
+				doing: (name, at, of) => t("restoring", name, at, of),
+				failed: (name, why) => t("notRestored", name, why),
+				done: (count) => ({ text: t("restored", count, some[0]?.file.title ?? "") }),
+			},
+		);
+	const trashAll = (some: readonly File[]) => {
+		const gone: { readonly file: File; readonly from: string }[] = [];
 		work.run(
 			some.map((file) => ({
 				name: file.title,
 				run: async (answer) => {
+					const from = listings.folderOf(file);
 					const said = await alter(file, { kind: "trash" }, answer);
 					if (said.kind === "done") {
+						gone.push({ file, from });
 						listings.removed(file);
 						onGone(file);
 					}
@@ -183,8 +204,12 @@ export function FileActs({
 				doing: (name, at, of) => t("trashing", name, at, of),
 				failed: (name, why) => t("notTrashed", name, why),
 				done: (count) => ({
-					text: t("trashed", count, some[0]?.title ?? ""),
-					next: (
+					text: t("trashed", count, gone[0]?.file.title ?? ""),
+					next: direct ? (
+						<Button hierarchy="tertiary" density="compact" onClick={() => restoreAll(gone)}>
+							{t("undo")}
+						</Button>
+					) : (
 						<a href="https://drive.google.com/drive/trash" target="_blank" rel="noopener noreferrer">
 							{t("openTrash")}
 						</a>
@@ -192,6 +217,7 @@ export function FileActs({
 				}),
 			},
 		);
+	};
 	const copyAll = (some: readonly File[]) =>
 		work.run(
 			some.map((file) => ({
@@ -220,6 +246,8 @@ export function FileActs({
 	};
 	const ask = (id: "rename" | "move" | "trash", some: readonly File[]) => {
 		if (!write || some.length === 0 || some.some(isFixed)) return;
+		// As in Google Drive: done at once, and undone as easily.
+		if (id === "trash" && direct) return trashAll(some);
 		setAbout({ files: some });
 		sheet.open(id);
 	};

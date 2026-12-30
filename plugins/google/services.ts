@@ -28,6 +28,9 @@ export const scopesFor = (access: readonly Access[]): string[] => [
 	"email",
 	...new Set(access.flatMap((one) => ACCESS[one])),
 ];
+/** The Drive view's own: all of a person's Drive, as at Google. */
+export const VIEW_SCOPE = `${SCOPE}drive`;
+
 /** What Google granted, which can be less than was asked: people may untick a scope on its page. */
 export const accessIn = (scopes: readonly string[]): Access[] =>
 	ACCESS_NAMES.filter((one) => ACCESS[one].every((scope) => scopes.includes(scope)));

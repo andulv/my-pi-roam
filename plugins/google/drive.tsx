@@ -63,24 +63,25 @@ export const DriveRoute: RouteShape<File | undefined> = {
 		file ? [file.mimeType.startsWith(NATIVE) ? file.mimeType.slice(NATIVE.length) : "file", file.id] : [],
 };
 
-export function Drive({ held, route, thing, workspace }: Props) {
-	const { access, client, ready, status } = held.data.info;
+export function Drive({ held, route, thing }: Props) {
+	const { access, client, ready, status, view } = held.data.info;
 	const { t } = useMessages(messages);
-	if (!ready)
+	if (!ready && view === "off")
 		return (
 			<div className={css.start}>
 				<p>{t("notReady")}</p>
 				<OpenSetup client={client} />
 			</div>
 		);
-	if (status !== "connected" || !access.includes("drive"))
+	// Until the view has a client of its own, it makes do with what agents have.
+	if (view === "off" ? status !== "connected" || !access.includes("drive") : view !== "connected")
 		return (
 			<div className={css.start}>
-				{status === "connected" && <p>{t("noDrive")}</p>}
+				{view === "off" && status === "connected" && <p>{t("noDrive")}</p>}
 				<Connect held={held} thing={thing} />
 			</div>
 		);
-	return <Browser held={held} route={route} thing={thing} workspace={workspace} />;
+	return <Browser held={held} route={route} thing={thing} />;
 }
 
 /** The way to the Pi's client, for whoever can open Pi itself. */
@@ -123,7 +124,7 @@ function useWholePlace() {
 /** The one sheet of this view. */
 const NEW = "new";
 
-function Browser({ held, route, thing, workspace }: Props) {
+function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
@@ -150,6 +151,7 @@ function Browser({ held, route, thing, workspace }: Props) {
 	const parentId = isPlace(target.id) ? "" : target.id;
 	/** Google lets Pi change only its own files, unless a person allowed it all of them. */
 	const allow = (close: () => void) =>
+		held.data.info.view === "off" &&
 		!held.data.info.access.includes("organize") && (
 			<AllowMore
 				onAllow={
@@ -163,7 +165,7 @@ function Browser({ held, route, thing, workspace }: Props) {
 			/>
 		);
 	const work = useWork(allow);
-	const upload = useUploads({ held, work, workspace }, (into, sent) => listings.add(into || "root", sent));
+	const upload = useUploads({ held, work }, (into, sent) => listings.add(into || "root", sent));
 	useTabIcon(thing);
 	/** Where one is by the time something is done. */
 	const now = useRef(path);

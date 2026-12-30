@@ -1,5 +1,6 @@
-// Google as the plugin meets it: its token endpoint and its MCP servers, in place of `fetch` for Google's hosts. No
-// test reaches Google or needs an account.
+// Google as the plugin meets it: its token endpoint, its MCP servers and its Drive API, in place of `fetch` for Google's
+// hosts. As Google wants it, the MCP servers take the client for agents alone, and the Drive API here only the other.
+// No test reaches Google or needs an account.
 import type { Json } from "../json.ts";
 import { FakeDoc } from "./fake-doc.ts";
 
@@ -11,6 +12,10 @@ export const webClient = (...redirects: string[]) =>
 	JSON.stringify({
 		web: { client_id: "old.apps.googleusercontent.com", client_secret: "s3cret", redirect_uris: redirects },
 	});
+const VIEW = "view.apps.googleusercontent.com";
+/** The Drive view's own client. */
+export const viewClient = (...redirects: string[]) =>
+	JSON.stringify({ web: { client_id: VIEW, client_secret: "s3cret", redirect_uris: redirects } });
 /** My Drive's own ID: a search takes `root` for it, and files name it as their folder. */
 export const ROOT = "0AMyDriveRoot0001";
 const FOLDER = "application/vnd.google-apps.folder";
@@ -90,7 +95,11 @@ export class FakeGoogle {
 	/** The account a sign-in is for, what its person ticks, and what is accepted now. */
 	email = "ann@example.com";
 	unticked: string[] = [];
-	accepted = new Set<string>();
+	accepted = new Map<string, string>();
+	/** What the Drive API moved to the trash. */
+	trash: File[] = [];
+	/** Uploads under way, by their address's ID. */
+	#uploads = new Map<string, { about: Json; parts: Buffer[] }>();
 	revoked = false;
 	shared: Json[] = [];
 	/** Every request, as `<server> <tool or method>`. */
@@ -106,6 +115,7 @@ export class FakeGoogle {
 			const url = new URL(input instanceof Request ? input.url : input);
 			if (!url.hostname.endsWith("googleapis.com")) return this.#real(input, init);
 			if (url.hostname === "oauth2.googleapis.com") return this.#token(url.pathname, init?.body as URLSearchParams);
+			if (url.hostname === "www.googleapis.com") return this.#drive(url, init);
 			return this.#mcp(url.hostname.replace("mcp.googleapis.com", ""), init);
 		}) as typeof fetch;
 	}
@@ -130,7 +140,9 @@ export class FakeGoogle {
 		if (form.get("client_secret") !== "s3cret") return Response.json({ error: "invalid_client" }, { status: 401 });
 		if (this.revoked) return Response.json({ error: "invalid_grant" }, { status: 400 });
 		const access = `access-${this.#next++}`;
-		this.accepted = new Set([access]);
+		const client = String(form.get("client_id"));
+		for (const [token, of] of this.accepted) if (of === client) this.accepted.delete(token);
+		this.accepted.set(access, client);
 		const claims = Buffer.from(JSON.stringify({ email: this.email })).toString("base64url");
 		const first = form.get("grant_type") === "authorization_code";
 		if (first && form.get("redirect_uri") !== this.#redirect)
@@ -158,13 +170,102 @@ export class FakeGoogle {
 			);
 		if (method === "tools/list") return reply({ tools: TOOLS[service] });
 		const token = headers.get("authorization")?.replace("Bearer ", "") ?? "";
-		if (!this.accepted.has(token)) return new Response("", { status: 401 });
+		if ((this.accepted.get(token) ?? VIEW) === VIEW) return new Response("", { status: 401 });
 		try {
 			return reply(this.#call(params));
 		} catch (error) {
 			if (!(error instanceof Refused)) throw error;
 			return reply({ isError: true, content: [{ type: "text", text: error.message }] });
 		}
+	}
+
+	/** The Drive API, as far as the view uses it. */
+	async #drive(url: URL, init: RequestInit = {}): Promise<Response> {
+		const { method = "GET" } = init;
+		const { searchParams: query } = url;
+		const path = url.pathname.replace(/^\/(upload\/)?drive\/v3\//, "");
+		const no = (status: number, message: string) => Response.json({ error: { code: status, message } }, { status });
+		this.log.push(`api ${method} ${path}`);
+		const upload = this.#uploads.get(query.get("upload_id") ?? "");
+		if (upload) {
+			const range = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/.exec(new Headers(init.headers).get("content-range") ?? "");
+			const part = Buffer.from(init.body as Uint8Array);
+			const sent = upload.parts.reduce((sum, one) => sum + one.length, 0);
+			if (!range || Number(range[1] ?? sent) !== sent) return no(400, "Wrong range.");
+			upload.parts.push(part);
+			if (sent + part.length < Number(range[3]))
+				return part.length % (256 * 1024) === 0 ? new Response(null, { status: 308 }) : no(400, "Odd part.");
+			const { about, parts } = upload;
+			return Response.json(this.#shown(this.#make(about, Buffer.concat(parts).length)));
+		}
+		const token = new Headers(init.headers).get("authorization")?.replace("Bearer ", "") ?? "";
+		if (this.accepted.get(token) !== VIEW) return no(401, "Invalid Credentials");
+		const body = JSON.parse(String(init.body ?? "{}")) as Json;
+		if (url.pathname.startsWith("/upload/")) {
+			if (body.name === "refused.txt") return no(403, "The storage is full.");
+			const id = `u${this.#next++}`;
+			this.#uploads.set(id, { about: body, parts: [] });
+			return new Response(null, { headers: { location: `${url.origin}${url.pathname}?upload_id=${id}` } });
+		}
+		if (path === "drives") return Response.json({ drives: [{ id: "drive00000001", name: "Team" }] });
+		if (path === "files" && method === "POST") return Response.json(this.#shown(this.#make(body, 0)));
+		if (path === "files") {
+			const asked = /'(.*)' in parents/.exec(query.get("q") ?? "")?.[1];
+			const found = this.files.filter(({ parentId }) => parentId === (asked === "root" ? ROOT : asked));
+			// Two pages, as a long folder has.
+			const next = query.get("pageToken") ? {} : { nextPageToken: "2" };
+			const files = query.get("pageToken") ? found.slice(2) : found.slice(0, 2);
+			return Response.json({ files: files.map((file) => this.#shown(file)), ...next });
+		}
+		const [, id, act] = path.split("/");
+		const from = body.trashed === false ? this.trash : this.files;
+		const file = from.find((one) => one.id === (id === "root" ? ROOT : id));
+		if (id === ROOT) return Response.json({ id: ROOT, name: "My Drive", mimeType: FOLDER });
+		if (!file) return no(404, `File not found: ${id}.`);
+		if (act === "copy")
+			return Response.json(
+				this.#shown(
+					this.#make({ name: `Copy of ${file.title}`, mimeType: file.mimeType, parents: [file.parentId] }, 0),
+				),
+			);
+		if (method === "PATCH") {
+			if (body.name) file.title = String(body.name);
+			const to = query.get("addParents");
+			if (to && query.get("removeParents") !== file.parentId) return no(403, "A file has one folder.");
+			if (to) file.parentId = to === "root" ? ROOT : to;
+			if (body.trashed !== undefined) {
+				from.splice(from.indexOf(file), 1);
+				(body.trashed ? this.trash : this.files).push(file);
+			}
+		}
+		return Response.json(this.#shown(file));
+	}
+	#make({ mimeType, name, parents }: Json, size: number): File {
+		const made = {
+			id: `made000000${this.#next++}`,
+			title: String(name),
+			mimeType: String(mimeType),
+			parentId: Array.isArray(parents) && parents[0] !== "root" ? String(parents[0]) : ROOT,
+			owner: this.email,
+			modifiedTime: new Date().toISOString(),
+			fileSize: String(size),
+		};
+		this.files.push(made);
+		return made;
+	}
+	/** A file as the Drive API words it. */
+	#shown({ fileSize, id, mimeType, modifiedTime, owner, parentId, shortcutDetails, title }: File): Json {
+		const { targetFileId, targetMimeType } = shortcutDetails ?? {};
+		return {
+			id,
+			name: title,
+			mimeType,
+			parents: [parentId],
+			...(owner ? { owners: [{ emailAddress: owner }] } : {}),
+			...(modifiedTime ? { modifiedTime } : {}),
+			...(fileSize ? { size: fileSize } : {}),
+			...(shortcutDetails ? { shortcutDetails: { targetId: targetFileId, targetMimeType } } : {}),
+		};
 	}
 
 	/** Whether Pi may change files it didn't make: Google wants "Organize Drive" for those. */

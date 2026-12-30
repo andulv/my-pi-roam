@@ -15,7 +15,7 @@ import {
 	TEST_MODEL_PROVIDER,
 } from "@earendil-works/pi-roam/v1/testing";
 import { DriveView } from "../contract.ts";
-import { CLIENT, FakeGoogle, ROOT as MY_DRIVE } from "./fake-google.ts";
+import { CLIENT, FakeGoogle, ROOT as MY_DRIVE, viewClient } from "./fake-google.ts";
 import { personOn, ROOT } from "./pi.ts";
 
 /** Google's public sample sheet, so that a photograph shows a real editor in the frame. */
@@ -90,10 +90,10 @@ const frame = (part: string) =>
 	page.browser.wait(`document.querySelector("iframe")?.src.includes(${js(part)}) === true`);
 
 /** Fills the page's file box, as a person's file dialog does. */
-async function pick(files: string[]) {
+async function pick(files: string[], selector = "input[type=file]") {
 	type Found = { root: { nodeId: number }; nodeId: number };
 	const { root } = (await page.browser.call("DOM.getDocument", { depth: 0 })) as Found;
-	const at = { nodeId: root.nodeId, selector: "input[type=file]" };
+	const at = { nodeId: root.nodeId, selector };
 	const { nodeId } = (await page.browser.call("DOM.querySelector", at)) as Found;
 	await page.browser.call("DOM.setFileInputFiles", { nodeId, files });
 }
@@ -258,7 +258,9 @@ it("uploads files into the folder shown, and says what didn't go", async () => {
 		await file("b.txt", "Hello"),
 	]);
 	await shows("refused.txt wasn't uploaded. The storage is full.");
-	await shows("huge.zip wasn't uploaded. It is over 8 MB. Upload it at drive.google.com.");
+	await shows(
+		"huge.zip wasn't uploaded. It is over 8 MB. Upload it at drive.google.com, or set up a client for the Drive view.",
+	);
 	await lists("Signed | a.docx | b.txt | Kick-off | Lease.pdf");
 	await shows("7.9 MB");
 	await shot("14-uploaded");
@@ -272,7 +274,7 @@ it("uploads files into the folder shown, and says what didn't go", async () => {
 	await press("Dismiss");
 	await page.browser.wait(`!document.body.innerText.includes("wasn't uploaded")`);
 	// Nobody else gets in by the address.
-	const stranger = await fetch(`${page.origin}/x/catherder.google/upload/${ann.pi}/${thing}`, {
+	const stranger = await fetch(`${page.origin}/x/catherder.google/upload/guessed`, {
 		method: "PUT",
 		body: "{}",
 	});
@@ -451,6 +453,48 @@ it("says how to allow more when Google refuses a file that isn't Pi's", async ()
 	const organize = `[...document.querySelectorAll("label")].find((one) => one.innerText.includes("Organize Drive")).querySelector("input").checked`;
 	await page.browser.wait(organize);
 	await still("22-allow");
+});
+
+it("asks nothing, undoes the trash and takes large files once the view has its own client", async () => {
+	const { thing } = await ann.connectedBoth(["drive"]);
+	await view(thing);
+	await choose("Move to trash", "More actions for Class Data");
+	await shows("Class Data moved to the trash");
+	assert.deepEqual(
+		google.trash.map(({ title }) => title),
+		["Class Data"],
+	);
+	await lists(`Contracts | budget 9 | Budget 10 | Plan (shortcut) | ${LONG}`);
+	await still("23-undo");
+	await press("Undo");
+	await shows("Class Data restored");
+	await lists(`Contracts | budget 9 | Budget 10 | Class Data | Plan (shortcut) | ${LONG}`);
+	assert.deepEqual(google.trash, []);
+	const file = join(await mkdtemp(join(tmpdir(), "google-large-")), "film.mp4");
+	await writeFile(file, new Uint8Array(20_000_001).fill(7));
+	await pick([file]);
+	await shows("film.mp4 uploaded");
+	await shows("20 MB");
+	assert.equal(google.files.at(-1)?.fileSize, "20000001");
+	assert.ok(!google.log.some((one) => one.startsWith("drive ") && one !== "drive tools/list"));
+});
+
+it("leads from the view's client over signing in for it", async () => {
+	const { thing } = await ann.connected(["drive"]);
+	await view(thing);
+	await shows("Contracts");
+	await page.open(`/w/${ann.pi}/t/${await ann.clientThing()}/settings`);
+	await shows("Next: a client for the Drive view");
+	await shows("/x/catherder.google/next");
+	await still("24-view-client");
+	const file = join(await mkdtemp(join(tmpdir(), "google-client-")), "client.json");
+	await writeFile(file, viewClient(`${page.origin}/x/pi.auth/callback`, `${page.origin}/x/catherder.google/next`));
+	await pick([file], "input[data-use=view]");
+	await shows("The Drive view has its own sign-in");
+	await view(thing);
+	await shows("See and organize all your files");
+	await still("25-view-connect");
+	await page.browser.wait(`!!${button("Continue to Google")}`);
 });
 
 it("keeps each name in the tree on one line, also far down", async () => {

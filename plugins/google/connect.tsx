@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
-import { AccountKind, type ClientKind } from "./contract.ts";
+import { AccountKind, type ClientKind, NEXT_PATH, type Use } from "./contract.ts";
 import css from "./google.module.css";
 import type { Question } from "./mcp.ts";
 import { messages } from "./messages.ts";
@@ -41,13 +41,20 @@ export function Connect({
 	/** Ticked already, besides what is by default. */
 	readonly wanted?: Access;
 }) {
-	const { access, status } = held.data.info;
+	const { access, ready, status, view } = held.data.info;
+	/** The view's own sign-in is part of this one wherever it is missing. */
+	const forView = view === "new" || view === "expired";
 	const manage = held.can.manage;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const [picked, pick] = useState<readonly Access[]>(
-		ACCESS_NAMES.filter((one) => one !== "organize" || one === wanted),
+		// What agents have stays as it is while only the view is signed in.
+		forView && status === "connected" && !wanted
+			? access
+			: ACCESS_NAMES.filter((one) => one !== "organize" || one === wanted),
 	);
+	const forAgents =
+		ready && (status === "connected" ? picked.some((one) => !access.includes(one)) : picked.length > 0);
 	const forThing = useMemo(
 		() =>
 			manage && {
@@ -61,36 +68,48 @@ export function Connect({
 	if (!forThing) return <p className={css.note}>{t("connectOther")}</p>;
 	return (
 		<section className={css.panel}>
-			<h2>{t(status === "new" ? "connectTitle" : "addTitle")}</h2>
-			{status === "expired" && <p role="alert">{t("expired")}</p>}
-			<p>{t("connectAsk")}</p>
-			{ACCESS_NAMES.map((one) => {
-				const granted = access.includes(one);
-				return (
-					<label key={one} className={css.check}>
-						<input
-							type="checkbox"
-							checked={granted || picked.includes(one)}
-							disabled={granted}
-							onChange={({ target }) =>
-								pick(target.checked ? [...picked, one] : picked.filter((other) => other !== one))
-							}
-						/>
-						{granted ? t("granted", t(ACCESS_TEXT[one])) : t(ACCESS_TEXT[one])}
-					</label>
-				);
-			})}
+			<h2>{t(status === "new" || forView ? "connectTitle" : "addTitle")}</h2>
+			{(status === "expired" || view === "expired") && <p role="alert">{t("expired")}</p>}
+			{view !== "off" && (
+				<>
+					<h3>{t("forYou")}</h3>
+					<p>{forView ? t("viewAccess") : t("granted", t("viewAccess"))}</p>
+				</>
+			)}
+			{ready && (
+				<>
+					{view === "off" ? <p>{t("connectAsk")}</p> : <h3>{t("forAgents")}</h3>}
+					{ACCESS_NAMES.map((one) => {
+						const granted = access.includes(one);
+						return (
+							<label key={one} className={css.check}>
+								<input
+									type="checkbox"
+									checked={granted || picked.includes(one)}
+									disabled={granted}
+									onChange={({ target }) =>
+										pick(target.checked ? [...picked, one] : picked.filter((other) => other !== one))
+									}
+								/>
+								{granted ? t("granted", t(ACCESS_TEXT[one])) : t(ACCESS_TEXT[one])}
+							</label>
+						);
+					})}
+				</>
+			)}
 			<p className={css.note}>{t("connectNote")}</p>
-			<SignInForm
-				flow={flowOf(AccountKind)}
-				forThing={forThing}
-				name="Google"
-				label={t("continue")}
-				onDone={async (attempt) => {
-					const done = await action.run((ctx) => manage!.finishSignIn({ attempt }, ctx));
-					if (done.kind === "done") onDone?.();
-				}}
-			/>
+			{(forView || forAgents) && (
+				<SignInForm
+					flow={flowOf(AccountKind)}
+					forThing={forThing}
+					name="Google"
+					label={t("continue")}
+					onDone={async (attempt) => {
+						const done = await action.run((ctx) => manage!.finishSignIn({ attempt }, ctx));
+						if (done.kind === "done") onDone?.();
+					}}
+				/>
+			)}
 			<ErrorLine text={action.error} />
 		</section>
 	);
@@ -103,31 +122,39 @@ export function AccountSettings({
 	thing,
 	wanted,
 }: Pick<Account, "held" | "readOnly" | "thing"> & { readonly wanted?: Access }) {
-	const { access, email, ready, status } = held.data.info;
+	const { access, email, ready, status, view } = held.data.info;
+	const ended = status === "expired" || view === "expired";
+	/** Connected as far as this Pi can: agents, and the view where it has a client. */
+	const partly = status !== "connected" || view === "new";
 	const manage = readOnly ? undefined : held.can.manage;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const [adding, add] = useState(wanted !== undefined && !access.includes(wanted));
 	const [leaving, leave] = useState(false);
-	if (!ready) return <p className={css.note}>{t("notReady")}</p>;
-	if (status === "new") return <Connect held={held} thing={thing} />;
+	if (!ready && view === "off") return <p className={css.note}>{t("notReady")}</p>;
+	if (status === "new" && (view === "off" || view === "new")) return <Connect held={held} thing={thing} />;
 	return (
 		<section className={css.panel}>
 			<h2>{email}</h2>
-			{status === "expired" ? <p role="alert">{t("expired")}</p> : <p>{t("connected")}</p>}
+			{ended ? <p role="alert">{t("expired")}</p> : <p>{t("connected")}</p>}
 			<ul className={css.granted}>
+				{view === "connected" && (
+					<li>
+						<CheckIcon /> {t("viewGranted")}
+					</li>
+				)}
 				{access.map((one) => (
 					<li key={one}>
-						<CheckIcon /> {t(ACCESS_TEXT[one])}
+						<CheckIcon /> {view === "off" ? t(ACCESS_TEXT[one]) : t("agentsGranted", t(ACCESS_TEXT[one]))}
 					</li>
 				))}
 			</ul>
 			<p className={css.note}>{t("frameNote")}</p>
 			{manage &&
-				(adding || status === "expired" ? (
+				(adding || ended ? (
 					<Connect held={held} thing={thing} onDone={() => add(false)} {...(wanted ? { wanted } : {})} />
 				) : (
-					access.length < ACCESS_NAMES.length && (
+					(partly || access.length < ACCESS_NAMES.length) && (
 						<Button hierarchy="secondary" onClick={() => add(true)}>
 							{t("addAccess")}
 						</Button>
@@ -169,6 +196,8 @@ const APIS = ["drive", "docs", "sheets", "slides"].flatMap((one) => [
 const ENABLE = `https://console.cloud.google.com/flows/enableapi?apiid=${APIS.join(",")}`;
 /** Where Pi catches a browser that comes back (`OAUTH_CALLBACK_PATH`, which only server code can import). */
 const RETURN = "/x/pi.auth/callback";
+/** Where the view's client returns to, on the way to the one for agents. */
+const NEXT = NEXT_PATH;
 
 /** CatHerder's setup registers this one, besides those of its public hosts. */
 const CATHERDER_RETURN = "http://localhost:5274/signin-google";
@@ -179,22 +208,13 @@ const Out = ({ children, href }: { readonly children: ReactNode; readonly href: 
 	</a>
 );
 
-/** Setting up the client: once for the Pi. */
-export function Setup({
-	held,
-	readOnly,
-}: Pick<ThingSettingsProps<typeof ClientKind, readonly ["client"]>, "held" | "readOnly">) {
-	const { client } = held.data;
-	const manage = readOnly ? undefined : held.can.manage;
-	const action = useAction(held);
+type ClientProps = Pick<ThingSettingsProps<typeof ClientKind, readonly ["client", "view"]>, "held" | "readOnly">;
+
+/** Setting up the clients, once for the Pi: the one for agents, which also signs people in, and the Drive view's. */
+export function Setup({ held, readOnly }: ClientProps) {
+	const { client, view } = held.data;
 	const { t } = useMessages(messages);
-	const [problem, setProblem] = useState("");
-	const set = async (file: string) => {
-		setProblem("");
-		const done = await action.run((ctx) => manage!.setClient({ file: file.slice(0, 10_000) }, ctx));
-		if (done.kind === "done") setProblem(done.value.error);
-		return done.kind === "done" && done.value.error === "";
-	};
+	const manage = !readOnly && held.can.manage !== undefined;
 	const steps = manage && (
 		<>
 			<p>{t("clientIntro")}</p>
@@ -213,57 +233,24 @@ export function Setup({
 				{location.protocol === "https:" && <li>{t("clientWeb", location.origin + RETURN)}</li>}
 				<li>{t("clientAgent")}</li>
 			</ul>
-			<label className={css.upload}>
-				{t("clientDrop")}
-				<input
-					type="file"
-					accept=".json,application/json"
-					disabled={action.pending}
-					onChange={async ({ target }) => {
-						const file = await target.files?.[0]?.text();
-						target.value = "";
-						if (file !== undefined) await set(file);
-					}}
-				/>
-			</label>
-			<ErrorLine text={problem || action.error} />
-			<details>
-				<summary>{t("clientExisting")}</summary>
-				<form
-					className={css.existing}
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const form = event.currentTarget;
-						const given = new FormData(form);
-						const field = (name: string) => String(given.get(name) ?? "").trim();
-						// As Google's own file names them.
-						const web = {
-							client_id: field("id"),
-							client_secret: field("secret"),
-							redirect_uris: [field("redirect")],
-						};
-						if (await set(JSON.stringify({ web }))) form.reset();
-					}}
-				>
-					<p className={css.note}>{t("clientExistingNote")}</p>
-					<label>
-						{t("clientId")}
-						<input name="id" required autoComplete="off" placeholder="….apps.googleusercontent.com" />
-					</label>
-					<label>
-						{t("clientSecret")}
-						<input name="secret" type="password" required autoComplete="off" />
-					</label>
-					<label>
-						{t("clientRedirect")}
-						<input name="redirect" type="url" required defaultValue={CATHERDER_RETURN} />
-					</label>
-					<p className={css.note}>{t("clientRedirectNote")}</p>
-					<Button type="submit" pending={action.pending}>
-						{t("clientUse")}
-					</Button>
-				</form>
-			</details>
+			<ClientFile held={held} use="agents" />
+		</>
+	);
+	const viewSteps = manage && (
+		<>
+			<p>
+				{t("viewClientSteps")} <Out href={TEAM}>{t("clientOpenTeam")}</Out>
+			</p>
+			<ul>
+				<li>{t("viewClientWeb")}</li>
+				{[RETURN, NEXT].map((path) => (
+					<li key={path}>
+						<code>{location.origin + path}</code>
+					</li>
+				))}
+				<li>{t("viewClientAgent")}</li>
+			</ul>
+			<ClientFile held={held} use="view" />
 		</>
 	);
 	if (!client)
@@ -289,7 +276,103 @@ export function Setup({
 					</div>
 				</details>
 			)}
+			<h2 className={view ? css.ready : undefined}>
+				{view && <CheckIcon />} {t(view ? "viewClientReady" : "viewClientTitle")}
+			</h2>
+			{view ? (
+				<>
+					<p className={css.note}>{t("clientSet", view)}</p>
+					{manage && (
+						<details>
+							<summary>{t("clientChange")}</summary>
+							<div className={css.steps}>
+								<p>{t("clientReplace")}</p>
+								{viewSteps}
+							</div>
+						</details>
+					)}
+				</>
+			) : (
+				<>
+					<p>{t("viewClientWhy")}</p>
+					{viewSteps}
+				</>
+			)}
 		</section>
+	);
+}
+
+/** Takes a client: the file Google offers for it, or what a person types of one. */
+function ClientFile({ held, use }: Pick<ClientProps, "held"> & { readonly use: Use }) {
+	const action = useAction(held);
+	const { t } = useMessages(messages);
+	const [problem, setProblem] = useState("");
+	const set = async (file: string) => {
+		setProblem("");
+		const done = await action.run((ctx) => held.can.manage!.setClient({ file: file.slice(0, 10_000), use }, ctx));
+		if (done.kind === "done") setProblem(done.value.error);
+		return done.kind === "done" && done.value.error === "";
+	};
+	return (
+		<>
+			<label className={css.upload}>
+				{t("clientDrop")}
+				<input
+					type="file"
+					accept=".json,application/json"
+					data-use={use}
+					disabled={action.pending}
+					onChange={async ({ target }) => {
+						const file = await target.files?.[0]?.text();
+						target.value = "";
+						if (file !== undefined) await set(file);
+					}}
+				/>
+			</label>
+			<ErrorLine text={problem || action.error} />
+			<details>
+				<summary>{t("clientExisting")}</summary>
+				<form
+					className={css.existing}
+					onSubmit={async (event) => {
+						event.preventDefault();
+						const form = event.currentTarget;
+						const given = new FormData(form);
+						const field = (name: string) => String(given.get(name) ?? "").trim();
+						// As Google's own file names them.
+						const web = {
+							client_id: field("id"),
+							client_secret: field("secret"),
+							redirect_uris:
+								use === "agents" ? [field("redirect")] : [RETURN, NEXT].map((path) => location.origin + path),
+						};
+						if (await set(JSON.stringify({ web }))) form.reset();
+					}}
+				>
+					{use === "agents" && <p className={css.note}>{t("clientExistingNote")}</p>}
+					<label>
+						{t("clientId")}
+						<input name="id" required autoComplete="off" placeholder="….apps.googleusercontent.com" />
+					</label>
+					<label>
+						{t("clientSecret")}
+						<input name="secret" type="password" required autoComplete="off" />
+					</label>
+					{use === "agents" && (
+						<>
+							<label>
+								{t("clientRedirect")}
+								<input name="redirect" type="url" required defaultValue={CATHERDER_RETURN} />
+							</label>
+							<p className={css.note}>{t("clientRedirectNote")}</p>
+						</>
+					)}
+					<Button type="submit" pending={action.pending}>
+						{t("clientUse")}
+					</Button>
+				</form>
+			</details>
+		</>
 	);
 }
 

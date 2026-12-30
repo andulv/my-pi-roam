@@ -32,7 +32,7 @@ export default defineFacet((_host, self) => {
 		icon: KeyIcon,
 		configuration: true,
 		views: [],
-		settings: { component: Setup, read: ["client"] },
+		settings: { component: Setup, read: ["client", "view"] },
 	});
 	requestForm(self, Approval, ({ answer, canAnswer, decline, input, pending, status }) => (
 		// The card around it says the question already.

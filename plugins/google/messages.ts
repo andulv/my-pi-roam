@@ -15,6 +15,11 @@ export const messages = googlePlugin.messages({
 		notReady: "This Pi has no Google sign-in yet. Somebody who manages it sets that up once, for all accounts.",
 		openSetup: "Set up Google sign-in",
 		connectTitle: "Connect Google",
+		forYou: "You, in the Drive view",
+		viewAccess: "See and organize all your files, as at drive.google.com",
+		viewGranted: "You: all your files in the Drive view",
+		forAgents: "Your agents",
+		agentsGranted: (what: string) => `Agents: ${what}`,
 		connectAsk: "Choose what you and your agents may use in this Google account.",
 		addTitle: "Add Google access",
 		expired: "Google no longer accepts this sign-in. Connect the account again.",
@@ -78,7 +83,7 @@ export const messages = googlePlugin.messages({
 		upload: "Upload files…",
 		uploading: (name: string, at: number, of: number) =>
 			of > 1 ? `Uploading ${name} (${at} of ${of})…` : `Uploading ${name}…`,
-		uploadTooLarge: "It is over 8 MB. Upload it at drive.google.com.",
+		uploadTooLarge: "It is over 8 MB. Upload it at drive.google.com, or set up a client for the Drive view.",
 		uploadFailed: (status: number) => `Pi didn't take it (error ${status}).`,
 		notUploaded: (name: string, why: string) => `${name} wasn't uploaded. ${why}`,
 		uploaded: (count: number, first: string) => (count > 1 ? `${count} files uploaded` : `${first} uploaded`),
@@ -113,6 +118,10 @@ export const messages = googlePlugin.messages({
 		before: "where it was",
 		undo: "Undo",
 		trash: "Move to trash",
+		restoring: (name: string, at: number, of: number) =>
+			of > 1 ? `Restoring ${name} (${at} of ${of})…` : `Restoring ${name}…`,
+		restored: (count: number, first: string) => (count > 1 ? `${count} items restored` : `${first} restored`),
+		notRestored: (name: string, why: string) => `${name} wasn't restored. ${why}`,
 		trashTitle: (count: number, first: string) =>
 			count > 1 ? `Move ${count} items to the trash?` : `Move “${first}” to the trash?`,
 		trashText:
@@ -143,6 +152,13 @@ export const messages = googlePlugin.messages({
 		clientChange: "Use another client",
 		connectAccount: "Connect a Google account",
 		connectWhere: "Every project of this Pi can use it. For one project only, choose + New → Google account there.",
+		viewClientReady: "The Drive view has its own sign-in",
+		viewClientTitle: "Next: a client for the Drive view",
+		viewClientWhy:
+			"Google wants what you do yourself kept apart from what agents do. With a client of its own the Drive view asks no extra questions, can undo the trash and takes files of any size, whatever your agents may do. You connect both in one go; Google shows a page to confirm for each. Without it the view works within the limits Google sets for agents.",
+		viewClientSteps: "Create another client in the same Google Cloud project.",
+		viewClientWeb: "Choose Web application and register both of these redirect addresses:",
+		viewClientAgent: "Leave “Use this client for an AI-powered agent” empty.",
 		clientNone: "Not set up yet",
 		clientIntro:
 			"Pi signs in to Google with an OAuth client of your own: a key that Google makes for you, once for this Pi. There are two ways to one.",

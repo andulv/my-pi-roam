@@ -18,25 +18,28 @@ import {
 	union,
 	unknown,
 	viewer,
-	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { messages } from "./messages.ts";
 import { googlePlugin } from "./plugin.ts";
-import { ACCESS_NAMES, FILE_MAX, NEW_TYPES, SERVICE_NAMES } from "./services.ts";
+import { ACCESS_NAMES, NEW_TYPES, SERVICE_NAMES } from "./services.ts";
 
 export const DriveView = googlePlugin.view("drive");
 
 const AccessName = oneOf(...ACCESS_NAMES);
 const ServiceName = oneOf(...SERVICE_NAMES);
 
-/** The OAuth client this Pi signs in with, one for all accounts. */
+/** Google wants a client for agents alone, and another one for what people do themselves. */
+export const Use = oneOf("agents", "view");
+export type Use = Static<typeof Use>;
+
+/** The OAuth clients this Pi signs in with, for all accounts: the one for agents, and the Drive view's. */
 export const ClientKind = googlePlugin.thing("client", {
 	version: 1,
-	state: { client: str() },
-	methods: { setClient: method(obj({ file: str({ max: 10_000 }) }), obj({ error: str() })) },
+	state: { client: str(), view: str() },
+	methods: { setClient: method(obj({ file: str({ max: 10_000 }), use: Use }), obj({ error: str() })) },
 	ticks: {
-		read: { label: messages.message("read"), atLeast: viewer, gives: ["client"] },
+		read: { label: messages.message("read"), atLeast: viewer, gives: ["client", "view"] },
 		manage: { label: messages.message("manage"), atLeast: admin, for: "people", gives: ["read", "setClient"] },
 	},
 	seed: { name: "Google sign-in", input: {} },
@@ -45,9 +48,11 @@ export const ClientKind = googlePlugin.thing("client", {
 const Info = obj({
 	email: str(),
 	access: arr(AccessName),
-	/** `expired`: Google no longer accepts the sign-in. */
+	/** What agents have. `expired`: Google no longer accepts the sign-in. */
 	status: oneOf("new", "connected", "expired"),
-	/** The Pi's sign-in client, and whether it is set up. */
+	/** What the Drive view has for itself; `off`: this Pi has no client for it, so it makes do with what agents have. */
+	view: oneOf("off", "new", "connected", "expired"),
+	/** The Pi's sign-in clients, and whether the one for agents is set up. */
 	client: ThingId,
 	ready: bool(),
 });
@@ -93,15 +98,19 @@ const Tool = obj({
 });
 const Call = obj({ service: ServiceName, tool: str(), args: map(unknown()), answer: opt(Answer) });
 
-/** A file from the person's computer, its bytes in base64. */
-export const Upload = obj({
+/** A file from the person's computer. */
+const Upload = obj({
 	title: str({ max: 500 }),
 	mimeType: str({ max: 200 }),
 	folder: str({ max: 200 }),
-	content: str({ max: Math.ceil(FILE_MAX / 3) * 4 }),
+	size: num(),
 	answer: opt(Answer),
 });
+/** What the upload's address answers. */
+export type Uploaded = { readonly kind: "file"; readonly file: File } | Static<typeof Ask> | Static<typeof Failed>;
 export const UPLOAD_PATH = googlePlugin.route("upload");
+/** Where Google sends the browser between two sign-ins in a row. The first one's client has it registered. */
+export const NEXT_PATH = googlePlugin.route("next");
 
 export { DRIVES, SHARED } from "./services.ts";
 
@@ -131,6 +140,7 @@ export const AccountKind = googlePlugin.thing("account", {
 					obj({ kind: lit("rename"), title: str({ min: 1, max: 500 }) }),
 					obj({ kind: lit("move"), folder: str({ min: 1, max: 200 }) }),
 					obj({ kind: lit("trash") }),
+					obj({ kind: lit("restore") }),
 				]),
 				answer: opt(Answer),
 			}),
@@ -140,11 +150,11 @@ export const AccountKind = googlePlugin.thing("account", {
 			obj({ id: str({ min: 1, max: 200 }), answer: opt(Answer) }),
 			union([obj({ kind: lit("file"), file: File }), Ask, Failed]),
 		),
-		/** Where the page sends an `Upload`: a file is larger than what a call from the page may carry. */
-		uploadTo: method(obj({ workspace: WorkspaceId }), obj({ url: str() })),
-		upload: method(Upload, union([obj({ kind: lit("file"), file: File }), Ask, Failed])),
+		/** Where the page sends a file's bytes, once: they are more than what a call from it may carry. */
+		uploadTo: method(Upload, obj({ url: str() })),
 		look: method(Call, Round),
 		change: method(Call, Round),
+		/** `access`: for agents. The Drive view is signed in along with them where it needs it. */
 		startSignIn: method(obj({ method: str(), access: arr(AccessName) }), AttemptId),
 		finishSignIn: method(obj({ attempt: AttemptId })),
 		disconnect: method(obj({})),
@@ -158,7 +168,7 @@ export const AccountKind = googlePlugin.thing("account", {
 		write: {
 			label: messages.message("write"),
 			atLeast: participant,
-			gives: ["read", "create", "alter", "copy", "uploadTo", "upload", "change"],
+			gives: ["read", "create", "alter", "copy", "uploadTo", "change"],
 		},
 		manage: {
 			label: messages.message("manage"),

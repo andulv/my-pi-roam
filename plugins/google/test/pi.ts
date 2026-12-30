@@ -33,9 +33,9 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type AccountId, AccountKind, ClientKind } from "../contract.ts";
+import { type AccountId, AccountKind, ClientKind, type Use } from "../contract.ts";
 import type { Access } from "../services.ts";
-import { CLIENT, FakeGoogle } from "./fake-google.ts";
+import { CLIENT, FakeGoogle, viewClient, webClient } from "./fake-google.ts";
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 type Client = Awaited<ReturnType<TestServer["client"]>>;
@@ -65,7 +65,17 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 	}
 	const hold = (thing: AccountId, as: Client = client) =>
 		as.hold(AccountKind.contract, { workspace: pi, thing }, context);
-	async function setUp(as: PiRoamPrincipal = ann, file = CLIENT) {
+	const clientThing = () =>
+		server.host.root(
+			async (ctx) =>
+				until(
+					(await ctx.get(OneThing, { kind: ClientKind.name })).thing,
+					(id) => id !== "",
+					within("a seeded thing", ctx),
+				),
+			context,
+		);
+	async function setUp(as: PiRoamPrincipal = ann, file = CLIENT, use: Use = "agents") {
 		const thing = await server.host.root(async (ctx) => {
 			const seeded = async (kind: KindName) =>
 				until((await ctx.get(OneThing, { kind })).thing, (id) => id !== "", within("a seeded thing", ctx));
@@ -74,7 +84,7 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 		}, context);
 		const ref = (await server.client(as, context)).hold(ClientKind.contract, { workspace: pi, thing }, context);
 		await until(ref.state, ({ kind }) => kind === "live", within("the client", context));
-		return ref.setClient?.({ file }, context);
+		return ref.setClient?.({ file, use }, context);
 	}
 	/** Signs in as a person does: opens Google's page, agrees, and comes back to Pi's own address. */
 	async function connect(ref: Held, access: Access[], paste = false) {
@@ -84,14 +94,28 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 		const asked = await until(
 			signIn.attempt,
 			(now) =>
-				now?.status === "ended" || (now?.status === "working" && now.prompt !== null && now.notices.length > 0),
+				now?.status === "ended" ||
+				(now?.status === "working" && (!paste || now.prompt !== null) && now.notices.length > 0),
 			within("Google's address", context),
 		);
 		if (asked?.status !== "working") throw new Error(JSON.stringify(asked));
 		const notice = asked.notices.find((one) => one.type === "auth_url");
 		const back = google.agree(notice?.type === "auth_url" ? notice.url : "");
+		const pages: URL[] = [];
 		if (paste) await signIn.answer({ prompt: asked.prompt!.prompt, value: back }, context);
-		else assert.equal((await fetch(back)).status, 200);
+		else {
+			// The browser goes on by itself where Pi sends it to Google once more.
+			for (let at = back; ; ) {
+				const page = await fetch(at, { redirect: "manual" });
+				const on = page.headers.get("location") ?? "";
+				if (page.status !== 302) {
+					assert.equal(page.status, 200);
+					break;
+				}
+				pages.push(new URL(on));
+				at = on.startsWith("https://accounts.google.com/") ? google.agree(on) : on;
+			}
+		}
 		const ended = await until(
 			signIn.attempt,
 			(now) => now?.status === "done" || now?.status === "ended",
@@ -99,7 +123,7 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 		);
 		if (ended?.status !== "done") throw new Error(JSON.stringify(ended));
 		await ref.finishSignIn!({ attempt }, context);
-		return { address: new URL(notice?.type === "auth_url" ? notice.url : ""), back };
+		return { address: new URL(notice?.type === "auth_url" ? notice.url : ""), back, pages };
 	}
 	const connected = async (access: Access[] = ["drive", "docs"]) => {
 		await setUp();
@@ -108,6 +132,20 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 		await connect(ref, access);
 		await until(ref.info!, ({ status }) => status === "connected", within("the grant", context));
 		return { ref, thing };
+	};
+	/** Clients as Google wants them: one for agents, and the Drive view's own. */
+	async function setUpBoth() {
+		const back = `http://127.0.0.1:${server.port}/x/pi.auth/callback`;
+		await setUp(ann, webClient(back));
+		await setUp(ann, viewClient(back, `http://127.0.0.1:${server.port}/x/catherder.google/next`), "view");
+	}
+	const connectedBoth = async (access: Access[] = ["drive", "docs"]) => {
+		await setUpBoth();
+		const thing = await account();
+		const ref = hold(thing);
+		const { pages } = await connect(ref, access);
+		await until(ref.info!, ({ view }) => view === "connected", within("the grants", context));
+		return { ref, thing, pages };
 	};
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => server.host.root(fn, context);
 	const asAnn = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => client.root(fn, context);
@@ -141,7 +179,21 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 			await send.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx);
 		});
 
-	const drive = { google, server, pi, ann, client, account, hold, setUp, connect, connected };
+	const drive = {
+		google,
+		clientThing,
+		server,
+		pi,
+		ann,
+		client,
+		account,
+		hold,
+		setUp,
+		setUpBoth,
+		connect,
+		connected,
+		connectedBoth,
+	};
 	return { ...drive, asAnn, asServer, project, sessionRunning, mainOf, write };
 }
 export type Pi = Awaited<ReturnType<typeof startPi>>;

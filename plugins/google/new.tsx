@@ -1,7 +1,6 @@
 // New in Drive: the menu of what can be made, the dialog asking for its name, and files sent from this computer.
 
 import { Button, Field, Input } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ErrorLine,
@@ -17,7 +16,7 @@ import {
 import { SettingsDetailSheet } from "@earendil-works/pi-roam/v1/web/things";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Ask } from "./connect.tsx";
-import type { AccountKind, Answer, File } from "./contract.ts";
+import type { AccountKind, Answer, File, Uploaded } from "./contract.ts";
 import css from "./google.module.css";
 import { FileIcon } from "./icons.tsx";
 import { answerTo } from "./listings.ts";
@@ -209,43 +208,26 @@ export function NewFile({
 	);
 }
 
-type Uploaded =
-	| { readonly kind: "file"; readonly file: File }
-	| { readonly kind: "failed"; readonly text: string }
-	| { readonly kind: "ask"; readonly question: Question };
-
-/** The file's bytes as text, as Google's interface takes them. */
-const encoded = (file: Blob) =>
-	new Promise<string>((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-		reader.onerror = () => reject(reader.error);
-		reader.readAsDataURL(file);
-	});
-
 /** Sends files from this computer, one after the other. */
 export function useUploads(
-	{ held, work, workspace }: { readonly held: Held; readonly work: Work; readonly workspace: WorkspaceId },
+	{ held, work }: { readonly held: Held; readonly work: Work },
 	onSent: (folder: string, file: File) => void,
 ) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(held);
 	const sendOne = async (file: globalThis.File, folder: string, answer?: Answer): Promise<Said> => {
-		if (file.size > FILE_MAX) return { kind: "failed", text: t("uploadTooLarge") };
+		// Google's interface for agents takes a file as one message.
+		if (held.data.info.view === "off" && file.size > FILE_MAX) return { kind: "failed", text: t("uploadTooLarge") };
 		const what = {
 			title: file.name,
 			mimeType: file.type || "application/octet-stream",
 			folder,
-			content: await encoded(file),
+			size: file.size,
 			...(answer ? { answer } : {}),
 		};
-		const to = await overlap((ctx) => held.can.write!.uploadTo({ workspace }, ctx));
+		const to = await overlap((ctx) => held.can.write!.uploadTo(what, ctx));
 		if (to.kind !== "done") return { kind: "failed", text: to.error };
-		const response = await fetch(to.value.url, {
-			method: "PUT",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(what),
-		});
+		const response = await fetch(to.value.url, { method: "PUT", body: file });
 		if (!response.ok) return { kind: "failed", text: t("uploadFailed", response.status) };
 		const said = (await response.json()) as Uploaded;
 		if (said.kind !== "file") return said;

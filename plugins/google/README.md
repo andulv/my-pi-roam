@@ -36,9 +36,9 @@ One thing is one Google account: add another for a second one. The gear shows th
 
 ## Use
 
-A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files of up to 8 MB from your computer as they are.
+A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files from your computer as they are.
 
-A right click or ⋯ on a file offers Rename, Make a copy, Move, Move to trash, Download and Copy link. Select several with their boxes, or with Ctrl and Shift, and drag files onto a folder to move them. In the list, F2 renames and Delete moves to the trash. Google lets Pi change only files made in Pi until **Organize Drive** is ticked under Add access; agents may then do the same. Restoring from the trash is possible only at Google: its interface for agents has no tool for it.
+A right click or ⋯ on a file offers Rename, Make a copy, Move, Move to trash, Download and Copy link. Select several with their boxes, or with Ctrl and Shift, and drag files onto a folder to move them. In the list, F2 renames and Delete moves to the trash. Without a client of the view's own (below), Google lets Pi change only files made in Pi until **Organize Drive** is ticked under Add access, which agents then have too; it asks before each file goes to the trash, and restoring is possible only at Google.
 
 The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
 
@@ -58,9 +58,13 @@ Google decides what a person has to confirm: sharing, trashing, changing files o
 
 Not possible through Google's interface: creating a table of contents, page number fields, permanent deletion.
 
-## Why Google's MCP servers
+## Two clients: agents and the Drive view
 
-From 1 February 2027 Google's [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools) requires AI agents to use its MCP servers or its command line tool instead of the REST APIs, except where a Workspace administrator certifies internal use. This plugin uses them for everything, the file tree included. The free tier has 5,000 requests a day per project and product.
+The view uses the Drive API, as Google Drive's own page does, over an OAuth client of its own: no extra questions, Undo for the trash, files of any size, and all of a person's files whatever agents may do. Agents use Google's MCP servers over the client marked for agents. Google [asks for a separate client for each](https://support.google.com/cloud/answer/15549257), and its MCP servers take only the marked one.
+
+The Google sign-in thing's Settings show how to make the view's client: a web application in the same Google Cloud project, without the mark for agents, with the two redirect addresses shown there. Connecting an account then covers both in one go; Google shows a page to confirm for each. Without that client the view goes through the MCP servers too, within their limits: uploads up to 8 MB, a question before each file goes to the trash, and no restoring.
+
+From 1 February 2027 Google's [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools) requires AI agents to use its MCP servers or its command line tool instead of the REST APIs, except where a Workspace administrator certifies internal use. The free tier has 5,000 requests a day per project and product.
 
 ## Privacy
 
@@ -68,4 +72,4 @@ Refresh tokens and the client's secret are in Pi's vault; access tokens stay in 
 
 ## Work on it
 
-Node as Pi Roam needs it (26.15.1). `npm ci --ignore-scripts`, `npm run check`, `npm test`, and `npm run test:page` (Chrome or Chromium; `PI_ROAM_SHOTS=<folder>` photographs each step). The tests use a stand-in for Google and need no account. `services.ts` has the services and access levels, `mcp.ts` Google's protocol with its [questions](https://developers.google.com/workspace/guides/mcp-elicitation), `docs.ts` the editing by words. Another Google service with an MCP server, such as Calendar, is one entry in `SERVICES`, one in `ACCESS` and its text.
+Node as Pi Roam needs it (26.15.1). `npm ci --ignore-scripts`, `npm run check`, `npm test`, and `npm run test:page` (Chrome or Chromium; `PI_ROAM_SHOTS=<folder>` photographs each step). The tests use a stand-in for Google and need no account. `services.ts` has the services and access levels, `rest.ts` the Drive API, `files.ts` what the view does over either, `mcp.ts` Google's protocol with its [questions](https://developers.google.com/workspace/guides/mcp-elicitation), `docs.ts` the editing by words. Another Google service with an MCP server, such as Calendar, is one entry in `SERVICES`, one in `ACCESS` and its text.
