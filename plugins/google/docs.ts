@@ -108,7 +108,10 @@ function inline(source: string, line: Line, inherited: readonly Omit<Style, "sta
 	};
 	for (;;) {
 		const match = INLINE.exec(rest);
-		if (!match) return put(rest);
+		if (!match) {
+			put(rest);
+			return;
+		}
 		put(rest.slice(0, match.index));
 		const [whole, bold, bold2, italic, italic2, code, label, url] = match;
 		const inner = bold ?? bold2 ?? italic ?? italic2 ?? code ?? label ?? "";
@@ -246,7 +249,8 @@ export function planEdits(doc: Doc, edits: readonly Edit[], tabId = ""): Json[] 
 			const { at, paragraph } = placeOf(paragraphs, edit.find);
 			const from = paragraph.start + at;
 			const to = from + edit.find.length;
-			if (edit.find.includes("\n")) throw new EditProblem("`find` is about words in one paragraph, without its line break.");
+			if (edit.find.includes("\n"))
+				throw new EditProblem("`find` is about words in one paragraph, without its line break.");
 			return {
 				from,
 				to,
@@ -290,7 +294,9 @@ export function planEdits(doc: Doc, edits: readonly Edit[], tabId = ""): Json[] 
 			};
 		}
 		const paragraph =
-			edit.after === "END" ? paragraphs.findLast(({ cell }) => cell === "") : placeOf(paragraphs, edit.after).paragraph;
+			edit.after === "END"
+				? paragraphs.findLast(({ cell }) => cell === "")
+				: placeOf(paragraphs, edit.after).paragraph;
 		if (!paragraph) throw new EditProblem("The document has no paragraph to write after.");
 		const at = paragraph.end - 1;
 		const led = edit.after !== "END" || paragraph.text !== "\n";

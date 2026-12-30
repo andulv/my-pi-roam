@@ -14,7 +14,10 @@ try {
 	await symlink(join(root, "node_modules"), join(folder, "node_modules"), "dir");
 	const register = ["--import", "@earendil-works/pi-roam/v1/testing/register"];
 	const options = ["--disable-warning=ExperimentalWarning", "--test", "--test-timeout=120000", "--test-force-exit"];
-	const child = spawn(process.execPath, [...options, ...register, ...process.argv.slice(2)], { cwd: folder, stdio: "inherit" });
+	const child = spawn(process.execPath, [...options, ...register, ...process.argv.slice(2)], {
+		cwd: folder,
+		stdio: "inherit",
+	});
 	process.exitCode = await new Promise((resolve) => child.on("close", (code) => resolve(code ?? 1)));
 } finally {
 	await rm(folder, { recursive: true, force: true });

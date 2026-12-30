@@ -6,6 +6,11 @@ import { FakeDoc } from "./fake-doc.ts";
 export const CLIENT = JSON.stringify({
 	installed: { client_id: "pi.apps.googleusercontent.com", client_secret: "s3cret" },
 });
+/** A web client, for which Google returns to `redirects` only. */
+export const webClient = (...redirects: string[]) =>
+	JSON.stringify({
+		web: { client_id: "old.apps.googleusercontent.com", client_secret: "s3cret", redirect_uris: redirects },
+	});
 const FOLDER = "application/vnd.google-apps.folder";
 const DOC = "application/vnd.google-apps.document";
 const str = { type: "string" };
@@ -44,7 +49,12 @@ class Refused extends Error {}
 
 export class FakeGoogle {
 	files: File[] = [
-		{ id: "sheet00000001", title: "Budget 10", mimeType: "application/vnd.google-apps.spreadsheet", parentId: "root" },
+		{
+			id: "sheet00000001",
+			title: "Budget 10",
+			mimeType: "application/vnd.google-apps.spreadsheet",
+			parentId: "root",
+		},
 		{ id: "sheet00000002", title: "budget 9", mimeType: "application/vnd.google-apps.spreadsheet", parentId: "root" },
 		{ id: "folder0000001", title: "Contracts", mimeType: FOLDER, parentId: "root" },
 		{ id: "pdf0000000001", title: "Lease.pdf", mimeType: "application/pdf", parentId: "folder0000001" },
@@ -67,6 +77,8 @@ export class FakeGoogle {
 	log: string[] = [];
 	#real = globalThis.fetch;
 	#scopes: string[] = [];
+	/** Where the last sign-in returns to: Google takes its code only with the same address. */
+	#redirect = "";
 	#next = 1;
 
 	start(): void {
@@ -85,7 +97,8 @@ export class FakeGoogle {
 	agree(address: string): string {
 		const asked = new URL(address);
 		this.#scopes = (asked.searchParams.get("scope") ?? "").split(" ").filter((one) => !this.unticked.includes(one));
-		const back = new URL(asked.searchParams.get("redirect_uri") ?? "");
+		this.#redirect = asked.searchParams.get("redirect_uri") ?? "";
+		const back = new URL(this.#redirect);
 		back.searchParams.set("state", asked.searchParams.get("state") ?? "");
 		back.searchParams.set("code", "c0de");
 		return back.href;
@@ -100,6 +113,8 @@ export class FakeGoogle {
 		this.accepted = new Set([access]);
 		const claims = Buffer.from(JSON.stringify({ email: this.email })).toString("base64url");
 		const first = form.get("grant_type") === "authorization_code";
+		if (first && form.get("redirect_uri") !== this.#redirect)
+			return Response.json({ error: "redirect_uri_mismatch" }, { status: 400 });
 		return Response.json({
 			access_token: access,
 			expires_in: 3600,
@@ -117,7 +132,10 @@ export class FakeGoogle {
 				: Response.json({ jsonrpc: "2.0", id, result });
 		const headers = new Headers(init?.headers);
 		if (headers.get("mcp-method") !== method || (headers.get("mcp-name") ?? undefined) !== params.name)
-			return Response.json({ jsonrpc: "2.0", id, error: { code: -32600, message: "Header mismatch" } }, { status: 400 });
+			return Response.json(
+				{ jsonrpc: "2.0", id, error: { code: -32600, message: "Header mismatch" } },
+				{ status: 400 },
+			);
 		if (method === "tools/list") return reply({ tools: TOOLS[service] });
 		const token = headers.get("authorization")?.replace("Bearer ", "") ?? "";
 		if (!this.accepted.has(token)) return new Response("", { status: 401 });
@@ -141,7 +159,9 @@ export class FakeGoogle {
 				const parent = /parentId = '(.*)'/.exec(String(args.query))?.[1];
 				const found = this.files.filter(({ parentId }) => parentId === parent);
 				// Two pages, as a long folder has.
-				return fields(args.pageToken ? { files: found.slice(2) } : { files: found.slice(0, 2), nextPageToken: "2" });
+				return fields(
+					args.pageToken ? { files: found.slice(2) } : { files: found.slice(0, 2), nextPageToken: "2" },
+				);
 			}
 			case "list_shared_drives":
 				return fields({ sharedDrives: [{ id: "drive00000001", name: "Team" }] });
@@ -158,12 +178,15 @@ export class FakeGoogle {
 				return fields(made);
 			}
 			case "download_file_content":
-				return { content: [{ type: "text", text: JSON.stringify({ content: Buffer.from("%PDF").toString("base64") }) }] };
+				return {
+					content: [{ type: "text", text: JSON.stringify({ content: Buffer.from("%PDF").toString("base64") }) }],
+				};
 			case "read_doc":
 				return fields(this.doc.answer());
 			case "update_doc": {
 				const control = args.writeControl as Json | undefined;
-				if (control && control.requiredRevisionId !== `r${this.doc.revision}`) throw new Refused("The document changed.");
+				if (control && control.requiredRevisionId !== `r${this.doc.revision}`)
+					throw new Refused("The document changed.");
 				this.doc.apply(args.requests as Json[]);
 				return fields({ replies: [] });
 			}

@@ -3,5 +3,6 @@
 	"name": "catherder.google",
 	"version": "0.1.0",
 	"title": "Google Drive",
-	"description": "Google Drive beside your sessions: connect a Google account, browse and edit its files in Pi, and let agents work with Drive, Docs, Sheets and Slides through Google's own MCP servers."
+	"description": "Google Drive beside your sessions: connect a Google account, browse and edit its files in Pi, and let agents work with Drive, Docs, Sheets and Slides through Google's own MCP servers.",
+	"requires": ["pi.auth", "pi.harness", "pi.secrets", "pi.transcript"]
 }

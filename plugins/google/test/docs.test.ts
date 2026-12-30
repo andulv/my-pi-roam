@@ -122,9 +122,17 @@ describe("edit_doc", () => {
 			tabProperties: { tabId, title: `Tab ${tabId}` },
 			documentTab: { body: { content } },
 		});
-		const table = { startIndex: 1, endIndex: 12, table: { tableRows: [{ tableCells: [cell(4, "a\n"), cell(7, "b\n")] }] } };
+		const table = {
+			startIndex: 1,
+			endIndex: 12,
+			table: { tableRows: [{ tableCells: [cell(4, "a\n"), cell(7, "b\n")] }] },
+		};
 		assert.equal(
-			outline(readDoc({ content: { tabs: [{ ...tab("t.0", [table]), childTabs: [tab("t.1", cell(1, "x\n").content)] }] } })),
+			outline(
+				readDoc({
+					content: { tabs: [{ ...tab("t.0", [table]), childTabs: [tab("t.1", cell(1, "x\n").content)] }] },
+				}),
+			),
 			'# tab t.0 "Tab t.0"\n4-6 [0,0] a\n7-9 [0,1] b\n# tab t.1 "Tab t.1"\n1-3 x',
 		);
 		assert.match(outline(readDoc(plan().answer())), /^1-11 HEADING_1 Plan 2027\n11-46 We start/);

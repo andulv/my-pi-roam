@@ -37,7 +37,12 @@ import { isRecord, type Json, text } from "./json.ts";
 import type { Question, Tool } from "./mcp.ts";
 import { readLink, type Service } from "./services.ts";
 
-type Account = { readonly thing: AccountId; readonly email: string; readonly tools: readonly Tool[]; readonly writes: boolean };
+type Account = {
+	readonly thing: AccountId;
+	readonly email: string;
+	readonly tools: readonly Tool[];
+	readonly writes: boolean;
+};
 type Call = { readonly service: Service; readonly tool: string; readonly args: Json; readonly reads: boolean };
 /** What a tool does: its first call to Google, then for each answer the next call or its own answer. */
 type Plan<A> = {
@@ -74,7 +79,10 @@ export default defineFacet((_host, self) => {
 			return status === "connected" ? [{ thing: held.thing, email, tools, writes: held.granted.has("write") }] : [];
 		});
 		const again = againAll(
-			...readable.flatMap(({ read }) => [againWhen([read.info], (now) => now), againWhen([read.tools], (now) => now)]),
+			...readable.flatMap(({ read }) => [
+				againWhen([read.info], (now) => now),
+				againWhen([read.tools], (now) => now),
+			]),
 		);
 		const tools = toolsFor(accounts);
 		if (tools.length === 0) return { again };
@@ -255,7 +263,10 @@ const outlineTool = (accounts: readonly Account[]) =>
 				"Reads a Google Doc as one short line per paragraph: its start and end position, its style, its place in a table, its text. Far smaller than read_doc, and what update_doc needs for its positions. They hold until the next change.",
 			structuredOutputSchema: obj({
 				title: str(),
-				revision: described(str(), "For update_doc's writeControl.requiredRevisionId: refuses if somebody else wrote since."),
+				revision: described(
+					str(),
+					"For update_doc's writeControl.requiredRevisionId: refuses if somebody else wrote since.",
+				),
 				outline: str(),
 			}),
 			replay: "safe",
@@ -372,7 +383,9 @@ const uploadTool = (accounts: readonly Account[]) =>
 			contentMimeType: described(str(), "The file's type, such as application/pdf."),
 			title: described(str(), "Its name in Drive."),
 			parentId: opt(described(str(), "The folder's ID or address. Left out: My Drive.")),
-			convert: opt(described(bool(), "true: an Office, Markdown or CSV file becomes a Google Doc, sheet or slides.")),
+			convert: opt(
+				described(bool(), "true: an Office, Markdown or CSV file becomes a Google Doc, sheet or slides."),
+			),
 		},
 		{
 			first: async ({ contentMimeType, convert, parentId, path, title }, api, context) => {

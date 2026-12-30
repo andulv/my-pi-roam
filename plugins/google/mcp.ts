@@ -1,6 +1,6 @@
 // Google's MCP servers. They are stateless (MCP 2026-07-28): every request says who asks and that a person can be asked.
 import { isRecord, type Json, records, text } from "./json.ts";
-import { type Service, SERVICES } from "./services.ts";
+import { SERVICES, type Service } from "./services.ts";
 
 const PROTOCOL = "2026-07-28";
 const META = {
@@ -98,7 +98,10 @@ async function request(service: Service, token: string, method: string, params: 
 	const answer = answerIn(body, id);
 	if (answer && isRecord(answer.result)) return answer.result;
 	const said = answer && isRecord(answer.error) ? text(answer.error.message) : "";
-	throw new McpProblem(said || `${SERVICES[service].title} answered with status ${response.status}.`, response.status < 500);
+	throw new McpProblem(
+		said || `${SERVICES[service].title} answered with status ${response.status}.`,
+		response.status < 500,
+	);
 }
 
 /** A result's fields in one line: what a script can read from it. */

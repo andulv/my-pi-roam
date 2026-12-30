@@ -8,9 +8,20 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 /** Nothing listens there: where the browser can't come back to Pi, the person pastes the address it ended on. */
 const PASTED_RETURN = "http://127.0.0.1:47111/callback";
 
-/** `web`: returns to an https address registered at Google. Otherwise a desktop client, returning to this machine. */
-export type Client = { readonly id: string; readonly secret: string; readonly web: boolean };
-export type Grant = { readonly refresh: string; readonly email: string; readonly scopes: string[]; readonly client: string };
+/** `web`: Google returns only to the addresses registered for it. Otherwise a desktop client, returning to this machine. */
+export type Client = {
+	readonly id: string;
+	readonly secret: string;
+	readonly web: boolean;
+	/** The addresses registered for a web client, as far as its file named them. */
+	readonly redirects: readonly string[];
+};
+export type Grant = {
+	readonly refresh: string;
+	readonly email: string;
+	readonly scopes: string[];
+	readonly client: string;
+};
 export type Access = { readonly token: string; readonly until: number };
 
 /** Shown to the person as it is. */
@@ -32,8 +43,20 @@ export function readClient(file: string): Client {
 	const secret = isRecord(client) ? text(client.client_secret) : "";
 	if (!id.endsWith(".apps.googleusercontent.com") || !secret)
 		throw new GoogleProblem("This isn't the JSON file of a Google OAuth client. Its name starts with client_secret.");
-	return { id, secret, web };
+	const redirects = isRecord(client) && Array.isArray(client.redirect_uris) ? client.redirect_uris.map(text) : [];
+	return { id, secret, web, redirects };
 }
+
+type Kept = Pick<Client, "secret" | "redirects">;
+/** What the vault keeps of a client. */
+export const keptClient = ({ redirects, secret }: Client): string => JSON.stringify({ secret, redirects });
+/** Reads it back. The first version kept the secret alone. */
+export function readKept(kept: string): Kept {
+	const value: Kept | string = JSON.parse(kept);
+	return typeof value === "string" ? { secret: value, redirects: [] } : value;
+}
+
+const isLoopback = (address: string) => /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(address);
 
 const random = () => randomBytes(32).toString("base64url");
 
@@ -101,16 +124,20 @@ export async function signIn(
 	const over = new AbortController();
 	const until = AbortSignal.any([signal, over.signal]);
 	try {
-		const caught = await catchRedirect?.({
+		const own = await catchRedirect?.({
 			accepts: client.web ? { type: "any" } : { type: "loopback" },
 			state,
 			signal: until,
 		});
-		if (!caught && client.web)
+		// A web client that doesn't know Pi's address, such as one taken over from another app: Google returns to a
+		// localhost address of that app instead, where nothing answers, and the person pastes it.
+		const local = client.web ? client.redirects.find(isLoopback) : PASTED_RETURN;
+		const caught = own && client.web && local && !client.redirects.includes(own.uri) ? undefined : own;
+		const redirect = caught?.uri ?? local;
+		if (!redirect)
 			throw new GoogleProblem(
-				"This Google client returns to a web address, so open Pi at its https address to sign in. Or set up a client of the type Desktop app.",
+				"Google returns only to addresses registered for this client, and none of them leads here. Open Pi at its public https address, or register a localhost address such as http://localhost:5274/signin-google and enter the client again.",
 			);
-		const redirect = caught?.uri ?? PASTED_RETURN;
 		const page = new URL("https://accounts.google.com/o/oauth2/v2/auth");
 		page.search = new URLSearchParams({
 			client_id: client.id,
@@ -135,7 +162,9 @@ export async function signIn(
 		pasted.catch(() => undefined);
 		const back = URL.parse((await (caught ? Promise.race([caught.wait(), pasted]) : pasted)).trim());
 		if (back?.searchParams.get("state") !== state)
-			throw new GoogleProblem("That address isn't from this sign-in. Paste the whole address your browser ended on.");
+			throw new GoogleProblem(
+				"That address isn't from this sign-in. Paste the whole address your browser ended on.",
+			);
 		const code = back.searchParams.get("code");
 		if (!code) throw new GoogleProblem("Google didn't give access. Nothing was changed.");
 		notify({ type: "progress", message: "Finishing signing in…" });

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { person, within } from "@earendil-works/pi-roam/v1/testing";
 import { DRIVES } from "../contract.ts";
+import { keptClient, readClient, readKept } from "../oauth.ts";
+import { webClient } from "./fake-google.ts";
 import { type Pi, startPi } from "./pi.ts";
 
 let p: Pi;
@@ -19,11 +21,17 @@ describe("signing in", () => {
 		const ref = p.hold(await p.account());
 		const { address, back } = await p.connect(ref, ["drive", "docs"]);
 		assert.equal(new URL(back).pathname, "/x/pi.auth/callback");
-		const scopes = address.searchParams.get("scope")?.split(" ").map((one) => one.split("/").pop());
+		const scopes = address.searchParams
+			.get("scope")
+			?.split(" ")
+			.map((one) => one.split("/").pop());
 		assert.deepEqual(scopes, ["openid", "email", "drive.readonly", "drive.file", "documents"]);
 		assert.equal(address.searchParams.get("access_type"), "offline");
 		const info = await until(ref.info!, ({ status }) => status === "connected", within("the grant", context));
-		assert.deepEqual({ ...info, client: "" }, { email: "ann@example.com", access: ["drive", "docs"], status: "connected", client: "", ready: true });
+		assert.deepEqual(
+			{ ...info, client: "" },
+			{ email: "ann@example.com", access: ["drive", "docs"], status: "connected", client: "", ready: true },
+		);
 		assert.doesNotMatch(JSON.stringify(info), /refresh|s3cret/);
 	});
 
@@ -34,6 +42,29 @@ describe("signing in", () => {
 		p.google.email = "bo@example.com";
 		await assert.rejects(p.connect(ref, ["docs"]), /bo@example\.com, but this is ann@example\.com/);
 		assert.equal(ref.info!.value.email, "ann@example.com");
+	});
+
+	it("signs in with a client taken over from another app, at an address registered for that one", async () => {
+		await p.setUp(p.ann, webClient("https://demo.example.com/signin-google", "http://localhost:5274/signin-google"));
+		const ref = p.hold(await p.account());
+		const { address } = await p.connect(ref, ["drive"], true);
+		assert.equal(address.searchParams.get("redirect_uri"), "http://localhost:5274/signin-google");
+		assert.equal(address.searchParams.get("client_id"), "old.apps.googleusercontent.com");
+		await until(ref.info!, ({ status }) => status === "connected", within("the grant", context));
+	});
+
+	it("comes back by itself once Pi's own address is registered for it", async () => {
+		const own = `http://127.0.0.1:${p.server.port}/x/pi.auth/callback`;
+		await p.setUp(p.ann, webClient("http://localhost:5274/signin-google", own));
+		const ref = p.hold(await p.account());
+		const { address } = await p.connect(ref, ["drive"]);
+		assert.equal(address.searchParams.get("redirect_uri"), own);
+	});
+
+	it("reads a client as the first version kept it", () => {
+		assert.deepEqual(readKept(JSON.stringify("s3cret")), { secret: "s3cret", redirects: [] });
+		const client = readClient(webClient("https://a.example.com/x"));
+		assert.deepEqual(readKept(keptClient(client)), { secret: "s3cret", redirects: ["https://a.example.com/x"] });
 	});
 
 	it("adds access to what was granted, and shows only what the person left ticked", async () => {
@@ -82,12 +113,16 @@ describe("an account", () => {
 
 	it("asks Google for a token once for calls at the same time", async () => {
 		const { ref } = await p.connected();
-		const three = () => Promise.all(["root", "folder0000001", "root"].map((folder) => ref.browse!({ folder }, context)));
+		const three = () =>
+			Promise.all(["root", "folder0000001", "root"].map((folder) => ref.browse!({ folder }, context)));
 		const renewed = () => p.google.log.filter((one) => one === "refresh_token").length;
 		await three();
 		assert.equal(renewed(), 1);
 		p.google.accepted.clear();
-		assert.deepEqual((await three()).map(({ kind }) => kind), ["files", "files", "files"]);
+		assert.deepEqual(
+			(await three()).map(({ kind }) => kind),
+			["files", "files", "files"],
+		);
 		assert.equal(renewed(), 2);
 	});
 
@@ -113,4 +148,3 @@ describe("an account", () => {
 		assert.match(round.kind === "failed" ? round.text : "", /isn't connected/);
 	});
 });
-

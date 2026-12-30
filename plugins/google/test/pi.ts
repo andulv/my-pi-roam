@@ -2,18 +2,37 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	idOf,
 	type KindName,
 	type PiRoamPrincipal,
 	type Reference,
+	type SessionId,
+	sessionOf,
+	ThingsList,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { CredentialSignIn } from "@earendil-works/pi-roam/v1/auth";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
-import { OneThing } from "@earendil-works/pi-roam/v1/server";
-import { owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	owner,
+	type TestServer,
+	testModelProvider,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
 import { type AccountId, AccountKind, ClientKind } from "../contract.ts";
 import type { Access } from "../services.ts";
 import { CLIENT, FakeGoogle } from "./fake-google.ts";
@@ -26,6 +45,15 @@ export async function startPi(plugins: readonly string[] = []) {
 	const google = new FakeGoogle();
 	google.start();
 	const server = await testServer({ plugins: [ROOT, ...plugins] }, context);
+	const close = async () => {
+		await server.close(context);
+		google.stop();
+	};
+	return { ...(await personOn(server, google)), close };
+}
+
+/** What the owner of `server` does with a Google account. */
+export async function personOn(server: TestServer, google: FakeGoogle) {
 	const pi: WorkspaceId = (await thingsStore(server.host, context)).pi;
 	const ann = await owner(server, context);
 	const client = await server.client(ann, context);
@@ -33,9 +61,11 @@ export async function startPi(plugins: readonly string[] = []) {
 	async function account(): Promise<AccountId> {
 		const place = client.hold(Workspace, { workspace: pi }, context);
 		await until(place.state, () => place.makeThing !== undefined, within("Make in Pi", context));
-		return (await place.makeThing!({ kind: AccountKind.name, name: "Google", input: {} }, context)).thing as AccountId;
+		return (await place.makeThing!({ kind: AccountKind.name, name: "Google", input: {} }, context))
+			.thing as AccountId;
 	}
-	const hold = (thing: AccountId, as: Client = client) => as.hold(AccountKind.contract, { workspace: pi, thing }, context);
+	const hold = (thing: AccountId, as: Client = client) =>
+		as.hold(AccountKind.contract, { workspace: pi, thing }, context);
 	async function setUp(as: PiRoamPrincipal = ann, file = CLIENT) {
 		const thing = await server.host.root(async (ctx) => {
 			const seeded = async (kind: KindName) =>
@@ -54,7 +84,8 @@ export async function startPi(plugins: readonly string[] = []) {
 		const signIn = client.hold(CredentialSignIn, {}, context);
 		const asked = await until(
 			signIn.attempt,
-			(now) => now?.status === "ended" || (now?.status === "working" && now.prompt !== null && now.notices.length > 0),
+			(now) =>
+				now?.status === "ended" || (now?.status === "working" && now.prompt !== null && now.notices.length > 0),
 			within("Google's address", context),
 		);
 		if (asked?.status !== "working") throw new Error(JSON.stringify(asked));
@@ -79,10 +110,38 @@ export async function startPi(plugins: readonly string[] = []) {
 		await until(ref.info!, ({ status }) => status === "connected", within("the grant", context));
 		return { ref, thing };
 	};
-	const close = async () => {
-		await server.close(context);
-		google.stop();
-	};
-	return { google, server, pi, ann, client, account, hold, setUp, connect, connected, close };
+	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => server.host.root(fn, context);
+	const asAnn = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => client.root(fn, context);
+	const by = { kind: "person", person: ann.person } as const;
+	const project = (folder: string) =>
+		asServer(async (ctx) => {
+			const made = { workspace: pi, name: "Home", input: { folder: folder as FolderPath }, by };
+			return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
+		});
+	/** A session in `home` whose agent runs `code` once somebody writes to it, and then says `words`. */
+	async function sessionRunning(home: WorkspaceId, code: string, words = "Done."): Promise<SessionId> {
+		const script = [callAnswer("codemode", { code }), words];
+		const provider = await testModelProvider(server, { workspace: home, by: ann, script }, context);
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		return asServer(async (ctx) => {
+			const made = { workspace: home, name: "Errands", input: { model }, by };
+			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
+		});
+	}
+	async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+		const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent", ctx))).rows;
+		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+		const conversation = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
+		return ctx.get(AgentConversation, { session, conversation });
+	}
+	const write = (session: SessionId, text: string) =>
+		asAnn(async (ctx) => {
+			const send = withTicks(await mainOf(session, ctx), "send")!;
+			await send.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		});
+
+	const drive = { google, server, pi, ann, client, account, hold, setUp, connect, connected };
+	return { ...drive, asAnn, project, sessionRunning, mainOf, write };
 }
 export type Pi = Awaited<ReturnType<typeof startPi>>;

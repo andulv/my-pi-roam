@@ -1,4 +1,5 @@
 import {
+	arr,
 	bool,
 	contribute,
 	defineFacet,
@@ -6,13 +7,11 @@ import {
 	method,
 	obj,
 	oneOf,
-	PersonId,
+	type PersonId,
 	reportError,
-	sleep,
 	type Static,
+	sleep,
 	str,
-	type ThingId,
-	arr,
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { Http, OneThing, serveRequestTypes, thingServer } from "@earendil-works/pi-roam/v1/server";
@@ -29,7 +28,7 @@ import { callTool, listTools, McpProblem, type Question, type Round, type Tool, 
 import { messages } from "./messages.ts";
 import * as google from "./oauth.ts";
 import { googlePlugin } from "./plugin.ts";
-import { ACCESS_NAMES, accessIn, FOLDER, linkTo, mimeOf, SERVICE_NAMES, type Service, scopesFor } from "./services.ts";
+import { ACCESS_NAMES, accessIn, FOLDER, mimeOf, SERVICE_NAMES, type Service, scopesFor } from "./services.ts";
 
 const FLOW = flowOf(AccountKind);
 
@@ -102,15 +101,16 @@ export default defineFacet((host, self) => {
 		};
 	});
 
-	const secretOf = (bytes: Uint8Array): string => JSON.parse(new TextDecoder().decode(bytes));
+	const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+	const secretOf = (bytes: Uint8Array): string => JSON.parse(textOf(bytes));
 	type Ctx = Parameters<CredentialFlow["run"]>[2];
 	async function clientNow(ctx: Ctx): Promise<google.Client> {
 		const { client } = await ctx.get(ClientStore, {});
 		const { id, token, web } = client.value;
 		if (!id) throw new google.GoogleProblem("Google sign-in isn't set up on this Pi yet.");
 		const { thing } = await ctx.get(OneThing, { kind: ClientKind.name });
-		const secret = await withSecret(await ctx.get(Secrets, {}), { thing: thing.value, token }, secretOf, ctx);
-		return { id, web, secret };
+		const kept = await withSecret(await ctx.get(Secrets, {}), { thing: thing.value, token }, textOf, ctx);
+		return { id, web, ...google.readKept(kept) };
 	}
 
 	const flow: CredentialFlow = {
@@ -132,10 +132,14 @@ export default defineFacet((host, self) => {
 				client: () => self.derive([store.client], ([{ id }]) => id),
 				setClient: async ({ file }, ctx) => {
 					try {
-						const { id, secret, web } = google.readClient(file);
+						const client = google.readClient(file);
+						const { id, web } = client;
 						const secrets = await ctx.get(Secrets, {});
 						const before = store.client.value.token;
-						const token = await secrets.put({ thing, value: new TextEncoder().encode(JSON.stringify(secret)) }, ctx);
+						const token = await secrets.put(
+							{ thing, value: new TextEncoder().encode(google.keptClient(client)) },
+							ctx,
+						);
 						await store.keep({ id, web, token }, ctx);
 						if (before) await secrets.remove({ thing, token: before }, ctx);
 						return { error: "" };
@@ -197,7 +201,9 @@ export default defineFacet((host, self) => {
 					const asked = (async () => {
 						const now = await clientNow(ctx);
 						if (made !== now.id)
-							throw new google.GrantGone("This Pi signs in to Google with another client now. Connect the account again.");
+							throw new google.GrantGone(
+								"This Pi signs in to Google with another client now. Connect the account again.",
+							);
 						const secrets = await ctx.get(Secrets, {});
 						return google.renew(now, await withSecret(secrets, { thing, token }, secretOf, ctx));
 					})();
@@ -213,7 +219,13 @@ export default defineFacet((host, self) => {
 				}
 			}
 
-			async function call(service: Service, tool: string, args: Json, answer: Answer | undefined, ctx: Ctx): Promise<Round> {
+			async function call(
+				service: Service,
+				tool: string,
+				args: Json,
+				answer: Answer | undefined,
+				ctx: Ctx,
+			): Promise<Round> {
 				const send = (token: string) => callTool(service, token, tool, args, answer, ctx.abortSignal);
 				try {
 					const token = await access(ctx);
@@ -226,9 +238,12 @@ export default defineFacet((host, self) => {
 					if (error instanceof Unauthorized)
 						return {
 							kind: "failed",
-							text: "Google refused Pi's sign-in. Its OAuth client needs “Use this client for an AI-powered agent” ticked in Google Cloud, under Clients.",
+							text: "Google refused Pi's sign-in. Its OAuth client needs “Use this client for an AI-powered agent” ticked in Google Cloud, under Clients. An older client may not offer that: then create another one in the same project.",
 						};
-					return { kind: "failed", text: said(error) + (error instanceof McpProblem && !error.sure ? UNSURE : "") };
+					return {
+						kind: "failed",
+						text: said(error) + (error instanceof McpProblem && !error.sure ? UNSURE : ""),
+					};
 				}
 			}
 
@@ -260,11 +275,16 @@ export default defineFacet((host, self) => {
 					let pageToken = "";
 					for (let page = 0; page < PAGES; page++) {
 						const drives = folder === DRIVES;
-						const query = folder === SHARED ? "sharedWithMe = true" : `parentId = '${folder.replace(/[^\w-]/g, "")}'`;
+						const query =
+							folder === SHARED ? "sharedWithMe = true" : `parentId = '${folder.replace(/[^\w-]/g, "")}'`;
 						const round = await call(
 							"drive",
 							drives ? "list_shared_drives" : "search_files",
-							{ pageSize: 100, ...(drives ? {} : { query, excludeContentSnippets: true }), ...(pageToken ? { pageToken } : {}) },
+							{
+								pageSize: 100,
+								...(drives ? {} : { query, excludeContentSnippets: true }),
+								...(pageToken ? { pageToken } : {}),
+							},
 							answer,
 							ctx,
 						);
@@ -280,7 +300,9 @@ export default defineFacet((host, self) => {
 					return { kind: "files", files: unique.sort(byName), more: pageToken !== "" };
 				},
 				find: async ({ answer, id }, ctx) =>
-					oneFile(await call("drive", "get_file_metadata", { fileId: id, excludeContentSnippets: true }, answer, ctx)),
+					oneFile(
+						await call("drive", "get_file_metadata", { fileId: id, excludeContentSnippets: true }, answer, ctx),
+					),
 				create: async ({ answer, folder, title, type }, ctx) =>
 					oneFile(
 						await call(

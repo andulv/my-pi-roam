@@ -24,7 +24,6 @@ import { googlePlugin } from "./plugin.ts";
 import { ACCESS_NAMES, NEW_TYPES, SERVICE_NAMES } from "./services.ts";
 
 export const DriveView = googlePlugin.view("drive");
-export const SetupView = googlePlugin.view("setup");
 
 const AccessName = oneOf(...ACCESS_NAMES);
 const ServiceName = oneOf(...SERVICE_NAMES);
