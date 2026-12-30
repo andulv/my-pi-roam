@@ -448,14 +448,13 @@
       "name": "rolandkakonyi.browser",
       "enabled": true,
       "state": "loaded",
-      "origin": "installed",
+      "origin": "yours",
       "source": {
         "layer": "app",
         "status": "ready",
-        "kind": "git",
-        "url": "https://github.com/badlogic/pi-roam-browser",
-        "commit": "f040fe8bdffbe760af37e66709c480111f3964e2",
-        "pinned": true
+        "kind": "dir",
+        "path": "plugins/browser",
+        "version": "0.1.0"
       }
     },
     {
