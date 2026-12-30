@@ -167,6 +167,13 @@ export class FakeGoogle {
 		}
 	}
 
+	/** Whether Pi may change files it didn't make: Google wants "Organize Drive" for those. */
+	organized = true;
+	#own(file: File): File {
+		if (!this.organized && !file.id.startsWith("made")) throw new Refused("The app isn't authorized for this file.");
+		return file;
+	}
+
 	#call({ arguments: args, inputResponses, name, requestState }: Json & { arguments: Json }): Json {
 		const fields = (structuredContent: Json) => ({ resultType: "complete", structuredContent });
 		const file = () => {
@@ -202,6 +209,21 @@ export class FakeGoogle {
 				this.files.push(made);
 				return fields(made);
 			}
+			case "update_file": {
+				const changed = this.#own(file());
+				if (args.title) changed.title = String(args.title);
+				if (args.parentId) changed.parentId = String(args.parentId);
+				return fields(changed);
+			}
+			case "copy_file": {
+				const { parentId, mimeType, title } = file();
+				const made = { id: `made000000${this.#next++}`, title: `Copy of ${title}`, mimeType, parentId };
+				this.files.push(made);
+				return fields(made);
+			}
+			case "trash_file":
+				this.files.splice(this.files.indexOf(this.#own(file())), 1);
+				return fields({});
 			case "download_file_content":
 				return {
 					content: [{ type: "text", text: JSON.stringify({ content: Buffer.from("%PDF").toString("base64") }) }],

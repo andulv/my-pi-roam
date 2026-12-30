@@ -31,12 +31,23 @@ const ACCESS_TEXT = {
 } as const satisfies Record<Access, string>;
 
 /** What an account may do, and its sign-in: the first time, to add access, and after Google ended it. */
-export function Connect({ held, onDone, thing }: Pick<Account, "held" | "thing"> & { readonly onDone?: () => void }) {
+export function Connect({
+	held,
+	onDone,
+	thing,
+	wanted,
+}: Pick<Account, "held" | "thing"> & {
+	readonly onDone?: () => void;
+	/** Ticked already, besides what is by default. */
+	readonly wanted?: Access;
+}) {
 	const { access, status } = held.data.info;
 	const manage = held.can.manage;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const [picked, pick] = useState<readonly Access[]>(ACCESS_NAMES.filter((one) => one !== "organize"));
+	const [picked, pick] = useState<readonly Access[]>(
+		ACCESS_NAMES.filter((one) => one !== "organize" || one === wanted),
+	);
 	const forThing = useMemo(
 		() =>
 			manage && {
@@ -86,12 +97,17 @@ export function Connect({ held, onDone, thing }: Pick<Account, "held" | "thing">
 }
 
 /** An account's Settings: whose it is, what it may do, more access, and the way out. */
-export function AccountSettings({ held, readOnly, thing }: Pick<Account, "held" | "readOnly" | "thing">) {
+export function AccountSettings({
+	held,
+	readOnly,
+	thing,
+	wanted,
+}: Pick<Account, "held" | "readOnly" | "thing"> & { readonly wanted?: Access }) {
 	const { access, email, ready, status } = held.data.info;
 	const manage = readOnly ? undefined : held.can.manage;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const [adding, add] = useState(false);
+	const [adding, add] = useState(wanted !== undefined && !access.includes(wanted));
 	const [leaving, leave] = useState(false);
 	if (!ready) return <p className={css.note}>{t("notReady")}</p>;
 	if (status === "new") return <Connect held={held} thing={thing} />;
@@ -109,7 +125,7 @@ export function AccountSettings({ held, readOnly, thing }: Pick<Account, "held" 
 			<p className={css.note}>{t("frameNote")}</p>
 			{manage &&
 				(adding || status === "expired" ? (
-					<Connect held={held} thing={thing} onDone={() => add(false)} />
+					<Connect held={held} thing={thing} onDone={() => add(false)} {...(wanted ? { wanted } : {})} />
 				) : (
 					access.length < ACCESS_NAMES.length && (
 						<Button hierarchy="secondary" onClick={() => add(true)}>

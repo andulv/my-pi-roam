@@ -1,16 +1,18 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CloudIcon, KeyIcon, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { KeyIcon, pageHold, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { AccountSettings, Ask, Setup } from "./connect.tsx";
 import { AccountKind, Approval, ClientKind, DriveView } from "./contract.ts";
 import { Drive, DriveRoute, OpenFile } from "./drive.tsx";
+import { DriveIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { googlePlugin } from "./plugin.ts";
+import { TabIcons } from "./tab-icon.ts";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, AccountKind, {
 		title: messages.message("account"),
-		icon: CloudIcon,
+		icon: DriveIcon,
 		views: [
 			{
 				id: DriveView,
@@ -42,6 +44,7 @@ export default defineFacet((_host, self) => {
 			settled={status !== "open"}
 		/>
 	));
+	pageHold(self, TabIcons);
 	composerPart(self, { slot: "below", part: googlePlugin.id("open-file"), component: OpenFile });
 	self.contribute(Translations, messages.translations);
 });

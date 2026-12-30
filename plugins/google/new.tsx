@@ -15,7 +15,7 @@ import {
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { SettingsDetailSheet } from "@earendil-works/pi-roam/v1/web/things";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Ask } from "./connect.tsx";
 import type { AccountKind, Answer, File } from "./contract.ts";
 import css from "./google.module.css";
@@ -24,6 +24,7 @@ import { answerTo } from "./listings.ts";
 import type { Question } from "./mcp.ts";
 import { messages } from "./messages.ts";
 import { FILE_MAX, FOLDER, mimeOf, type NewType } from "./services.ts";
+import type { Said, Work } from "./work.tsx";
 
 type Held = ThingViewProps<typeof AccountKind, readonly ["info"]>["held"];
 
@@ -81,8 +82,87 @@ export function NewMenu({
 	);
 }
 
-/** Asks for the name of a new file or folder, and makes it. */
+/** Asks for a name: of what is made, or a new one. */
+export function NameDialog({
+	act,
+	acting,
+	allow,
+	children,
+	heading,
+	initial,
+	onClose,
+	onName,
+}: {
+	/** The button's words, and those while it works. */
+	readonly act: string;
+	readonly acting: string;
+	/** What to say under a refusal of Google's. */
+	readonly allow: () => ReactNode;
+	readonly children?: ReactNode;
+	readonly heading: string;
+	/** Selected, so that typing replaces it; of `Lease.pdf` only `Lease`. An empty name means this one. */
+	readonly initial: string;
+	readonly onClose: () => void;
+	readonly onName: (name: string, answer?: Answer) => Promise<Said>;
+}) {
+	const { t } = useMessages(messages);
+	const [title, setTitle] = useState(initial);
+	const [asked, setAsked] = useState<Question>();
+	const [problem, setProblem] = useState("");
+	const [pending, setPending] = useState(false);
+	const name = useRef<HTMLInputElement>(null);
+	const Frame = useNarrowViewport() ? SettingsDetailSheet : SheetFrame;
+	useEffect(() => {
+		const later = requestAnimationFrame(() => {
+			name.current?.focus();
+			name.current?.setSelectionRange(0, /^.+(?=\.\w{1,5}$)/.exec(initial)?.[0].length ?? initial.length);
+		});
+		return () => cancelAnimationFrame(later);
+	}, [initial]);
+	const go = async (answer?: Answer) => {
+		if (pending) return;
+		setProblem("");
+		setAsked(undefined);
+		setPending(true);
+		const said = await onName(title.trim() || initial, answer);
+		setPending(false);
+		if (said.kind === "ask") setAsked(said.question);
+		else if (said.kind === "failed") setProblem(said.text);
+	};
+	return (
+		<Frame onClose={onClose} title={heading}>
+			<form
+				className={css.new}
+				aria-label={heading}
+				onSubmit={(event) => {
+					event.preventDefault();
+					void go();
+				}}
+			>
+				<Field.Root>
+					<Field.Label>{t("name")}</Field.Label>
+					<Input ref={name} value={title} onValueChange={(value: string) => setTitle(value)} autoComplete="off" />
+				</Field.Root>
+				{children}
+				{asked && <Ask question={asked} onAnswer={(choice) => void go(answerTo(asked, choice))} />}
+				{problem && <ErrorLine text={problem} />}
+				{problem && allow()}
+				<div className={css.buttons}>
+					<Button hierarchy="secondary" onClick={onClose}>
+						{t("cancel")}
+					</Button>
+					<Button type="submit" pending={pending}>
+						{pending ? acting : act}
+					</Button>
+				</div>
+			</form>
+		</Frame>
+	);
+}
+
+/** Makes a new file or folder under the name given. */
 export function NewFile({
+	allow,
 	folder,
 	held,
 	onClose,
@@ -90,6 +170,7 @@ export function NewFile({
 	path,
 	type,
 }: {
+	readonly allow: () => ReactNode;
 	/** The folder's ID; empty for My Drive. */
 	readonly folder: string;
 	readonly held: Held;
@@ -100,70 +181,38 @@ export function NewFile({
 	readonly type: NewType;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const { overlap } = useAction(held);
 	const [, heading, untitled] = WORDS[type];
-	const [title, setTitle] = useState<string>(t(untitled));
-	const [asked, setAsked] = useState<Question>();
-	const [problem, setProblem] = useState("");
-	const name = useRef<HTMLInputElement>(null);
-	const Frame = useNarrowViewport() ? SettingsDetailSheet : SheetFrame;
-	// Typing replaces the name offered; Enter takes it.
-	useEffect(() => {
-		const later = requestAnimationFrame(() => {
-			name.current?.focus();
-			name.current?.select();
-		});
-		return () => cancelAnimationFrame(later);
-	}, []);
-	const make = async (answer?: Answer) => {
-		if (action.pending) return;
-		setProblem("");
-		setAsked(undefined);
-		const what = { type, title: title.trim() || t(untitled), folder };
-		const made = await action.run((ctx) => held.can.write!.create({ ...what, ...(answer ? { answer } : {}) }, ctx));
-		if (made.kind !== "done") return;
-		if (made.value.kind === "file") onMade(made.value.file);
-		else if (made.value.kind === "ask") setAsked(made.value.question);
-		else setProblem(made.value.text);
-	};
 	return (
-		<Frame onClose={onClose} title={t(heading)}>
-			<form
-				className={css.new}
-				aria-label={t(heading)}
-				onSubmit={(event) => {
-					event.preventDefault();
-					void make();
-				}}
-			>
-				<Field.Root>
-					<Field.Label>{t("name")}</Field.Label>
-					<Input ref={name} value={title} onValueChange={(value: string) => setTitle(value)} autoComplete="off" />
-				</Field.Root>
-				<p className={css.where} title={path.join(" › ")}>
-					<FileIcon mimeType={FOLDER} />
-					<span>{path.join(" › ")}</span>
-				</p>
-				{asked && <Ask question={asked} onAnswer={(choice) => void make(answerTo(asked, choice))} />}
-				<ErrorLine {...(problem || action.error ? { text: problem || action.error } : {})} />
-				{problem && folder && !held.data.info.access.includes("organize") && (
-					<p className={css.note}>{t("createHint")}</p>
-				)}
-				<div className={css.buttons}>
-					<Button hierarchy="secondary" onClick={onClose}>
-						{t("cancel")}
-					</Button>
-					<Button type="submit" pending={action.pending}>
-						{t(action.pending ? "creating" : "createNow")}
-					</Button>
-				</div>
-			</form>
-		</Frame>
+		<NameDialog
+			heading={t(heading)}
+			act={t("createNow")}
+			acting={t("creating")}
+			initial={t(untitled)}
+			// In My Drive itself Pi may make files in any case.
+			allow={() => folder && allow()}
+			onClose={onClose}
+			onName={async (title, answer) => {
+				const what = { type, title, folder, ...(answer ? { answer } : {}) };
+				const made = await overlap((ctx) => held.can.write!.create(what, ctx));
+				if (made.kind !== "done") return { kind: "failed", text: made.error };
+				if (made.value.kind !== "file") return made.value;
+				onMade(made.value.file);
+				return { kind: "done" };
+			}}
+		>
+			<p className={css.where} title={path.join(" › ")}>
+				<FileIcon mimeType={FOLDER} />
+				<span>{path.join(" › ")}</span>
+			</p>
+		</NameDialog>
 	);
 }
 
-type Sent = { readonly kind: "file"; readonly file: File } | { readonly kind: "failed"; readonly text: string };
-type Uploaded = Sent | { readonly kind: "ask"; readonly question: Question };
+type Uploaded =
+	| { readonly kind: "file"; readonly file: File }
+	| { readonly kind: "failed"; readonly text: string }
+	| { readonly kind: "ask"; readonly question: Question };
 
 /** The file's bytes as text, as Google's interface takes them. */
 const encoded = (file: Blob) =>
@@ -174,71 +223,42 @@ const encoded = (file: Blob) =>
 		reader.readAsDataURL(file);
 	});
 
-/** Sends files from this computer, one after the other, and says how it goes. */
+/** Sends files from this computer, one after the other. */
 export function useUploads(
-	{ held, workspace }: { readonly held: Held; readonly workspace: WorkspaceId },
+	{ held, work, workspace }: { readonly held: Held; readonly work: Work; readonly workspace: WorkspaceId },
 	onSent: (folder: string, file: File) => void,
 ) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const [now, setNow] = useState<{ readonly name: string; readonly at: number; readonly of: number }>();
-	const [problems, setProblems] = useState<readonly { readonly name: string; readonly text: string }[]>([]);
-	const [asked, setAsked] = useState<{ readonly question: Question; readonly answer: (choice: string) => void }>();
-
-	const sendOne = async (file: globalThis.File, folder: string): Promise<Sent> => {
-		const failed = (text: string): Sent => ({ kind: "failed", text });
-		if (file.size > FILE_MAX) return failed(t("uploadTooLarge"));
+	const { overlap } = useAction(held);
+	const sendOne = async (file: globalThis.File, folder: string, answer?: Answer): Promise<Said> => {
+		if (file.size > FILE_MAX) return { kind: "failed", text: t("uploadTooLarge") };
 		const what = {
 			title: file.name,
 			mimeType: file.type || "application/octet-stream",
 			folder,
 			content: await encoded(file),
+			...(answer ? { answer } : {}),
 		};
-		let answer: Answer | undefined;
-		for (;;) {
-			const to = await action.overlap((ctx) => held.can.write!.uploadTo({ workspace }, ctx));
-			if (to.kind !== "done") return failed(to.error);
-			const response = await fetch(to.value.url, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ ...what, ...(answer ? { answer } : {}) }),
-			});
-			if (!response.ok) return failed(t("uploadFailed", response.status));
-			const said = (await response.json()) as Uploaded;
-			if (said.kind !== "ask") return said;
-			const choice = await new Promise<string>((resolve) => setAsked({ question: said.question, answer: resolve }));
-			setAsked(undefined);
-			answer = answerTo(said.question, choice);
-		}
+		const to = await overlap((ctx) => held.can.write!.uploadTo({ workspace }, ctx));
+		if (to.kind !== "done") return { kind: "failed", text: to.error };
+		const response = await fetch(to.value.url, {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(what),
+		});
+		if (!response.ok) return { kind: "failed", text: t("uploadFailed", response.status) };
+		const said = (await response.json()) as Uploaded;
+		if (said.kind !== "file") return said;
+		onSent(folder, said.file);
+		return { kind: "done" };
 	};
-	const send = async (files: readonly globalThis.File[], folder: string) => {
-		setProblems([]);
-		for (const [at, file] of files.entries()) {
-			setNow({ name: file.name, at: at + 1, of: files.length });
-			const said = await sendOne(file, folder).catch(
-				(error: unknown): Sent => ({
-					kind: "failed",
-					text: error instanceof Error ? error.message : String(error),
-				}),
-			);
-			if (said.kind === "file") onSent(folder, said.file);
-			else setProblems((before) => [...before, { name: file.name, text: said.text }]);
-		}
-		setNow(undefined);
-	};
-	const shown = (now || problems.length > 0) && (
-		<div className={css.uploads}>
-			{now && <output>{t("uploading", now.name, now.at, now.of)}</output>}
-			{asked && <Ask question={asked.question} onAnswer={asked.answer} />}
-			{problems.map(({ name, text }) => (
-				<ErrorLine key={name} text={t("notUploaded", name, text)} />
-			))}
-			{!now && (
-				<Button hierarchy="tertiary" density="compact" onClick={() => setProblems([])}>
-					{t("dismiss")}
-				</Button>
-			)}
-		</div>
-	);
-	return { send, sending: now !== undefined, shown };
+	return (files: readonly globalThis.File[], folder: string) =>
+		work.run(
+			files.map((file) => ({ name: file.name, run: (answer) => sendOne(file, folder, answer) })),
+			{
+				doing: (name, at, of) => t("uploading", name, at, of),
+				failed: (name, why) => t("notUploaded", name, why),
+				done: (count) => ({ text: t("uploaded", count, files[0]?.name ?? "") }),
+			},
+		);
 }

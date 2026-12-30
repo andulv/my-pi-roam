@@ -62,8 +62,8 @@ const File = obj({
 	owner: str(),
 	modified: str(),
 	size: num(),
-	/** Listed by a shortcut, whose name and folder these are; the ID and type are its target's. */
-	shortcut: bool(),
+	/** The ID of the shortcut it is listed by, whose name and folder these are; the ID and type are its target's. */
+	shortcut: str(),
 });
 export type File = Static<typeof File>;
 
@@ -103,9 +103,7 @@ export const Upload = obj({
 });
 export const UPLOAD_PATH = googlePlugin.route("upload");
 
-/** Places in the tree that are no folder of their own. */
-export const SHARED = "shared";
-export const DRIVES = "drives";
+export { DRIVES, SHARED } from "./services.ts";
 
 export const AccountKind = googlePlugin.thing("account", {
 	version: 1,
@@ -123,6 +121,23 @@ export const AccountKind = googlePlugin.thing("account", {
 		),
 		create: method(
 			obj({ type: oneOf(...NEW_TYPES), title: str({ max: 500 }), folder: str({ max: 200 }), answer: opt(Answer) }),
+			union([obj({ kind: lit("file"), file: File }), Ask, Failed]),
+		),
+		/** `id`: the entry's own, a shortcut's and not its target's. */
+		alter: method(
+			obj({
+				id: str({ min: 1, max: 200 }),
+				how: union([
+					obj({ kind: lit("rename"), title: str({ min: 1, max: 500 }) }),
+					obj({ kind: lit("move"), folder: str({ min: 1, max: 200 }) }),
+					obj({ kind: lit("trash") }),
+				]),
+				answer: opt(Answer),
+			}),
+			union([obj({ kind: lit("done") }), Ask, Failed]),
+		),
+		copy: method(
+			obj({ id: str({ min: 1, max: 200 }), answer: opt(Answer) }),
 			union([obj({ kind: lit("file"), file: File }), Ask, Failed]),
 		),
 		/** Where the page sends an `Upload`: a file is larger than what a call from the page may carry. */
@@ -143,7 +158,7 @@ export const AccountKind = googlePlugin.thing("account", {
 		write: {
 			label: messages.message("write"),
 			atLeast: participant,
-			gives: ["read", "create", "uploadTo", "upload", "change"],
+			gives: ["read", "create", "alter", "copy", "uploadTo", "upload", "change"],
 		},
 		manage: {
 			label: messages.message("manage"),

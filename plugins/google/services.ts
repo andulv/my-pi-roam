@@ -37,6 +37,10 @@ export const UNNAMED = "Google account";
 
 const NATIVE = "application/vnd.google-apps.";
 export const FOLDER = `${NATIVE}folder`;
+/** Places in the tree that are no folder of their own. */
+export const SHARED = "shared";
+export const DRIVES = "drives";
+
 /** Google sorts by date or relevance only: folders first here, then by name. */
 export const byName = (a: { mimeType: string; title: string }, b: { mimeType: string; title: string }) =>
 	Number(b.mimeType === FOLDER) - Number(a.mimeType === FOLDER) ||
@@ -84,6 +88,16 @@ export function readPlace(text: string): string | undefined {
 	if (url?.origin !== "https://drive.google.com") return undefined;
 	const page = /^\/drive\/(?:u\/\d+\/)?([a-z-]+)\/?$/.exec(url.pathname)?.[1];
 	return Object.keys(PLACE_PAGES).find((id) => PLACE_PAGES[id] === page);
+}
+
+/** Where the browser gets a copy of the file, Google's own types as Office files; empty for what has none. */
+export function downloadOf({ id, mimeType }: { id: string; mimeType: string }, email: string): string {
+	const user = `authuser=${encodeURIComponent(email)}`;
+	if (!mimeType.startsWith(NATIVE)) return `https://drive.google.com/uc?export=download&id=${id}&${user}`;
+	const type = mimeType.slice(NATIVE.length);
+	if (type === "document") return `https://docs.google.com/document/d/${id}/export?format=docx&${user}`;
+	if (type === "spreadsheet") return `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx&${user}`;
+	return type === "presentation" ? `https://docs.google.com/presentation/d/${id}/export/pptx?${user}` : "";
 }
 
 const ID = /^[\w-]{10,}$/;

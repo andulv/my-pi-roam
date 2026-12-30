@@ -69,13 +69,20 @@ const js = (value: string) => JSON.stringify(value);
 /** Waits for words in the page, and for a button of that name. */
 const shows = (words: string) => page.browser.wait(`document.body.innerText.includes(${js(words)})`);
 const button = (name: string) =>
-	`[...document.querySelectorAll("button")].find((b) => b.offsetParent && (b.getAttribute("aria-label") ?? b.innerText).trim() === ${js(name)})`;
-async function press(name: string) {
-	await page.browser.wait(`!!${button(name)}`);
-	await page.browser.wait(`(${button(name)}.setAttribute("data-press", ""), true)`);
+	`[...document.querySelectorAll("button, a")].find((b) => b.offsetParent && (b.getAttribute("aria-label") ?? b.innerText).trim() === ${js(name)})`;
+/** A person's click on what `found` finds, once it is there. */
+async function hit(found: string) {
+	await page.browser.wait(`!!${found}`);
+	await page.browser.wait(
+		`(document.querySelectorAll("[data-press]").forEach((old) => old.removeAttribute("data-press")), ${found}.setAttribute("data-press", ""), true)`,
+	);
 	await page.browser.click("[data-press]");
 	await page.browser.wait(`(document.querySelector("[data-press]")?.removeAttribute("data-press"), true)`);
 }
+const press = (name: string) => hit(button(name));
+/** The same in the dialog open. */
+const inDialog = (name: string) =>
+	`[...document.querySelectorAll(":is([role=dialog], [role=alertdialog]) :is(button, nav a)")].find((one) => one.innerText.trim() === ${js(name)})`;
 const view = (thing: string) => page.open(`/w/${ann.pi}/t/${thing}?view=${DriveView}`);
 /** The address over the files. */
 const address = (url: string) => page.browser.wait(`document.querySelector(${js(BAR)})?.value === ${js(url)}`);
@@ -90,16 +97,18 @@ async function pick(files: string[]) {
 	const { nodeId } = (await page.browser.call("DOM.querySelector", at)) as Found;
 	await page.browser.call("DOM.setFileInputFiles", { nodeId, files });
 }
-/** Picks from the menu New opens. */
-async function choose(item: string) {
-	await press("New");
+/** A photograph once it stands still. */
+async function still(name: string) {
+	if (SHOTS) await new Promise((resolve) => setTimeout(resolve, 500));
+	await shot(name);
+}
+/** Picks from the menu open. */
+async function choose(item: string, opener = "New") {
+	if (opener) await press(opener);
 	const row = `[...document.querySelectorAll("[role=menuitem]")].find((one) => one.innerText.trim() === ${js(item)})`;
 	await page.browser.wait(`!!${row}`);
-	// Once it stands still.
-	if (SHOTS) await new Promise((resolve) => setTimeout(resolve, 500));
-	await shot(`5-menu-${item}`);
-	await page.browser.wait(`(${row}.setAttribute("data-press", ""), true)`);
-	await page.browser.click("[data-press]");
+	await still(`5-menu-${item}`);
+	await hit(row);
 }
 
 it("leads from no client over the access to Google's page", async () => {
@@ -284,7 +293,7 @@ it("shows a folder's files with owner, date and size, sorts them, and leads up a
 	await crumbs("My Drive");
 	await shows(LONG);
 	await shot("8-my-drive");
-	await page.browser.click("tbody tr:first-child button");
+	await page.browser.click("tbody tr:first-child a");
 	await crumbs("My Drive > Contracts");
 	await lists("Signed | Kick-off | Lease.pdf");
 	const row = `document.querySelector("tbody tr:last-child").innerText.replace(/\\s+/g, " ")`;
@@ -293,7 +302,7 @@ it("shows a folder's files with owner, date and size, sorts them, and leads up a
 	await lists("Signed | Kick-off | Lease.pdf");
 	await press("Modified");
 	await lists("Signed | Lease.pdf | Kick-off");
-	await page.browser.click("tbody tr:first-child button");
+	await page.browser.click("tbody tr:first-child a");
 	await crumbs("My Drive > Contracts > Signed");
 	await address("https://drive.google.com/drive/folders/folder0000002");
 	await lists("Back to contracts | Rental agreement");
@@ -309,8 +318,139 @@ it("shows a folder's files with owner, date and size, sorts them, and leads up a
 	await page.open(`/w/${ann.pi}/t/${thing}/-/folder/folder0000002`);
 	await crumbs("My Drive > Contracts > Signed");
 	// A shortcut back up opens the folder itself, under its own name.
-	await page.browser.click("tbody tr:first-child button");
+	await page.browser.click("tbody tr:first-child a");
 	await crumbs("My Drive > Contracts");
+});
+
+/** A row of the folder's list, by its name. */
+const row = (name: string) =>
+	`[...document.querySelectorAll("tbody tr")].find((one) => one.querySelector("a").innerText.trim() === ${js(name)})`;
+const typed = (text: string) => page.browser.call("Input.insertText", { text });
+/** Drags what `from` finds onto what `to` finds, as the browser tells the page of it. */
+const drag = (from: string, to: string) =>
+	page.browser.wait(`(() => {
+		const dataTransfer = new DataTransfer();
+		const tell = (element, type) => element.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+		const [a, b] = [${from}, ${to}];
+		if (!a || !b) return false;
+		tell(a, "dragstart");
+		const taken = !tell(b, "dragover");
+		if (taken) tell(b, "drop");
+		tell(a, "dragend");
+		return true;
+	})()`);
+
+it("renames, copies, moves and trashes from a file's menu, in the list and the tree at once", async () => {
+	const { thing } = await ann.connected(["drive", "organize"]);
+	await view(thing);
+	await press("Contracts");
+	await lists("Signed | Kick-off | Lease.pdf");
+	// A right press where the pointer is.
+	await page.browser.wait(
+		`(${row("Lease.pdf")}.querySelector("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 400, clientY: 250 })), true)`,
+	);
+	await choose("Rename", "");
+	// The name without what says its type.
+	await page.browser.wait(`getSelection().toString() === "Lease"`);
+	await still("16-rename");
+	await typed("Lease 2027");
+	await page.browser.enter();
+	await lists("Signed | Kick-off | Lease 2027.pdf");
+	await choose("Make a copy", "More actions for Kick-off");
+	await lists("Signed | Copy of Kick-off | Kick-off | Lease 2027.pdf");
+	await shows("Kick-off copied");
+	await choose("Move", "More actions for Lease 2027.pdf");
+	await shows("Move “Lease 2027.pdf”");
+	const here = inDialog("Move here");
+	// It is there already.
+	await page.browser.wait(`${here}.matches(":disabled, [aria-disabled=true], [data-disabled]")`);
+	await page.browser.wait(`!!${inDialog("Signed")}`);
+	await page.browser.wait(`!${inDialog("Kick-off")}`);
+	await hit(inDialog("Signed"));
+	await still("17-move");
+	await press("Move here");
+	await shows("Lease 2027.pdf moved to Signed");
+	await lists("Signed | Copy of Kick-off | Kick-off");
+	assert.equal(google.files.find(({ id }) => id === "pdf0000000001")?.parentId, "folder0000002");
+	await still("18-moved");
+	await press("Undo");
+	await lists("Signed | Copy of Kick-off | Kick-off | Lease 2027.pdf");
+	assert.equal(google.files.find(({ id }) => id === "pdf0000000001")?.parentId, "folder0000001");
+	await choose("Move to trash", "More actions for Lease 2027.pdf");
+	await shows("Move “Lease 2027.pdf” to the trash?");
+	await still("19-trash");
+	assert.ok(google.files.some(({ id }) => id === "pdf0000000001"));
+	await hit(inDialog("Move to trash"));
+	await lists("Signed | Copy of Kick-off | Kick-off");
+	await shows("Open the trash");
+	assert.ok(!google.files.some(({ id }) => id === "pdf0000000001"));
+	// The file open goes: the folder it was in comes.
+	await press("Kick-off");
+	await frame("/presentation/d/slides0000001");
+	await choose("Move to trash", "More actions for Kick-off");
+	await hit(inDialog("Move to trash"));
+	await crumbs("My Drive > Contracts");
+	await lists("Signed | Copy of Kick-off");
+});
+
+it("selects several and moves them, by the bar over them and by dragging", async () => {
+	const { thing } = await ann.connected(["drive", "organize"]);
+	await view(thing);
+	await shows("budget 9");
+	const mark = (name: string, init: string) =>
+		page.browser.wait(
+			`(${row(name)}.querySelector("a").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ${init} })), true)`,
+		);
+	await mark("budget 9", "ctrlKey: true");
+	await shows("1 selected");
+	await mark("Class Data", "shiftKey: true");
+	await shows("3 selected");
+	await still("20-selected");
+	await mark("Budget 10", "ctrlKey: true");
+	await shows("2 selected");
+	await drag(`${row("Class Data")}.querySelector("a")`, row("Contracts"));
+	await shows("2 items moved to Contracts");
+	const inside = (parent: string) =>
+		google.files
+			.filter(({ parentId }) => parentId === parent)
+			.map(({ title }) => title)
+			.sort();
+	assert.deepEqual(inside("folder0000001"), ["Class Data", "Kick-off", "Lease.pdf", "Signed", "budget 9"]);
+	await page.browser.wait(`!document.body.innerText.includes("selected")`);
+	// A folder never goes into itself, nor a file to where it is.
+	const before = google.log.length;
+	await drag(`${row("Contracts")}.querySelector("a")`, row("Contracts"));
+	await drag(
+		`${row("Budget 10")}.querySelector("a")`,
+		`document.querySelector("nav[aria-label='Google Drive'] li > div")`,
+	);
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	assert.equal(google.log.length, before);
+	// Onto the tree.
+	const entry = `[...document.querySelectorAll("nav[aria-label='Google Drive'] li > div")].find((one) => one.innerText.trim() === "Contracts")`;
+	await drag(`${row("Budget 10")}.querySelector("a")`, entry);
+	await shows("Budget 10 moved to Contracts");
+	await page.browser.click(`tbody input[aria-label="Select Plan (shortcut)"]`);
+	await shows("1 selected");
+	await press("Move to trash");
+	await hit(inDialog("Move to trash"));
+	await shows("Plan (shortcut) moved to the trash");
+	assert.ok(!google.files.some(({ id }) => id === "short00000001"));
+});
+
+it("says how to allow more when Google refuses a file that isn't Pi's", async () => {
+	google.organized = false;
+	const { thing } = await ann.connected(["drive"]);
+	await view(thing);
+	await choose("Move to trash", "More actions for Class Data");
+	await hit(inDialog("Move to trash"));
+	await shows("Class Data wasn't moved to the trash. The app isn't authorized for this file.");
+	await still("21-refused");
+	await press("Allow…");
+	await shows("Add Google access");
+	const organize = `[...document.querySelectorAll("label")].find((one) => one.innerText.includes("Organize Drive")).querySelector("input").checked`;
+	await page.browser.wait(organize);
+	await still("22-allow");
 });
 
 it("keeps each name in the tree on one line, also far down", async () => {
@@ -354,7 +494,11 @@ it("fills its place to the edges, on the page and in a pane, and scrolls its fil
 	await page.browser.wait(
 		`${pane}.every((one) => one.scrollHeight <= one.clientHeight || getComputedStyle(one).overflowY === "visible")`,
 	);
-	await shot("12-pane");
+	// Its tab says that it is Drive.
+	await page.browser.wait(
+		`getComputedStyle(document.querySelector("[data-pane-tab$='${thing}'] [role=tab]"), "::before").backgroundImage.startsWith("url")`,
+	);
+	await still("12-pane");
 });
 
 it("says when Google ends the sign-in, and how to go on", async () => {

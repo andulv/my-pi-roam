@@ -75,15 +75,60 @@ export const messages = googlePlugin.messages({
 		form: "Form",
 		newForm: "New form",
 		untitledForm: "Untitled form",
-		createHint:
-			"Was this folder made outside Pi? Then Google may want more access: tick “Organize Drive” under Add access.",
 		upload: "Upload files…",
 		uploading: (name: string, at: number, of: number) =>
 			of > 1 ? `Uploading ${name} (${at} of ${of})…` : `Uploading ${name}…`,
 		uploadTooLarge: "It is over 8 MB. Upload it at drive.google.com.",
 		uploadFailed: (status: number) => `Pi didn't take it (error ${status}).`,
 		notUploaded: (name: string, why: string) => `${name} wasn't uploaded. ${why}`,
+		uploaded: (count: number, first: string) => (count > 1 ? `${count} files uploaded` : `${first} uploaded`),
 		dismiss: "Dismiss",
+
+		actions: "More actions",
+		actionsFor: (name: string) => `More actions for ${name}`,
+		select: (name: string) => `Select ${name}`,
+		selected: (count: number) => `${count} selected`,
+		unselect: "Clear selection",
+		download: "Download",
+		copyLink: "Copy link",
+		linkCopied: (count: number) => (count > 1 ? `${count} links copied` : "Link copied"),
+		linkNotCopied: "This browser didn't let Pi copy the link.",
+		rename: "Rename",
+		renameTitle: "Rename",
+		renaming: "Renaming…",
+		copy: "Make a copy",
+		copying: (name: string, at: number, of: number) =>
+			of > 1 ? `Copying ${name} (${at} of ${of})…` : `Copying ${name}…`,
+		copied: (count: number, first: string) => (count > 1 ? `${count} files copied` : `${first} copied`),
+		notCopied: (name: string, why: string) => `${name} wasn't copied. ${why}`,
+		move: "Move",
+		moveTitle: (count: number, first: string) => (count > 1 ? `Move ${count} items` : `Move “${first}”`),
+		moveWhere: "Move to",
+		moveHere: "Move here",
+		moving: (name: string, at: number, of: number) =>
+			of > 1 ? `Moving ${name} (${at} of ${of})…` : `Moving ${name}…`,
+		moved: (count: number, first: string, where: string) =>
+			count > 1 ? `${count} items moved to ${where}` : `${first} moved to ${where}`,
+		notMoved: (name: string, why: string) => `${name} wasn't moved. ${why}`,
+		before: "where it was",
+		undo: "Undo",
+		trash: "Move to trash",
+		trashTitle: (count: number, first: string) =>
+			count > 1 ? `Move ${count} items to the trash?` : `Move “${first}” to the trash?`,
+		trashText:
+			"Google deletes it for good after 30 days. Until then you can restore it from the trash in Google Drive.",
+		trashFolderText:
+			"What is in the folder goes too. Google deletes it for good after 30 days. Until then you can restore it from the trash in Google Drive.",
+		trashing: (name: string, at: number, of: number) =>
+			of > 1 ? `Moving ${name} to the trash (${at} of ${of})…` : `Moving ${name} to the trash…`,
+		trashed: (count: number, first: string) =>
+			count > 1 ? `${count} items moved to the trash` : `${first} moved to the trash`,
+		notTrashed: (name: string, why: string) => `${name} wasn't moved to the trash. ${why}`,
+		openTrash: "Open the trash",
+		allowNote: "Google lets Pi change only files made in Pi until you allow it to organize your whole Drive.",
+		allowOther:
+			"Google lets Pi change only files made in Pi. Somebody who manages this account can allow more in its settings.",
+		allow: "Allow…",
 		name: "Name",
 		cancel: "Cancel",
 		creating: "Creating…",

@@ -1,4 +1,5 @@
 .shell,
+.folders,
 .panel,
 .start,
 .ask,
@@ -117,15 +118,26 @@
 .tree > .actions {
 	padding: 0 4px 6px;
 }
-.tree ul {
+.tree ul,
+.folders ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 .tree li[role="alert"],
 .tree li:has(> section),
-.tree .note {
+.tree .note,
+.folders .note {
 	padding: 3px 4px 3px calc(var(--level) * 12px + 22px);
+}
+.folders {
+	overflow: auto;
+	height: min(320px, 50vh);
+	padding: 4px 0;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 18px;
 }
 /* One line each: the whole name shows on hover. The mark of the chosen one spans the pane, whatever its depth. */
 .entry {
@@ -141,9 +153,9 @@
 .entry[data-selected="true"] {
 	background: var(--semantic-color-background-fill-secondary-information);
 }
-.entry button,
+.twist,
 .path nav button,
-.folder table button {
+.folder th button {
 	border: 0;
 	background: none;
 	color: inherit;
@@ -286,6 +298,14 @@
 .folder tbody tr:hover {
 	background: var(--hover);
 }
+.folder tbody tr[data-selected="true"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+/* The folder a file is dragged onto. */
+.shell [data-over] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
 .folder td {
 	overflow: hidden;
 	height: 34px;
@@ -298,21 +318,81 @@
 .folder td[data-column="title"] {
 	color: var(--semantic-color-text-primary);
 }
-.folder td button {
+.cell {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 0;
+	gap: 6px;
 }
-.folder td button::after {
+.shell .name,
+.folders .name,
+.folder td a {
+	color: inherit;
+	text-decoration: none;
+}
+.folder td a {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	height: 34px;
+}
+.folder td a::after {
 	position: absolute;
 	inset: 0;
 	content: "";
 }
-.folder td button > span:last-child {
+.folder td a > span:last-child {
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.folder td input {
+	position: absolute;
+	z-index: 1;
+	left: 12px;
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+.folder .more {
+	position: relative;
+	z-index: 1;
+	opacity: 0;
+}
+.folder tr:is(:hover, :focus-within) :is(td input, .more),
+.folder [data-selecting="true"] td input {
+	opacity: 1;
+}
+.folder tr:is(:hover, :focus-within) .icon,
+.folder [data-selecting="true"] .icon {
+	visibility: hidden;
+}
+/* No pointer to rest on a row: the menu shows, and the icon stays. */
+@media (hover: none) {
+	.folder .more {
+		opacity: 1;
+	}
+	.folder [data-selecting="false"] tr td input {
+		display: none;
+	}
+	.folder [data-selecting="false"] tr .icon {
+		visibility: visible;
+	}
+}
+.selection {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	margin-left: -4px;
+	white-space: nowrap;
+}
+.count {
+	margin-right: 8px;
+	font-weight: 600;
 }
 .folder [data-column="owner"] {
 	width: 21%;
@@ -385,14 +465,40 @@
 .shell .create {
 	font-size: 13px;
 }
-.uploads {
-	display: grid;
-	flex: none;
-	justify-items: start;
-	gap: 4px;
-	padding: 6px 10px;
-	border-bottom: 1px solid var(--line);
+.card {
+	position: absolute;
+	z-index: 3;
+	bottom: 12px;
+	left: 12px;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	box-sizing: border-box;
+	max-width: min(440px, calc(100% - 24px));
+	max-height: calc(100% - 24px);
+	overflow: auto;
+	padding: 10px 10px 10px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 6px 24px #0004;
 	font-size: 13px;
+	line-height: 24px;
+}
+.card > div {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.allow {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
+}
+.allow p {
+	margin: 0;
+	line-height: 18px;
 }
 .panel {
 	display: flex;

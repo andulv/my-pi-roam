@@ -9,4 +9,6 @@
 - An address bar with the Google address of the open file or folder. The view fills its page or pane to the edges.
 - New opens a menu: a folder, document, spreadsheet, presentation or form under the name you give it, or files uploaded from your computer.
 - A connected account is named after its address, unless you gave it another name.
+- Rename, copy, move and trash files from a menu, for several at once, and move them by dragging onto a folder. Where Google refuses, a way to allow more. A shortcut is changed itself, never what it leads to.
+- Google Drive's sign in menus and on an account's tab.
 - Says clearly when the client is set up, and leads on to connecting an account.

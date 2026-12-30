@@ -24,8 +24,12 @@ export const place = (id: PlaceId, t: (key: (typeof PLACES)[PlaceId]) => string)
 	owner: "",
 	modified: "",
 	size: 0,
-	shortcut: false,
+	shortcut: "",
 });
+
+/** The ID of what a list shows: a shortcut's own, not the one of what it leads to. */
+export const entryOf = (file: File) => file.shortcut || file.id;
+const same = (a: File, b: File) => entryOf(a) === entryOf(b);
 
 export const answerTo = ({ field, key, state }: Question, choice: string): Answer => ({ field, key, state, choice });
 
@@ -53,13 +57,10 @@ function useAsked<T>(ask: (id: string, answer?: Answer) => Promise<T>) {
 		[load],
 	);
 	const keep = useCallback((id: string, value: T) => setAll((before) => ({ ...before, [id]: value })), []);
-	/** What is known of `id` made anew; nothing where nothing is. */
+	/** Each answer known made anew. */
 	const change = useCallback(
-		(id: string, to: (now: T) => T) =>
-			setAll((before) => {
-				const now = before[id];
-				return now === undefined ? before : { ...before, [id]: to(now) };
-			}),
+		(to: (now: T, id: string) => T) =>
+			setAll((before) => Object.fromEntries(Object.entries(before).map(([id, now]) => [id, to(now, id)]))),
 		[],
 	);
 	/** Forgets the rest: it is asked for again once somebody looks. */
@@ -74,6 +75,10 @@ function useAsked<T>(ask: (id: string, answer?: Answer) => Promise<T>) {
 	);
 	return { all, change, keep, load, refresh, want };
 }
+
+const without = (files: readonly File[], file: File) => files.filter((one) => !same(one, file));
+const filesOf = (now: Listing, to: (files: readonly File[]) => File[]): Listing =>
+	now.kind === "files" ? { ...now, files: to(now.files).sort(byName) } : now;
 
 export function useListings(held: Held) {
 	const { overlap } = useAction(held);
@@ -143,17 +148,46 @@ export function useListings(held: Held) {
 	const remember = (file: File) => {
 		if (!file.shortcut || !(listed.has(file.id) || foundFile(file.id))) keep(file.id, { kind: "file", file });
 	};
+	/** A folder's ID in Google's words, and as the lists here know it: My Drive has one of its own there. */
+	const idOf = (key: string) => (key === "root" && rootId ? rootId : key);
+	const keyOf = (id: string) => (id !== "" && id === rootId ? "root" : id);
+	/** The folder an entry is in, as far as it is known; empty for what is only shared. */
+	const folderOf = (file: File): string =>
+		Object.entries(folders.all).find(
+			([id, now]) => id !== SHARED && now.kind === "files" && now.files.some((one) => same(one, file)),
+		)?.[0] ?? keyOf(file.parentId);
+
+	// What was done shows at once: Google's search can take a while to know of it.
 	const { change } = folders;
-	/** A file just made, shown at once: Google's search can take a while to find it. */
-	const add = (folder: string, file: File) => {
-		change(folder, (now) =>
-			now.kind === "files"
-				? { ...now, files: [...now.files.filter(({ id }) => id !== file.id), file].sort(byName) }
-				: now,
+	const add = (folder: string, file: File) =>
+		change((now, id) => (id === folder ? filesOf(now, (files) => [...without(files, file), file]) : now));
+	const know = (file: File, now: Partial<File>) =>
+		files.change((found) =>
+			!file.shortcut && found.kind === "file" && found.file.id === file.id
+				? { ...found, file: { ...found.file, ...now } }
+				: found,
 		);
+	const removed = (file: File) => change((now) => filesOf(now, (files) => without(files, file)));
+	const renamed = (file: File, title: string) => {
+		change((now) => filesOf(now, (files) => files.map((one) => (same(one, file) ? { ...one, title } : one))));
+		know(file, { title });
+	};
+	const moved = (file: File, to: string) => {
+		const next = { ...file, parentId: idOf(to) };
+		change((now, id) =>
+			// It stays shared, wherever it is.
+			id === SHARED ? now : filesOf(now, (files) => [...without(files, file), ...(id === to ? [next] : [])]),
+		);
+		know(file, { parentId: next.parentId });
 	};
 	return {
 		add,
+		folderOf,
+		idOf,
+		keyOf,
+		moved,
+		removed,
+		renamed,
 		folders: folders.all,
 		found: files.all,
 		fileOf,

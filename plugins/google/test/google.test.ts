@@ -6,7 +6,7 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { person, within } from "@earendil-works/pi-roam/v1/testing";
 import { DRIVES } from "../contract.ts";
 import { keptClient, readClient, readKept } from "../oauth.ts";
-import { webClient } from "./fake-google.ts";
+import { ROOT, webClient } from "./fake-google.ts";
 import { type Pi, startPi } from "./pi.ts";
 
 let p: Pi;
@@ -124,6 +124,31 @@ describe("an account", () => {
 		assert.deepEqual(titles(await ref.browse!({ folder: "folder0000001" }, context)), ["Lease.pdf", "Notes"]);
 	});
 
+	it("renames, moves, copies and trashes, a shortcut itself and never what it leads to", async () => {
+		const { ref } = await p.connected();
+		const list = async (folder: string) => {
+			const round = await ref.browse!({ folder }, context);
+			return round.kind === "files" ? round.files : [];
+		};
+		const plan = (await list("root")).find(({ title }) => title === "Plan (shortcut)")!;
+		assert.deepEqual([plan.id, plan.shortcut], ["doc0000000001", "short00000001"]);
+		const lease = "pdf0000000001";
+		const alter = async (id: string, how: Parameters<NonNullable<typeof ref.alter>>[0]["how"]) =>
+			assert.deepEqual(await ref.alter!({ id, how }, context), { kind: "done" });
+		await alter(lease, { kind: "rename", title: "Lease 2027.pdf" });
+		await alter(lease, { kind: "move", folder: ROOT });
+		assert.ok((await list("root")).some(({ title }) => title === "Lease 2027.pdf"));
+		assert.deepEqual(await list("folder0000001"), []);
+		const copy = await ref.copy!({ id: lease }, context);
+		assert.equal(copy.kind === "file" && copy.file.title, "Copy of Lease 2027.pdf");
+		await alter(plan.shortcut, { kind: "trash" });
+		assert.ok(!p.google.files.some(({ id }) => id === "short00000001"));
+		const gone = await ref.alter!({ id: "nothing", how: { kind: "trash" } }, context);
+		assert.deepEqual(gone, { kind: "failed", text: "File not found." });
+		const [team] = await list(DRIVES);
+		assert.equal(team?.parentId, DRIVES);
+	});
+
 	it("renews its token once when Google refuses it, and says when the grant is gone", async () => {
 		const { ref } = await p.connected();
 		await ref.browse!({ folder: "root" }, context);
@@ -162,6 +187,8 @@ describe("an account", () => {
 		assert.ok(his.browse);
 		assert.equal(his.change, undefined);
 		assert.equal(his.upload, undefined);
+		assert.equal(his.alter, undefined);
+		assert.equal(his.copy, undefined);
 		assert.equal(his.uploadTo, undefined);
 		assert.equal(his.startSignIn, undefined);
 	});

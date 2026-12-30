@@ -36,7 +36,11 @@ One thing is one Google account: add another for a second one. The gear shows th
 
 ## Use
 
-A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files of up to 8 MB from your computer as they are. The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
+A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files of up to 8 MB from your computer as they are.
+
+A right click or ⋯ on a file offers Rename, Make a copy, Move, Move to trash, Download and Copy link. Select several with their boxes, or with Ctrl and Shift, and drag files onto a folder to move them. In the list, F2 renames and Delete moves to the trash. Google lets Pi change only files made in Pi until **Organize Drive** is ticked under Add access; agents may then do the same. Restoring from the trash is possible only at Google: its interface for agents has no tool for it.
+
+The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
 
 The editor in the frame is Google's page, signed in as whoever this **browser** is signed in as at Google, not through Pi. If it asks for a sign-in, sign in to Google in the same browser and allow its cookies for Pi's page (Safari, Brave and strict modes block them). "Open in new tab" always works.
 

@@ -99,7 +99,7 @@ const fileIn = (value: unknown): File => {
 		owner: text(file.owner),
 		modified: text(file.modifiedTime),
 		size: Number(file.fileSize) || 0,
-		shortcut: text(target.targetFileId) !== "",
+		shortcut: target.targetFileId ? text(file.id) : "",
 	};
 };
 const PAGES = 10;
@@ -355,12 +355,12 @@ export default defineFacet((host, self) => {
 						if (round.kind !== "done") return round;
 						const found = round.value as Json;
 						for (const one of records(drives ? found.sharedDrives : found.files))
-							files.push(drives ? { ...fileIn(one), mimeType: FOLDER } : fileIn(one));
+							files.push(drives ? { ...fileIn(one), mimeType: FOLDER, parentId: DRIVES } : fileIn(one));
 						pageToken = text(found.nextPageToken);
 						if (!pageToken) break;
 					}
 					// Pages can repeat a file.
-					const unique = [...new Map(files.map((file) => [file.id, file])).values()];
+					const unique = [...new Map(files.map((file) => [file.shortcut || file.id, file])).values()];
 					return { kind: "files", files: unique.sort(byName), more: pageToken !== "" };
 				},
 				find: async ({ answer, id }, ctx) =>
@@ -377,6 +377,20 @@ export default defineFacet((host, self) => {
 							ctx,
 						),
 					),
+				alter: async ({ answer, how, id }, ctx) => {
+					const round =
+						how.kind === "trash"
+							? await call("drive", "trash_file", { fileId: id }, answer, ctx)
+							: await call(
+									"drive",
+									"update_file",
+									{ fileId: id, ...(how.kind === "rename" ? { title: how.title } : { parentId: how.folder }) },
+									answer,
+									ctx,
+								);
+					return round.kind === "done" ? { kind: "done" } : round;
+				},
+				copy: async ({ answer, id }, ctx) => oneFile(await call("drive", "copy_file", { fileId: id }, answer, ctx)),
 				uploadTo: async ({ workspace }, ctx) => {
 					const by = ctx.principal as PiRoamPrincipal | undefined;
 					if (by?.kind !== "person" || by.signIn === undefined)
