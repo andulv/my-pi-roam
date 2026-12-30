@@ -19,6 +19,8 @@ it("a reader gets queries but not configuration or sync", async () => {
 		await k.role(k.pi, id, { kind: "person", person: ann.person }, "viewer");
 		await k.holding(ann, k.pi, id, async (ref, _ctx) => {
 			assert.equal(ref.configure, undefined);
+			assert.equal(ref.startSignIn, undefined);
+			assert.equal(ref.finishSignIn, undefined);
 			assert.equal(ref.refresh, undefined);
 			assert.ok(ref.run);
 			assert.ok(ref.status);

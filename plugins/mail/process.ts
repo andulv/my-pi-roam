@@ -7,7 +7,14 @@ export function problem(e: unknown) {
 		? e.message
 		: "Mail operation failed. Check server storage and the installed mail tools.";
 }
-export type Options = { input?: string; secret?: Uint8Array; signal?: AbortSignal; limit?: number; timeout?: number };
+export type Options = {
+	microsoft?: boolean;
+	input?: string;
+	secret?: Uint8Array;
+	signal?: AbortSignal;
+	limit?: number;
+	timeout?: number;
+};
 export function execute(root: string, tool: "notmuch" | "mbsync", args: string[], options: Options = {}) {
 	const sync = tool === "mbsync";
 	const exe = process.env[`ROAM_MAIL_${tool.toUpperCase()}`] || tool;
@@ -63,11 +70,15 @@ export function execute(root: string, tool: "notmuch" | "mbsync", args: string[]
 				const detail = sync
 					? /uidvalidity/i.test(stderr)
 						? "Folder UID validity changed. Local sync state retained; investigate before retrying."
-						: /authenticat|login failed|credentials|password/i.test(stderr)
-							? "IMAP authentication failed. Check username and app password."
-							: /certificate|TLS|SSL/i.test(stderr)
-								? "TLS verification or negotiation failed. Check hostname and port."
-								: "IMAP sync failed. Check connectivity, server settings and local storage."
+						: options.microsoft && /mechanism|sasl plugin/i.test(stderr)
+							? "Microsoft IMAP requires SASL XOAUTH2. Check libsasl2-modules-kdexoauth2 on the server."
+							: /authenticat|login failed|credentials|password/i.test(stderr)
+								? options.microsoft
+									? "Microsoft IMAP authentication failed. Check the mailbox address, IMAP access and consent, then reconnect in Settings."
+									: "IMAP authentication failed. Check username and app password."
+								: /certificate|TLS|SSL/i.test(stderr)
+									? "TLS verification or negotiation failed. Check hostname and port."
+									: "IMAP sync failed. Check connectivity, server settings and local storage."
 					: /syntax|query parser|parse query/i.test(stderr)
 						? "Invalid Notmuch query. See help search-terms."
 						: args[0] === "help"

@@ -4,5 +4,5 @@
 	"version": "0.1.0",
 	"title": "Mail",
 	"description": "Read-only IMAP mailboxes with local full-text search for people and agents.",
-	"requires": ["pi.harness", "pi.secrets"]
+	"requires": ["pi.auth", "pi.harness", "pi.secrets"]
 }

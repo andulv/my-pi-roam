@@ -91,10 +91,47 @@ async function show(root: string, query: string, body: boolean) {
 		.flat(Infinity)
 		.filter((m): m is Message => !!m && typeof m === "object" && "headers" in m);
 }
+type Summary = {
+	thread: string;
+	subject: string;
+	authors: string;
+	timestamp: number;
+	total: number;
+	tags: string[];
+	query: [string | null, string | null];
+};
+function recipients(m?: Message) {
+	return { to: m?.headers.To?.trim() ?? "", cc: m?.headers.Cc?.trim() ?? "" };
+}
+// A Notmuch thread summary contains authors but not recipients. Fetch this page's
+// matching headers in one call. Join by message ID, not position: ties and a sync
+// between search and show must never put another thread's recipients on a row.
+async function latestSent(root: string, term: string, hits: Summary[]) {
+	const threadById = new Map<string, string>();
+	for (const hit of hits) {
+		// query[0] lists matching IDs; query[1] includes non-matching replies.
+		for (const match of (hit.query[0] ?? "").matchAll(/(?:^| )id:(?:"((?:[^"]|"")*)"|(\S+))/g)) {
+			threadById.set(match[1]?.replaceAll('""', '"') ?? match[2], hit.thread);
+		}
+	}
+	const newest = new Map<string, Message>();
+	const page = hits.map((t) => `thread:${t.thread}`).join(" or ");
+	for (const m of await show(root, `(${term}) and (${page})`, false)) {
+		const thread = threadById.get(m.id);
+		if (!thread) continue;
+		const earlier = newest.get(thread);
+		if (!earlier || m.timestamp > earlier.timestamp) newest.set(thread, m);
+	}
+	return newest;
+}
 export async function list(
 	root: string,
 	{ folder, query, offset, threads }: { folder: string; query: string; offset: number; threads: boolean },
 ) {
+	const sent =
+		/(?:^|[/.])(?:sent(?: items| mail| messages)?|sendt(?: post| e-post)?|sendte (?:elementer|meldinger))$/i.test(
+			folder,
+		);
 	const q = query.trim();
 	const term = folder ? `folder:${quote(folder)}${q ? ` and (${q})` : ""}` : q || "*";
 	const raw = await text(root, [
@@ -112,23 +149,16 @@ export async function list(
 	const flags = (tags: string[]) => ({ unread: tags.includes("unread"), attachment: tags.includes("attachment") });
 	let rows: Row[];
 	if (threads) {
-		rows = hits.map(
-			(t: {
-				thread: string;
-				subject: string;
-				authors: string;
-				timestamp: number;
-				total: number;
-				tags: string[];
-			}) => ({
-				id: t.thread,
-				subject: t.subject,
-				from: t.authors,
-				date: t.timestamp,
-				count: t.total,
-				...flags(t.tags),
-			}),
-		);
+		const latest = sent && hits.length ? await latestSent(root, term, hits) : undefined;
+		rows = hits.map((t: Summary) => ({
+			id: t.thread,
+			subject: t.subject,
+			from: t.authors,
+			...(latest && { recipients: recipients(latest.get(t.thread)) }),
+			date: t.timestamp,
+			count: t.total,
+			...flags(t.tags),
+		}));
 	} else {
 		const ids: string[] = hits;
 		const byId = new Map<string, Row>();
@@ -138,6 +168,7 @@ export async function list(
 					id: m.id,
 					subject: m.headers.Subject ?? "",
 					from: m.headers.From ?? "",
+					...(sent && { recipients: recipients(m) }),
 					date: m.timestamp,
 					count: 1,
 					...flags(m.tags),
@@ -153,7 +184,7 @@ function letter(m: Message): Letter {
 	function visit(p: Part) {
 		const type = p["content-type"];
 		if (p.filename || p["content-disposition"] === "attachment") {
-			files.push({ part: p.id, name: p.filename || `Part ${p.id}`, size: p["content-length"] ?? 0 });
+			files.push({ part: p.id, mime: type, name: p.filename || `Part ${p.id}`, size: p["content-length"] ?? 0 });
 			return;
 		}
 		if (typeof p.content === "string") {
