@@ -67,6 +67,11 @@ const fileIn = (value: unknown): File => {
 		id: text(target.targetFileId) || text(file.id),
 		title: text(file.title) || text(file.name),
 		mimeType: text(target.targetMimeType) || text(file.mimeType),
+		parentId: text(file.parentId),
+		owner: text(file.owner),
+		modified: text(file.modifiedTime),
+		size: Number(file.fileSize) || 0,
+		shortcut: text(target.targetFileId) !== "",
 	};
 };
 /** Google sorts by date or relevance only: folders first here, then by name. */

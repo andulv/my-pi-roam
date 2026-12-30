@@ -47,10 +47,15 @@ export const messages = googlePlugin.messages({
 		more: "Only the first files are shown. Open the folder at Google for the rest.",
 		loading: "Loading…",
 		retry: "Try again",
-		pick: "Select a file from the tree to open it.",
+		path: "Folders above",
+		owner: "Owner",
+		modified: "Modified",
+		size: "Size",
+		me: "me",
+		open: (name: string) => `Open ${name}`,
+		close: (name: string) => `Close ${name}`,
 		folder: (name: string) => `Folder: ${name}`,
-		folderNote: "New files go into this folder.",
-		explorer: "File explorer",
+		explorer: "Back to the folder",
 		frameNote:
 			"The document asks you to sign in? Sign in to Google in this browser first, and allow its cookies for this page.",
 
@@ -69,7 +74,11 @@ export const messages = googlePlugin.messages({
 		googleAsks: "Google asks",
 		mention: (title: string) => `Add “${title}” to the message`,
 
+		clientReady: "Google sign-in is ready",
 		clientSet: (id: string) => `Set up with client ${id}`,
+		clientChange: "Use another client",
+		connectAccount: "Connect a Google account",
+		connectWhere: "Every project of this Pi can use it. For one project only, choose + New → Google account there.",
 		clientNone: "Not set up yet",
 		clientIntro:
 			"Pi signs in to Google with an OAuth client of your own: a key that Google makes for you, once for this Pi. There are two ways to one.",

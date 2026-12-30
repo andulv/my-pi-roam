@@ -7,9 +7,9 @@ Google Drive in Pi Roam: connect a Google account, browse its files and edit the
 An admin of Pi opens **Google sign-in** (Settings of Global → Things; an account that isn't connected yet links there) and gives Pi an OAuth client: the JSON file Google lets you download.
 
 - **One Google account.** [Google's quick setup](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true) makes the client on one page: APIs, type and the mark for agents are chosen already. No app review, no test users. It works for that account alone.
-- **Several accounts or people.** In a Google Cloud project, turn on the Drive, Docs, Sheets and Slides APIs **and** their MCP services (the page links to both in one step), set up the consent screen, and create a client. For a company choose the audience *Internal*: *External* apps with Drive access need Google's review, and while in testing their sign-ins end after 7 days.
+- **Several accounts or people.** In a Google Cloud project, turn on the Drive, Docs, Sheets and Slides APIs **and** their MCP services (the page links to both in one step), set up the consent screen, and create a client. For a company choose the audience *Internal*: *External* starts in testing: only the test users you list can connect, and their sign-ins end after 7 days. Publishing needs a public home page and privacy policy on the Branding page. Without Google's review people then see a warning, up to 100 of them.
   - Type **Desktop app**: works everywhere. On `http://localhost` the browser comes back by itself; from another address you paste the address the browser ended on.
-  - Type **Web application**: comes back by itself on Pi's https address, which has to be registered as `https://<your Pi>/x/pi.auth/callback`. Google takes public domains only, not names such as `pi.local`.
+  - Type **Web application**: comes back by itself at Pi's address, which has to be registered, such as `https://<your Pi>/x/pi.auth/callback`. Google takes public domains and loopback only (`http://127.0.0.1:8799/x/pi.auth/callback`), not names such as `pi.local`. Addresses can be added later without connecting accounts again.
   - Tick **Use this client for an AI-powered agent**. Google's servers refuse agents without it.
 
 ### Take over CatHerder's app registration
@@ -36,7 +36,7 @@ One thing is one Google account: add another for a second one. The gear shows th
 
 ## Use
 
-The tree has My Drive, Shared with me and Shared drives. **New** creates into the selected folder. Paste any Google address or file ID to open it. While a file is open, a button under the message box puts its name and address into your message; agents take either.
+The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** creates into that folder, or into the open file's. The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
 
 The editor in the frame is Google's page, signed in as whoever this **browser** is signed in as at Google, not through Pi. If it asks for a sign-in, sign in to Google in the same browser and allow its cookies for Pi's page (Safari, Brave and strict modes block them). "Open in new tab" always works.
 

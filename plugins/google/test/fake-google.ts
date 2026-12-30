@@ -11,6 +11,8 @@ export const webClient = (...redirects: string[]) =>
 	JSON.stringify({
 		web: { client_id: "old.apps.googleusercontent.com", client_secret: "s3cret", redirect_uris: redirects },
 	});
+/** My Drive's own ID: a search takes `root` for it, and files name it as their folder. */
+export const ROOT = "0AMyDriveRoot0001";
 const FOLDER = "application/vnd.google-apps.folder";
 const DOC = "application/vnd.google-apps.document";
 const str = { type: "string" };
@@ -44,7 +46,17 @@ const TOOLS: Record<string, Json[]> = {
 	slides: [],
 };
 
-type File = { id: string; title: string; mimeType: string; parentId: string; shortcutDetails?: Json };
+type File = {
+	id: string;
+	title: string;
+	mimeType: string;
+	parentId: string;
+	shortcutDetails?: Json;
+	owner?: string;
+	modifiedTime?: string;
+	/** Google sends numbers as text. */
+	fileSize?: string;
+};
 class Refused extends Error {}
 
 export class FakeGoogle {
@@ -53,16 +65,24 @@ export class FakeGoogle {
 			id: "sheet00000001",
 			title: "Budget 10",
 			mimeType: "application/vnd.google-apps.spreadsheet",
-			parentId: "root",
+			parentId: ROOT,
 		},
-		{ id: "sheet00000002", title: "budget 9", mimeType: "application/vnd.google-apps.spreadsheet", parentId: "root" },
-		{ id: "folder0000001", title: "Contracts", mimeType: FOLDER, parentId: "root" },
-		{ id: "pdf0000000001", title: "Lease.pdf", mimeType: "application/pdf", parentId: "folder0000001" },
+		{ id: "sheet00000002", title: "budget 9", mimeType: "application/vnd.google-apps.spreadsheet", parentId: ROOT },
+		{ id: "folder0000001", title: "Contracts", mimeType: FOLDER, parentId: ROOT },
+		{
+			id: "pdf0000000001",
+			title: "Lease.pdf",
+			mimeType: "application/pdf",
+			parentId: "folder0000001",
+			owner: "bo@example.com",
+			modifiedTime: "2023-12-14T10:00:00Z",
+			fileSize: "229000",
+		},
 		{
 			id: "short00000001",
 			title: "Plan (shortcut)",
 			mimeType: "application/vnd.google-apps.shortcut",
-			parentId: "root",
+			parentId: ROOT,
 			shortcutDetails: { targetFileId: "doc0000000001", targetMimeType: DOC },
 		},
 	];
@@ -156,7 +176,8 @@ export class FakeGoogle {
 		};
 		switch (name) {
 			case "search_files": {
-				const parent = /parentId = '(.*)'/.exec(String(args.query))?.[1];
+				const asked = /parentId = '(.*)'/.exec(String(args.query))?.[1];
+				const parent = asked === "root" ? ROOT : asked;
 				const found = this.files.filter(({ parentId }) => parentId === parent);
 				// Two pages, as a long folder has.
 				return fields(
@@ -166,13 +187,13 @@ export class FakeGoogle {
 			case "list_shared_drives":
 				return fields({ sharedDrives: [{ id: "drive00000001", name: "Team" }] });
 			case "get_file_metadata":
-				return fields(file());
+				return fields(args.fileId === ROOT ? { id: ROOT, title: "My Drive", mimeType: FOLDER } : file());
 			case "create_file": {
 				const made = {
 					id: `made000000${this.#next++}`,
 					title: String(args.title),
 					mimeType: String(args.contentMimeType),
-					parentId: String(args.parentId ?? "root"),
+					parentId: String(args.parentId ?? ROOT),
 				};
 				this.files.push(made);
 				return fields(made);

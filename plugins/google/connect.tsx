@@ -1,7 +1,17 @@
 // Connecting: the Pi's OAuth client, an account's access and sign-in, and Google's questions.
 import { Button } from "@earendil-works/elanor-react";
+import { mayMake, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { CheckIcon, ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckIcon,
+	ErrorLine,
+	type ThingSettingsProps,
+	useAction,
+	useLinks,
+	useMakeIn,
+	useMessages,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { AccountKind, type ClientKind } from "./contract.ts";
@@ -96,6 +106,7 @@ export function AccountSettings({ held, readOnly, thing }: Pick<Account, "held" 
 					</li>
 				))}
 			</ul>
+			<p className={css.note}>{t("frameNote")}</p>
 			{manage &&
 				(adding || status === "expired" ? (
 					<Connect held={held} thing={thing} onDone={() => add(false)} />
@@ -168,82 +179,130 @@ export function Setup({
 		if (done.kind === "done") setProblem(done.value.error);
 		return done.kind === "done" && done.value.error === "";
 	};
+	const steps = manage && (
+		<>
+			<p>{t("clientIntro")}</p>
+			<h3>{t("clientPersonalTitle")}</h3>
+			<p>
+				{t("clientPersonal")} <Out href={PERSONAL}>{t("clientOpenPersonal")}</Out>
+			</p>
+			<h3>{t("clientTeamTitle")}</h3>
+			<p>
+				{t("clientTeam")} <Out href={ENABLE}>{t("clientEnable")}</Out>
+				{" · "}
+				<Out href={TEAM}>{t("clientOpenTeam")}</Out>
+			</p>
+			<ul>
+				<li>{t("clientDesktop")}</li>
+				{location.protocol === "https:" && <li>{t("clientWeb", location.origin + RETURN)}</li>}
+				<li>{t("clientAgent")}</li>
+			</ul>
+			<label className={css.upload}>
+				{t("clientDrop")}
+				<input
+					type="file"
+					accept=".json,application/json"
+					disabled={action.pending}
+					onChange={async ({ target }) => {
+						const file = await target.files?.[0]?.text();
+						target.value = "";
+						if (file !== undefined) await set(file);
+					}}
+				/>
+			</label>
+			<ErrorLine text={problem || action.error} />
+			<details>
+				<summary>{t("clientExisting")}</summary>
+				<form
+					className={css.existing}
+					onSubmit={async (event) => {
+						event.preventDefault();
+						const form = event.currentTarget;
+						const given = new FormData(form);
+						const field = (name: string) => String(given.get(name) ?? "").trim();
+						// As Google's own file names them.
+						const web = {
+							client_id: field("id"),
+							client_secret: field("secret"),
+							redirect_uris: [field("redirect")],
+						};
+						if (await set(JSON.stringify({ web }))) form.reset();
+					}}
+				>
+					<p className={css.note}>{t("clientExistingNote")}</p>
+					<label>
+						{t("clientId")}
+						<input name="id" required autoComplete="off" placeholder="….apps.googleusercontent.com" />
+					</label>
+					<label>
+						{t("clientSecret")}
+						<input name="secret" type="password" required autoComplete="off" />
+					</label>
+					<label>
+						{t("clientRedirect")}
+						<input name="redirect" type="url" required defaultValue={CATHERDER_RETURN} />
+					</label>
+					<p className={css.note}>{t("clientRedirectNote")}</p>
+					<Button type="submit" pending={action.pending}>
+						{t("clientUse")}
+					</Button>
+				</form>
+			</details>
+		</>
+	);
+	if (!client)
+		return (
+			<section className={css.panel}>
+				<p>{t("clientNone")}</p>
+				{steps}
+			</section>
+		);
 	return (
 		<section className={css.panel}>
-			<p>{client ? t("clientSet", client) : t("clientNone")}</p>
+			<h2 className={css.ready}>
+				<CheckIcon /> {t("clientReady")}
+			</h2>
+			<p className={css.note}>{t("clientSet", client)}</p>
+			<NewAccount />
 			{manage && (
-				<>
-					<p>{t("clientIntro")}</p>
-					<h3>{t("clientPersonalTitle")}</h3>
-					<p>
-						{t("clientPersonal")} <Out href={PERSONAL}>{t("clientOpenPersonal")}</Out>
-					</p>
-					<h3>{t("clientTeamTitle")}</h3>
-					<p>
-						{t("clientTeam")} <Out href={ENABLE}>{t("clientEnable")}</Out>
-						{" · "}
-						<Out href={TEAM}>{t("clientOpenTeam")}</Out>
-					</p>
-					<ul>
-						<li>{t("clientDesktop")}</li>
-						{location.protocol === "https:" && <li>{t("clientWeb", location.origin + RETURN)}</li>}
-						<li>{t("clientAgent")}</li>
-					</ul>
-					<label className={css.upload}>
-						{t("clientDrop")}
-						<input
-							type="file"
-							accept=".json,application/json"
-							disabled={action.pending}
-							onChange={async ({ target }) => {
-								const file = await target.files?.[0]?.text();
-								target.value = "";
-								if (file !== undefined) await set(file);
-							}}
-						/>
-					</label>
-					<details>
-						<summary>{t("clientExisting")}</summary>
-						<form
-							className={css.existing}
-							onSubmit={async (event) => {
-								event.preventDefault();
-								const form = event.currentTarget;
-								const given = new FormData(form);
-								const field = (name: string) => String(given.get(name) ?? "").trim();
-								// As Google's own file names them.
-								const web = {
-									client_id: field("id"),
-									client_secret: field("secret"),
-									redirect_uris: [field("redirect")],
-								};
-								if (await set(JSON.stringify({ web }))) form.reset();
-							}}
-						>
-							<p className={css.note}>{t("clientExistingNote")}</p>
-							<label>
-								{t("clientId")}
-								<input name="id" required autoComplete="off" placeholder="….apps.googleusercontent.com" />
-							</label>
-							<label>
-								{t("clientSecret")}
-								<input name="secret" type="password" required autoComplete="off" />
-							</label>
-							<label>
-								{t("clientRedirect")}
-								<input name="redirect" type="url" required defaultValue={CATHERDER_RETURN} />
-							</label>
-							<p className={css.note}>{t("clientRedirectNote")}</p>
-							<Button type="submit" pending={action.pending}>
-								{t("clientUse")}
-							</Button>
-						</form>
-					</details>
-					{client && <p className={css.note}>{t("clientReplace")}</p>}
-					<ErrorLine text={problem || action.error} />
-				</>
+				<details>
+					<summary>{t("clientChange")}</summary>
+					<div className={css.steps}>
+						<p>{t("clientReplace")}</p>
+						{steps}
+					</div>
+				</details>
 			)}
 		</section>
+	);
+}
+
+/** The next step after the client: an account in Global, for whoever may make one there. */
+function NewAccount() {
+	const { t } = useMessages(messages);
+	const hold = useWorkspace(PI_WORKSPACE, ["info", "makes"]);
+	const place = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(place);
+	const makeIn = useMakeIn();
+	const links = useLinks();
+	if (!place || !mayMake(place.data.makes, AccountKind)) return null;
+	const { workspace } = place.data.info;
+	return (
+		<>
+			<Button
+				pending={action.pending}
+				onClick={async () => {
+					const made = await action.run((ctx) =>
+						makeIn(workspace, AccountKind, { name: t("account"), input: {} }, ctx),
+					);
+					if (made.kind === "done") links.open({ kind: "thing", workspace, thing: made.value.thing });
+				}}
+			>
+				{t("connectAccount")}
+			</Button>
+			<p className={css.note}>{t("connectWhere")}</p>
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
 

@@ -10,6 +10,8 @@ import {
 	Request,
 	type RequestId,
 	RequestInbox,
+	type SessionId,
+	sleep,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -39,21 +41,21 @@ const G = "tools.catherder__google__account__";
 async function script(code: string): Promise<string> {
 	const session = await p.sessionRunning(home, code);
 	await p.write(session, "Go.");
-	return p.asAnn(async (ctx) => {
+	return answerIn(session);
+}
+/** What the model read of its script's end, once it answered `times` times. */
+const answerIn = (session: SessionId, times = 1) =>
+	p.asAnn(async (ctx) => {
 		const read = withTicks(await p.mainOf(session, ctx), "read")!;
-		const words = (view: unknown, kind: string) =>
+		const all = (view: unknown, kind: string) =>
 			((view as ConversationView | null)?.entries ?? [])
 				.filter((entry) => entry.kind === kind)
-				.map((entry) => JSON.stringify(entry.model))
-				.at(-1) ?? "";
-		const view = await until(
-			read.view,
-			(now) => words(now, "pi.assistant").includes("Done."),
-			within("the answer", ctx),
-		);
-		return words(view, "pi.tool-result");
+				.map((entry) => JSON.stringify(entry.model));
+		const answered = (now: unknown) =>
+			all(now, "pi.assistant").filter((one) => one.includes("Done.")).length >= times;
+		const view = await until(read.view, answered, within("the answer", ctx));
+		return all(view, "pi.tool-result").at(-1) ?? "";
 	});
-}
 /** The question somebody has to answer now. */
 const asked = () =>
 	p.asAnn(async (ctx): Promise<RequestId> => {
@@ -135,4 +137,18 @@ it("has no tools once the account is disconnected", async () => {
 	await until(ref.state, ({ kind }) => kind === "live", within("the account", context));
 	await ref.disconnect!({}, context);
 	assert.match(await script(`return String("catherder__google__account__search_files" in tools)`), /false/);
+});
+
+it("gives a session that already runs the tools of an account connected in it meanwhile", async () => {
+	const code = `return String("catherder__google__account__search_files" in tools)`;
+	const session = await p.sessionRunning(home, code);
+	const ref = p.hold(account);
+	await until(ref.state, ({ kind }) => kind === "live", within("the account", context));
+	await ref.disconnect!({}, context);
+	await p.write(session, "Go.");
+	assert.match(await answerIn(session), /false/);
+	await p.connect(ref, ["drive", "docs"]);
+	await sleep(1_000, context);
+	await p.write(session, "Again.");
+	assert.match(await answerIn(session, 2), /true/);
 });

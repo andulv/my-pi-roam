@@ -7,6 +7,7 @@ import {
 	lit,
 	map,
 	method,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -51,7 +52,18 @@ const Info = obj({
 });
 export type Info = Static<typeof Info>;
 
-const File = obj({ id: str(), title: str(), mimeType: str() });
+const File = obj({
+	id: str(),
+	title: str(),
+	mimeType: str(),
+	/** Empty, or 0, where Google doesn't say: a shared drive, a file whose folder isn't shared too. */
+	parentId: str(),
+	owner: str(),
+	modified: str(),
+	size: num(),
+	/** Listed by a shortcut, whose name and folder these are; the ID and type are its target's. */
+	shortcut: bool(),
+});
 export type File = Static<typeof File>;
 
 /** Google's question to a person, as it sent it. */

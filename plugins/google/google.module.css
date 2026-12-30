@@ -9,12 +9,11 @@
 	color: var(--semantic-color-text-primary);
 }
 .shell {
-	container-type: inline-size;
+	/* As high as its place, never as its files: a pane would grow with them and scroll the bar away. */
+	container-type: size;
 	display: flex;
 	flex-direction: column;
-	flex: 1;
-	width: 100%;
-	height: 100%;
+	flex: 1 1 0;
 	min-height: 0;
 	min-width: 0;
 }
@@ -51,10 +50,19 @@
 
 .bar {
 	display: flex;
+	flex: none;
 	align-items: center;
-	gap: 8px;
-	padding: 6px 8px;
+	gap: 6px;
+	padding: 3px 6px;
 	border-bottom: 1px solid var(--line);
+	font-size: 13px;
+}
+.shell .bar input {
+	height: 24px;
+	padding: 0 8px;
+	border-radius: 5px;
+	font-size: 12px;
+	text-overflow: ellipsis;
 }
 .bar form {
 	display: flex;
@@ -72,49 +80,60 @@
 .account {
 	max-width: 30%;
 	overflow: hidden;
-	padding: 2px 10px;
-	border: 1px solid var(--line);
-	border-radius: 99px;
+	color: var(--muted);
 	font-size: 12px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
 
 .panes {
+	position: relative;
 	display: flex;
 	flex: 1;
 	min-height: 0;
 }
 .tree {
 	flex: none;
-	width: 280px;
-	min-width: 160px;
+	box-sizing: border-box;
+	width: 250px;
+	min-width: 140px;
 	max-width: 60%;
 	overflow: auto;
 	/* Drag its edge to resize it. */
 	resize: horizontal;
-	padding: 8px;
+	padding: 6px 4px 6px 0;
 	border-right: 1px solid var(--line);
+	font-size: 13px;
+	line-height: 18px;
 }
 .shell[data-tree="false"] .tree {
 	display: none;
+}
+.tree > .actions {
+	padding: 0 4px 6px;
 }
 .tree ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
-.tree ul ul {
-	padding-left: 14px;
-}
 .tree li[role="alert"],
+.tree li:has(> section),
 .tree .note {
-	padding: 4px 8px;
+	padding: 3px 4px 3px calc(var(--level) * 12px + 22px);
 }
+/* One line each: the whole name shows on hover. The mark of the chosen one spans the pane, whatever its depth. */
 .entry {
 	display: flex;
-	align-items: flex-start;
-	border-radius: 6px;
+	align-items: center;
+	height: 26px;
+	padding-left: calc(var(--level) * 12px);
+	border-radius: 4px;
 }
 .entry:hover {
 	background: var(--hover);
@@ -122,41 +141,186 @@
 .entry[data-selected="true"] {
 	background: var(--semantic-color-background-fill-secondary-information);
 }
-.entry button {
-	display: flex;
-	flex: 1;
-	align-items: flex-start;
-	gap: 6px;
-	min-width: 0;
-	padding: 4px 6px 4px 0;
+.entry button,
+.folder button {
 	border: 0;
 	background: none;
 	color: inherit;
 	font: inherit;
 	text-align: left;
-	overflow-wrap: anywhere;
 	cursor: pointer;
 }
-.entry .twist {
+.twist {
+	display: grid;
 	flex: none;
-	padding: 4px 2px;
+	place-items: center;
+	width: 18px;
+	height: 100%;
+	padding: 0;
 	color: var(--muted);
 }
-.entry .leaf {
-	padding-left: 24px;
+.twist svg {
+	width: 16px;
+	height: 16px;
+}
+.name {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 100%;
+	padding: 0 6px 0 0;
+}
+.name > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .icon {
+	display: grid;
 	flex: none;
+	place-items: center;
 	color: var(--muted);
 }
-.icon[data-type="document"] {
-	color: light-dark(#1a73e8, #8ab4f8);
+.icon svg {
+	width: 16px;
+	height: 16px;
 }
-.icon[data-type="spreadsheet"] {
-	color: light-dark(#188038, #81c995);
+
+.folder {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 18px;
 }
-.icon[data-type="presentation"] {
-	color: light-dark(#b06000, #fdd663);
+.folder > .note,
+.folder > .failed {
+	padding: 12px;
+}
+.path {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 0 12px;
+	background: var(--semantic-color-background-canvas);
+}
+.path nav {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	font-size: 15px;
+}
+.path svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+.path nav button,
+.path nav strong {
+	overflow: hidden;
+	padding: 3px 6px;
+	border-radius: 4px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.path nav button {
+	flex: 0 1 auto;
+	min-width: 2em;
+	color: var(--muted);
+}
+.path nav strong {
+	flex: 0 2 auto;
+	font-weight: 600;
+}
+.path nav button:hover {
+	background: var(--hover);
+	color: inherit;
+}
+/* The tree has them, where it shows. */
+.path .actions {
+	display: none;
+}
+.shell[data-tree="false"] .path .actions {
+	display: flex;
+}
+.folder table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+.folder th {
+	padding: 0;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 500;
+	text-align: left;
+}
+.folder th button {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	padding: 4px 12px;
+}
+.folder th button:hover {
+	color: var(--semantic-color-text-primary);
+}
+.folder th svg {
+	width: 14px;
+	height: 14px;
+}
+.folder tbody tr {
+	position: relative;
+}
+.folder tbody tr:hover {
+	background: var(--hover);
+}
+.folder td {
+	overflow: hidden;
+	height: 34px;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.folder td[data-column="title"] {
+	color: var(--semantic-color-text-primary);
+}
+.folder td button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 0;
+}
+.folder td button::after {
+	position: absolute;
+	inset: 0;
+	content: "";
+}
+.folder td button > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.folder [data-column="owner"] {
+	width: 21%;
+}
+.folder [data-column="modified"] {
+	width: 110px;
+}
+.folder [data-column="size"] {
+	width: 84px;
 }
 
 .viewer,
@@ -180,26 +344,26 @@
 	background: #fff;
 	color-scheme: light;
 }
-.back {
-	display: none;
-}
-
 .row {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 }
-.tree > .row {
-	margin-bottom: 8px;
-}
 .new {
+	position: absolute;
+	z-index: 2;
+	top: 36px;
+	left: 4px;
 	display: grid;
 	gap: 8px;
-	margin-bottom: 8px;
-	padding: 10px;
+	box-sizing: border-box;
+	width: min(280px, calc(100% - 8px));
+	padding: 12px;
 	border: 1px solid var(--line);
 	border-radius: 8px;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 6px 24px #0004;
 }
 .new label {
 	display: grid;
@@ -249,6 +413,18 @@
 	padding: 12px;
 	border: 1px dashed var(--line);
 	border-radius: 8px;
+}
+.panel .ready {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--semantic-color-text-positive);
+}
+.steps {
+	display: grid;
+	justify-items: start;
+	gap: 12px;
+	margin-top: 12px;
 }
 .existing,
 .existing label {
@@ -307,27 +483,24 @@
 	white-space: nowrap;
 }
 
-/* Narrow, one of the two at a time: the tree, or the file with a way back. */
-@container (max-width: 620px) {
-	.bar a span,
-	.account {
+/* Narrow, the folder's own list is the way through Drive: no tree, and only what fits of the columns. */
+.shell:not([data-tree="false"]) .back {
+	display: none;
+}
+@container (max-width: 760px) {
+	.folder [data-column="owner"] {
 		display: none;
 	}
-	.tree {
-		width: 100%;
-		max-width: none;
-		border: 0;
-		resize: none;
-	}
-	.shell[data-section="explorer"] .viewer:not(:has(> section)),
-	.shell[data-section="viewer"] .tree {
+}
+@container (max-width: 560px) {
+	.tree,
+	.toggle,
+	.account,
+	.folder [data-column="size"] {
 		display: none;
 	}
-	.shell:has(.viewer > section) .tree {
-		display: none;
-	}
-	.shell[data-section="viewer"] .back {
-		display: inline-flex;
-		margin: 6px;
+	.shell .path .actions,
+	.shell .bar .back {
+		display: flex;
 	}
 }

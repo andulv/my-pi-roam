@@ -118,9 +118,10 @@ export async function personOn(server: TestServer, google: FakeGoogle) {
 			const made = { workspace: pi, name: "Home", input: { folder: folder as FolderPath }, by };
 			return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
 		});
-	/** A session in `home` whose agent runs `code` once somebody writes to it, and then says `words`. */
+	/** A session in `home` whose agent runs `code` each time somebody writes to it, and then says `words`. */
 	async function sessionRunning(home: WorkspaceId, code: string, words = "Done."): Promise<SessionId> {
-		const script = [callAnswer("codemode", { code }), words];
+		const once = [callAnswer("codemode", { code }), words];
+		const script = [...once, ...once, ...once];
 		const provider = await testModelProvider(server, { workspace: home, by: ann, script }, context);
 		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 		return asServer(async (ctx) => {

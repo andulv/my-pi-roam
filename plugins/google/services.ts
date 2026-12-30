@@ -46,14 +46,31 @@ const EDITORS: Readonly<Record<string, string>> = {
 	drawing: "drawings",
 };
 
+/** Google's pages for what is no folder of its own (`PLACES`). */
+const PLACE_PAGES: Readonly<Record<string, string>> = {
+	root: "my-drive",
+	shared: "shared-with-me",
+	drives: "shared-drives",
+};
+
 /** The file's own page at Google; `frame`: the one that shows in a frame, none for a folder. */
 export function linkTo({ id, mimeType }: { id: string; mimeType: string }, email = "", frame = false): string {
 	const user = email ? `?authuser=${encodeURIComponent(email)}` : "";
+	const place = Object.hasOwn(PLACE_PAGES, id) ? PLACE_PAGES[id] : undefined;
+	if (place) return `https://drive.google.com/drive/${place}${user}`;
 	if (mimeType === FOLDER) return frame ? "" : `https://drive.google.com/drive/folders/${id}${user}`;
 	const editor = mimeType.startsWith(NATIVE) ? EDITORS[mimeType.slice(NATIVE.length)] : undefined;
 	return editor
 		? `https://docs.google.com/${editor}/d/${id}/edit${user}`
 		: `https://drive.google.com/file/d/${id}/${frame ? "preview" : "view"}${user}`;
+}
+
+/** The place a pasted address names, such as Shared with me; Google puts `u/<number>` in for a second account. */
+export function readPlace(text: string): string | undefined {
+	const url = URL.parse(text.trim());
+	if (url?.origin !== "https://drive.google.com") return undefined;
+	const page = /^\/drive\/(?:u\/\d+\/)?([a-z-]+)\/?$/.exec(url.pathname)?.[1];
+	return Object.keys(PLACE_PAGES).find((id) => PLACE_PAGES[id] === page);
 }
 
 const ID = /^[\w-]{10,}$/;

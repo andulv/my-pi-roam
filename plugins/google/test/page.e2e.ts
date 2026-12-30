@@ -1,7 +1,7 @@
 // The Drive view in a real browser on a real Pi, with a stand-in for Google behind the server. Needs Chrome or Chromium
 // (`CHROMIUM_BIN`). With PI_ROAM_SHOTS=<folder> it photographs each step.
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -15,21 +15,33 @@ import {
 	TEST_MODEL_PROVIDER,
 } from "@earendil-works/pi-roam/v1/testing";
 import { DriveView } from "../contract.ts";
-import { FakeGoogle } from "./fake-google.ts";
+import { CLIENT, FakeGoogle, ROOT as MY_DRIVE } from "./fake-google.ts";
 import { personOn, ROOT } from "./pi.ts";
 
 /** Google's public sample sheet, so that a photograph shows a real editor in the frame. */
 const SAMPLE = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
+const NATIVE = "application/vnd.google-apps.";
+const LONG = "So you are another pro than the one I have access to in the API, which seems slower to me than Flash";
+const BAR = `input[aria-label="Paste Google document URL or ID"]`;
 let page: OpenedPage;
 let google: FakeGoogle;
 let ann: Awaited<ReturnType<typeof personOn>>;
 beforeEach(async () => {
 	google = new FakeGoogle();
-	google.files.push({
-		id: SAMPLE,
-		title: "Class Data",
-		mimeType: "application/vnd.google-apps.spreadsheet",
-		parentId: "root",
+	const file = (id: string, title: string, type: string, parentId: string, more: object = {}) =>
+		google.files.push({ id, title, mimeType: type.includes("/") ? type : NATIVE + type, parentId, ...more });
+	const mine = { owner: "ann@example.com", modifiedTime: "2026-02-25T10:00:00Z", fileSize: "1024" };
+	file(SAMPLE, "Class Data", "spreadsheet", MY_DRIVE, { ...mine, fileSize: "14000" });
+	file("doc0000000009", LONG, "document", MY_DRIVE, { ...mine, modifiedTime: new Date().toISOString() });
+	file("folder0000002", "Signed", "folder", "folder0000001", mine);
+	file("doc0000000003", "Rental agreement", "document", "folder0000002", { ...mine, fileSize: "3000" });
+	file("slides0000001", "Kick-off", "presentation", "folder0000001", {
+		...mine,
+		modifiedTime: "2025-02-24T10:00:00Z",
+	});
+	// A shortcut back to the folder above.
+	file("short00000002", "Back to contracts", "shortcut", "folder0000002", {
+		shortcutDetails: { targetFileId: "folder0000001", targetMimeType: `${NATIVE}folder` },
 	});
 	google.start();
 	page = await openPage(
@@ -57,7 +69,7 @@ const js = (value: string) => JSON.stringify(value);
 /** Waits for words in the page, and for a button of that name. */
 const shows = (words: string) => page.browser.wait(`document.body.innerText.includes(${js(words)})`);
 const button = (name: string) =>
-	`[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.innerText).trim() === ${js(name)})`;
+	`[...document.querySelectorAll("button")].find((b) => b.offsetParent && (b.getAttribute("aria-label") ?? b.innerText).trim() === ${js(name)})`;
 async function press(name: string) {
 	await page.browser.wait(`!!${button(name)}`);
 	await page.browser.wait(`(${button(name)}.setAttribute("data-press", ""), true)`);
@@ -65,6 +77,8 @@ async function press(name: string) {
 	await page.browser.wait(`(document.querySelector("[data-press]")?.removeAttribute("data-press"), true)`);
 }
 const view = (thing: string) => page.open(`/w/${ann.pi}/t/${thing}?view=${DriveView}`);
+/** The address over the files. */
+const address = (url: string) => page.browser.wait(`document.querySelector(${js(BAR)})?.value === ${js(url)}`);
 const frame = (part: string) =>
 	page.browser.wait(`document.querySelector("iframe")?.src.includes(${js(part)}) === true`);
 
@@ -75,6 +89,26 @@ it("leads from no client over the access to Google's page", async () => {
 	await shows("Not set up yet");
 	await page.browser.click("details summary");
 	await shot("1-setup");
+	// The file box, as a person's file dialog fills it: what is wrong with a file stands right there.
+	const choose = async (content: string) => {
+		const file = join(await mkdtemp(join(tmpdir(), "google-client-")), "client.json");
+		await writeFile(file, content);
+		type Found = { root: { nodeId: number }; nodeId: number };
+		const { root } = (await page.browser.call("DOM.getDocument", { depth: 0 })) as Found;
+		const at = { nodeId: root.nodeId, selector: "input[type=file]" };
+		const { nodeId } = (await page.browser.call("DOM.querySelector", at)) as Found;
+		await page.browser.call("DOM.setFileInputFiles", { nodeId, files: [file] });
+	};
+	await choose("{}");
+	await shows("This isn't the JSON file of a Google OAuth client");
+	await choose(CLIENT);
+	await shows("Google sign-in is ready");
+	await shot("1-ready");
+	await press("Connect a Google account");
+	await shows("Choose what you and your agents may use");
+	await page.browser.back();
+	await page.browser.click("details summary");
+	await page.browser.click("details details summary");
 	await page.browser.type("input[name=id]", "old.apps.googleusercontent.com");
 	await page.browser.type("input[name=secret]", "s3cret");
 	await press("Use this client");
@@ -93,7 +127,9 @@ it("browses, opens a file in its editor, by its address too, and offers it to th
 	const { thing } = await ann.connected(["drive", "docs", "sheets"]);
 	await view(thing);
 	await shows("Contracts");
+	await address("https://drive.google.com/drive/my-drive");
 	await press("Class Data");
+	await address(`https://docs.google.com/spreadsheets/d/${SAMPLE}/edit`);
 	await frame(`https://docs.google.com/spreadsheets/d/${SAMPLE}/edit?authuser=ann%40example.com`);
 	// The address carries the file, for a reload or a link.
 	await page.browser.wait(`location.href.includes("spreadsheet") && location.href.includes("${SAMPLE}")`);
@@ -102,16 +138,23 @@ it("browses, opens a file in its editor, by its address too, and offers it to th
 	await shows("Contracts");
 	if (SHOTS) await new Promise((resolve) => setTimeout(resolve, 9000));
 	await shot("3-sheet");
-	await page.browser.type(
-		`input[aria-label="Paste Google document URL or ID"]`,
-		"https://drive.google.com/file/d/pdf0000000001/view",
-	);
+	// The first press selects the address, so that what is typed or pasted replaces it. Escape brings it back.
+	await page.browser.type(BAR, "nonsense");
+	await address("nonsense");
+	await page.browser.enter();
+	await shows("Enter the address or ID of a file in Google Drive.");
+	await shot("13-wrong");
+	await page.browser.escape();
+	await address(`https://docs.google.com/spreadsheets/d/${SAMPLE}/edit`);
+	await page.browser.wait(`(document.activeElement.blur(), true)`);
+	await page.browser.type(BAR, "https://drive.google.com/file/d/pdf0000000001/view?usp=sharing");
 	await page.browser.enter();
 	await frame("https://drive.google.com/file/d/pdf0000000001/preview");
+	await address("https://drive.google.com/file/d/pdf0000000001/view");
 	await page.browser.back();
 	await frame(SAMPLE);
 	await page.browser.size(PHONE);
-	await press("File explorer");
+	await press("Back to the folder");
 	await shows("Contracts");
 	await shot("4-phone");
 });
@@ -120,9 +163,9 @@ it("creates a document in the selected folder and opens it", async () => {
 	const { thing } = await ann.connected(["drive", "docs"]);
 	await view(thing);
 	await press("Contracts");
-	await shows("Folder: Contracts");
 	await shows("Lease.pdf");
 	await press("New");
+	await shows("Folder: Contracts");
 	await page.browser.type("form[aria-label='New in Google Drive'] input", "Rent 2027");
 	await shot("5-new");
 	await press("Create");
@@ -134,6 +177,93 @@ it("creates a document in the selected folder and opens it", async () => {
 	await shot("6-account");
 	await press("Disconnect");
 	await shows("Pi forgets this sign-in");
+});
+
+/** The names in the folder's list, from the top. */
+const listed = `[...document.querySelectorAll("tbody td[data-column=title]")].map((cell) => cell.innerText.trim()).join(" | ")`;
+const lists = (names: string) => page.browser.wait(`${listed} === ${js(names)}`);
+const crumbs = (path: string) =>
+	page.browser.wait(
+		`document.querySelector("nav[aria-label='Folders above']")?.innerText.replace(/\\s*\\n\\s*/g, " > ").trim() === ${js(path)}`,
+	);
+
+it("shows a folder's files with owner, date and size, sorts them, and leads up and down", async () => {
+	const { thing } = await ann.connected(["drive", "docs"]);
+	await view(thing);
+	await crumbs("My Drive");
+	await shows(LONG);
+	await shot("8-my-drive");
+	await page.browser.click("tbody tr:first-child button");
+	await crumbs("My Drive > Contracts");
+	await lists("Signed | Kick-off | Lease.pdf");
+	const row = `document.querySelector("tbody tr:last-child").innerText.replace(/\\s+/g, " ")`;
+	await page.browser.wait(`/^ ?Lease.pdf bo .*2023 229 kB$/.test(${row})`);
+	await press("Modified");
+	await lists("Signed | Kick-off | Lease.pdf");
+	await press("Modified");
+	await lists("Signed | Lease.pdf | Kick-off");
+	await page.browser.click("tbody tr:first-child button");
+	await crumbs("My Drive > Contracts > Signed");
+	await address("https://drive.google.com/drive/folders/folder0000002");
+	await lists("Back to contracts | Rental agreement");
+	await shot("9-folder");
+	assert.equal(
+		google.log.filter((one) => one === "drive search_files").length,
+		3 * 2,
+		"each folder once, two pages each",
+	);
+	await press("Contracts");
+	await crumbs("My Drive > Contracts");
+	// An address alone leads there too, with the folders above it.
+	await page.open(`/w/${ann.pi}/t/${thing}/-/folder/folder0000002`);
+	await crumbs("My Drive > Contracts > Signed");
+	// A shortcut back up opens the folder itself, under its own name.
+	await page.browser.click("tbody tr:first-child button");
+	await crumbs("My Drive > Contracts");
+});
+
+it("keeps each name in the tree on one line, also far down", async () => {
+	const { thing } = await ann.connected(["drive"]);
+	await view(thing);
+	await press("Open Contracts");
+	await press("Open Signed");
+	await shows("Rental agreement");
+	const heights = `[...new Set([...document.querySelectorAll("nav[aria-label='Google Drive'] li > div")].map((row) => row.offsetHeight))].join()`;
+	await page.browser.wait(`${heights} === "26"`);
+	await page.browser.wait(`!${button("Open Back to contracts")}`);
+	await shot("10-tree");
+});
+
+it("fills its place to the edges, on the page and in a pane, and scrolls its files rather than its bar", async () => {
+	for (let n = 0; n < 60; n++)
+		google.files.push({
+			id: `doc00000001${n}`,
+			title: `Note ${n}`,
+			mimeType: `${NATIVE}document`,
+			parentId: MY_DRIVE,
+		});
+	const { thing } = await ann.connected(["drive"]);
+	const box = (what: string) => `document.querySelector(${js(what)}).getBoundingClientRect()`;
+	const shell = `section[data-tree]`;
+	await view(thing);
+	await shows("Note 59");
+	await page.browser.wait(`${box(shell)}.left === 0 && ${box(shell)}.right === innerWidth`);
+	await page.browser.wait(
+		`${box(shell)}.top === ${box("body header")}.bottom && ${box(shell)}.bottom === innerHeight`,
+	);
+	await page.browser.wait(`${box(`${shell} > header`)}.height <= 34`);
+	await shot("11-page");
+	const home = await ann.project(await mkdtemp(join(tmpdir(), "google-page-")));
+	const session = await ann.sessionRunning(home, "return 1");
+	await page.open(`/w/${ann.pi}/${home}/${session}/-/~thing/${thing}?app=pi.coding.app`);
+	await shows("Note 59");
+	await page.browser.wait(`${box(shell)}.right === innerWidth && ${box(shell)}.bottom === innerHeight`);
+	// The pane itself has nothing left to scroll.
+	const pane = `[...(function* (one) { while ((one = one.parentElement)) yield one; })(document.querySelector(${js(shell)}))]`;
+	await page.browser.wait(
+		`${pane}.every((one) => one.scrollHeight <= one.clientHeight || getComputedStyle(one).overflowY === "visible")`,
+	);
+	await shot("12-pane");
 });
 
 it("says when Google ends the sign-in, and how to go on", async () => {
