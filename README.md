@@ -15,12 +15,30 @@ python3 scripts/install.py --apply
 
 This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 12 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
 
-### After installation
+### Finish setup with a welcome session
 
-- **Google Drive and IMAP Mailboxes:** configure sign-in and connect accounts in Pi. See each plugin's README below.
-- **Z.AI Tools:** enter a key in Global Settings and select the MCP services to enable.
-- **Provider Tools:** choose provider capabilities in Settings → Agent tools. Web search is opt-in and may incur charges.
-- **Provider Quotas** uses existing provider sign-ins. **Pinned Tabs** starts unpinned. Refresh open tabs if UI changes aren't visible.
+When a person asks you to set up a **new instance**, do the following after verification succeeds. Skip this for maintenance, retries and upgrades. The installer itself never creates sessions.
+
+1. Check for **Welcome to CatHerder** in the current project or workspace. Don't duplicate it. If absent, use `pi__sessions__session__make` there, inheriting the current privacy defaults. Do not broaden sharing to make this work.
+2. Use `pi__agent_to_agent__messages__send` to ask the **new session's agent** to follow the welcome instructions below. Browser tabs belong to the conversation that opens them. Include the verified plugin count and any warnings. Do not send credentials or login links.
+3. Tell the person where to open the session. If you can't create or message it, give the welcome in the current chat instead. If a session was created but couldn't be messaged, suggest opening it and asking: “Read the welcome instructions in `/my-pi-roam/README.md` and show me around.”
+
+### Welcome instructions (for the receiving agent)
+
+Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scripts/install.py` without `--apply` to check status. In this conversation, use `rolandkakonyi__browser__tools__new` to open `https://github.com/andulv/my-pi-roam#catherder-plugins` beside chat. If the pane isn't visible, suggest **+ → Browser** and **Install Chromium** if prompted. Do not sign in or grant permissions for the person.
+
+Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
+
+> **Welcome to CatHerder!** All 12 plugins are enabled. Chat Bylines, Document Typography, Response Formatting and Session Content work automatically. Pin Chat with the pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+>
+> **Optional connections** — choose a workspace whose members should have access before adding accounts:
+>
+> - **IMAP Mailboxes:** Settings → + New → Mailbox. Enter IMAP details in the form or choose Microsoft sign-in. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
+> - **Google Drive:** an admin sets up an OAuth client in Global → Settings → Things → Google sign-in. Then choose + New → Google account in your workspace and approve the access you need.
+> - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
+> - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.
+>
+> Enter secrets only in the relevant settings or sign-in forms, never in chat. Which integration would you like help setting up first?
 
 Installation reproduces the plugin set, not personal preferences, session defaults, workspaces, accounts or past conversations.
 
