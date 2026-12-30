@@ -22,13 +22,13 @@
     {
       "name": "catherder.google",
       "enabled": true,
-      "state": "changed",
+      "state": "loaded",
       "origin": "yours",
       "source": {
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "google",
+        "path": "plugins/google",
         "version": "0.1.0"
       }
     },
@@ -41,7 +41,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "mail",
+        "path": "plugins/mail",
         "version": "0.1.0"
       }
     },
@@ -54,7 +54,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "sticky-chat",
+        "path": "plugins/sticky-chat",
         "version": "0.1.0"
       }
     },
@@ -67,7 +67,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "document-typography",
+        "path": "plugins/document-typography",
         "version": "0.1.0"
       }
     },
@@ -80,7 +80,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "provider-formatting",
+        "path": "plugins/provider-formatting",
         "version": "0.2.0"
       }
     },
@@ -93,7 +93,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "provider-tools",
+        "path": "plugins/provider-tools",
         "version": "0.2.2"
       }
     },
@@ -106,7 +106,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "quotas",
+        "path": "plugins/quotas",
         "version": "0.1.0"
       }
     },
@@ -119,7 +119,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "session-index",
+        "path": "plugins/session-index",
         "version": "0.2.0"
       }
     },
@@ -132,7 +132,7 @@
         "layer": "app",
         "status": "ready",
         "kind": "dir",
-        "path": "zai-tools",
+        "path": "plugins/zai-tools",
         "version": "0.1.0"
       }
     },

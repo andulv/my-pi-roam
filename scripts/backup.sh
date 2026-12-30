@@ -14,7 +14,7 @@ if not Path('.local/share/pi/pis/default/server/store.sqlite').is_file():
     sys.exit('Expected default Linux data layout not found')
 PY
 [[ $out = /* && ! -e $out && ! -L $out ]] || { echo 'Use a new absolute output path' >&2; exit 1; }
-paths=(.local/share/pi pi-roam-plugins)
+paths=(.local/share/pi my-pi-roam)
 [[ ! -d .config/pi ]] || paths+=(.config/pi)
 for dir in "${paths[@]}"; do
   [[ $(realpath -m "$out") != "$(realpath "$dir")"/* ]] || exit 1

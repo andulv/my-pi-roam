@@ -16,7 +16,7 @@ for plugin in snapshot['plugins']:
         continue
     if src['kind']=='dir':
         folder = (root/src['path']).resolve()
-        if folder.parent != root or json.loads((folder/'plugin.json').read_text())['name'] != name:
+        if folder.parent != root/'plugins' or json.loads((folder/'plugin.json').read_text())['name'] != name:
             raise SystemExit('Check plugin directory: '+name)
         spec = str(folder)
     elif src['kind']=='git' and re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+',src['url']) and re.fullmatch('[a-f0-9]{40}',src['commit']):
