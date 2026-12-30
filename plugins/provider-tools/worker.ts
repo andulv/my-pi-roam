@@ -18,7 +18,7 @@ export default defineFacet((_host, self) => {
     };
   });
   switchesTools(self, Kind, {
-    names, seed: "Provider tools",
+    names, seed: "Provider Tools",
     description: "Configure provider-hosted search, not a search function.",
     instructions: "search is for OpenAI Responses; codex is for Codex Responses; anthropic is for Claude Messages.",
   });

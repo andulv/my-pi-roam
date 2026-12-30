@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "catherder.provider-quotas",
+	"version": "0.1.0",
+	"title": "Provider Quotas",
+	"description": "How much of each model provider's allowance is used and when it resets: Codex, Claude, Z.AI, OpenCode Go and OpenRouter quotas beside the session, read through Pi's own sign-ins while a page shows them."
+}

@@ -1,22 +1,62 @@
-# Pi Roam customizations
+# My Pi Roam
 
-Start with [the plugin inventory](INVENTORY.md) and [settings map](SETTINGS.md). Local plugins live in `plugins/`, generated metadata in `manifests/`, and maintenance tools in `scripts/`. Git tracks source, documentation and selected metadata, not user data. Keep private settings outside this public repository. Review diffs for secrets before each commit.
+Custom plugins and installation tools for Pi Roam. This list covers only additions to the standard installation.
 
-## Routine updates (Linux, Python 3, Pi Roam CLI)
+## First run — for you or your agent
 
-1. Run `scripts/inventory.py` against the running default Pi. Inspect `git diff` and `pi-roam plugin sources`. The inventory records installed plugin metadata, including public Git revisions, not settings values or credentials. Review new source paths and descriptions before committing.
-2. Update `SETTINGS.md` and `CHANGELOG.md` manually for workspace or host changes. Check plugin-specific READMEs for tests. Review pending changes before applying them; `pi-roam apply` can roll out other work too.
-3. Commit locally. Keep a separate private copy off-device; local Git alone is not disaster recovery.
+Start a fresh Pi with the same Docker image and a trusted checkout at `/my-pi-roam`. Sign in as owner and connect one model provider if you want an agent to run setup. The agent needs permission to run commands on This device. Setup needs npm registry access for the browser dependencies and GitHub access for Session Tree.
 
-## Rebuild plugins on a clean Pi
+When asked to set up this instance, run:
 
-Use the Pi Roam version in `manifests/installed.json`, matching host policy and a trusted checkout at `/my-pi-roam`. Check out the intended Git revision first. Start Pi, then run `scripts/install.py` to preview; `scripts/install.py --apply` installs missing enabled app sources, running their code. It pins Git installs to the recorded revisions (including Session Tree, originally tracking HEAD). It does not update existing sources, change switches, provision the system plugin, or restore accounts. Review `pi-roam plugin list` and compare to the saved manifest **before** refreshing it. Reconnect services and recreate Things if not restoring private data.
+```sh
+cd /my-pi-roam
+python3 scripts/install.py --apply
+```
+
+This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 12 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
+
+### After installation
+
+- **Google Drive and IMAP Mailboxes:** configure sign-in and connect accounts in Pi. See each plugin's README below.
+- **Z.AI Tools:** enter a key in Global Settings and select the MCP services to enable.
+- **Provider Tools:** choose provider capabilities in Settings → Agent tools. Web search is opt-in and may incur charges.
+- **Provider Quotas** uses existing provider sign-ins. **Pinned Tabs** starts unpinned. Refresh open tabs if UI changes aren't visible.
+
+Installation reproduces the plugin set, not personal preferences, session defaults, workspaces, accounts or past conversations.
+
+## CatHerder plugins
+
+We develop these plugins here. Each name links to its source and setup instructions.
+
+| Plugin | What it does |
+| --- | --- |
+| [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
+| [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
+| [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
+| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads IMAP mail and provides local full-text search. |
+| [Pinned Tabs](plugins/pinned-tabs/) | Keeps Chat visible while opening content from the sidebar. |
+| [Provider Quotas](plugins/provider-quotas/) | Shows remaining provider allowances and reset times. |
+| [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
+| [Response Formatting](plugins/response-formatting/) | Renders inline web citations and preserves Claude Markdown layout. |
+| [Session Content](plugins/session-content/) | Shows session activity, usage and a navigable table of contents. |
+| [Z.AI Tools](plugins/zai-tools/) | Connects Z.AI web search, reader and Zread through MCP. |
+
+## Third-party plugins
+
+| Plugin | Installed from | What it does |
+| --- | --- | --- |
+| Pi Roam Browser | [Local fork](plugins/browser/) of [badlogic/pi-roam-browser](https://github.com/badlogic/pi-roam-browser/tree/f040fe8bdffbe760af37e66709c480111f3964e2) | Provides a shared Chromium browser beside chat. |
+| Session Tree | [kanker2/pi-roam-session-navigation](https://github.com/kanker2/pi-roam-session-navigation) via Git | Browses, labels and branches conversations with `/tree`. |
+
+## Maintaining the plugin list
+
+After adding or removing plugins, update the tables above and run `./scripts/refresh-plugins.py` on the reference Pi only. Review the diff before committing. See [contributing](CONTRIBUTING.md) for naming and tests.
 
 ## Private recovery (separate from Git)
 
 For ongoing online backups, use Pi Roam Backup Settings and store the vault recovery key separately. Native backups use `pi-roam restore --from <folder>` into a new Pi. The following scripts use a different format for offline Linux snapshots.
 
-1. Secure the vault recovery keys separately first. From an **external terminal**, stop all Pis and other writers (including browser processes); prevent automatic restart. The script checks `pi-roam list` and refuses running or unknown instances. Use the standard Linux paths in `SETTINGS.md`, not custom XDG paths or `--dir`.
+1. Secure the vault recovery keys separately first. From an **external terminal**, stop all Pis and other writers (including browser processes); prevent automatic restart. The script checks `pi-roam list` and refuses running or unknown instances. Use the default Linux data location under `$HOME/.local/share/pi`, not custom XDG paths or `--dir`.
 2. Set `export GPG_TTY=$(tty)` in an interactive terminal with GnuPG and pinentry. Run `scripts/backup.sh /private/off-device/pi-2026-12-30.gpg` with a new absolute destination in an existing private directory. Choose a strong passphrase and store it separately. Restart Pi normally. The archive includes the whole `~/.local/share/pi/` tree **except vault key directories**, `~/.config/pi/` if present and the `/my-pi-roam/` mount including Git and dependencies. It can be large and highly sensitive. It excludes external projects, host policy, installed application and external symlink targets.
 3. Test with `scripts/restore.sh /private/off-device/pi-2026-12-30.gpg /private/new-stage` using only your own trusted archive. Use private encrypted storage with space for both compressed and extracted plaintext. It requires a new staging directory, checks the main SQLite store and never replaces a live home. Remove staged plaintext securely when finished, including after failures.
-4. For same-layout recovery, use an empty replacement home at `/work`, same Pi version, user and host environment, with Pi stopped. Inspect staged files and absolute links, then copy `my-pi-roam/` from staging into the empty `/my-pi-roam/` mount with `cp -a /private/new-stage/my-pi-roam/. /my-pi-roam/`. Copy the staged `.local/` and `.config/` (if present) into the empty `/work/` home, preserving permissions. Restore vault access separately or reauthenticate. Start Pi and verify workspaces, plugins and sign-ins before retiring the original. Never merge database files with an existing instance.
+4. For same-layout recovery, use an empty replacement home at `$HOME` (`/home/node` in the Docker deployment), same Pi version, user and host environment, with Pi stopped. Inspect staged files and absolute links, then copy `my-pi-roam/` from staging into the empty `/my-pi-roam/` mount with `cp -a /private/new-stage/my-pi-roam/. /my-pi-roam/`. Copy the staged `.local/` and `.config/` (if present) into the empty `$HOME` directory, preserving permissions. Restore vault access separately or reauthenticate. Start Pi and verify workspaces, plugins and sign-ins before retiring the original. Never merge database files with an existing instance.

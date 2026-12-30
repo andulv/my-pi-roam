@@ -1,0 +1,7 @@
+{
+	"name": "catherder.chat-bylines",
+	"version": "0.1.0",
+	"title": "Chat Bylines",
+	"description": "Sender names and local date and time in chat transcripts.",
+	"requires": ["pi.transcript", "pi.sessions"]
+}

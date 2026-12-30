@@ -1,40 +1,120 @@
 #!/usr/bin/env python3
-"""Reviewable replay of approved app sources, not device policy or secrets."""
-import json, re, shlex, subprocess, argparse
+"""Preview or install, enable and verify the plugins in the trusted checkout."""
+import argparse
+import json
+import re
+import subprocess
 from pathlib import Path
-args = argparse.ArgumentParser()
-args.add_argument('--apply',action='store_true')
-root = Path(__file__).resolve().parents[1]
-apply = args.parse_args().apply
-snapshot = json.loads((root/'manifests/installed.json').read_text())
-existing = json.loads(subprocess.check_output(['pi-roam','plugin','sources','--json']))['sources']
-installed = {name:s for s in existing for name in s['plugins']}
-plan = []
-for plugin in snapshot['plugins']:
-    name, src = plugin['name'], plugin['source']
-    if src.get('layer') != 'app' or not plugin['enabled']:
-        continue
-    if src['kind']=='dir':
-        folder = (root/src['path']).resolve()
-        if folder.parent != root/'plugins' or json.loads((folder/'plugin.json').read_text())['name'] != name:
-            raise SystemExit('Check plugin directory: '+name)
-        spec = str(folder)
-    elif src['kind']=='git' and re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+',src['url']) and re.fullmatch('[a-f0-9]{40}',src['commit']):
-        spec = 'git:'+src['url'][8:]+'@'+src['commit']
-    else:
-        raise SystemExit('Manual install required: '+name)
-    if name in installed:
-        current = installed[name]
-        actual = current['running'] or {}
-        if current['state']['kind']!='ready':
-            print(name, current['state']['kind'], '(review in Plugins)')
-        if any(src.get(k)!=actual.get(k) for k in ('kind','url','commit')) or (src['kind']=='dir' and actual.get('path')!=spec):
-            raise SystemExit('Existing source differs; review '+name)
-        continue
-    plan.append(['pi-roam','plugin','install',spec,'--yes'])
-for cmd in plan:
-    print(shlex.join(cmd),flush=True)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def cli(*args):
+    return subprocess.check_output(['pi-roam', *args], text=True).strip()
+
+
+def sources():
+    rows = json.loads(cli('plugin', 'sources', '--json'))['sources']
+    return {name: row for row in rows for name in row['plugins']}
+
+
+def plugins():
+    return {p['name']: p for p in json.loads(cli('plugin', 'list', '--json'))['plugins']}
+
+
+def enabled(p):
+    switch = p['switch']
+    return switch.get('on', switch['kind'] == 'required')
+
+
+def source_spec(name, src):
+    if src['kind'] == 'dir':
+        folder = (ROOT / src['path']).resolve()
+        if folder.parent != ROOT / 'plugins':
+            raise SystemExit(f'{name}: expected a directory under plugins/')
+        meta = json.loads((folder / 'plugin.json').read_text())
+        if meta['name'] != name or meta.get('version') != src['version']:
+            raise SystemExit(f'{name}: plugin.json does not match the manifest')
+        return str(folder), {'kind': 'dir', 'path': str(folder)}
+    if (src['kind'] == 'git' and re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+', src['url'])
+            and re.fullmatch('[a-f0-9]{40}', src['commit'])):
+        return f"git:{src['url'][8:]}@{src['commit']}", {k: src[k] for k in ('kind', 'url', 'commit')}
+    raise SystemExit(f'{name}: unsupported source, review manually')
+
+
+def check_source(name, row, expected):
+    actual = row['running'] or {}
+    if row['state']['kind'] != 'ready' or not expected.items() <= actual.items():
+        raise SystemExit(f'{name}: conflicting or unready source; review pi-roam plugin sources')
+
+
+def prepare_dependencies(folder, apply):
+    deps = json.loads((folder / 'package.json').read_text()).get('dependencies', {})
+    modules = folder / 'node_modules'
+    if all((modules / name / 'package.json').is_file() for name in deps):
+        return
+    if modules.exists():
+        raise SystemExit(f'Incomplete dependencies in {folder}; review node_modules before running npm ci')
+    print(f'Install locked runtime dependencies: {folder.name}', flush=True)
     if apply:
-        subprocess.run(cmd,check=True)
-if not plan:
-    print('All enabled app sources already registered at expected paths or revisions.')
+        subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
+                       cwd=folder, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true', help='install missing plugins and enable them')
+    apply = parser.parse_args().apply
+    manifest = json.loads((ROOT / 'manifests/installed.json').read_text())
+    version = cli('--version')
+    if version != manifest['version']:
+        print(f"Warning: Pi Roam {version}; setup recorded on {manifest['version']}")
+    wanted = {p['name']: source_spec(p['name'], p['source']) for p in manifest['plugins']
+              if p['enabled'] and p['source']['layer'] == 'app'}
+    installed, live = sources(), plugins()
+    missing = set()
+    for name, (spec, expected) in wanted.items():
+        if name in installed:
+            check_source(name, installed[name], expected)
+        elif name in live:
+            raise SystemExit(f'{name}: already provided by a different source')
+        else:
+            missing.add(spec)
+    for spec in sorted(missing):
+        if spec.startswith('/'):
+            prepare_dependencies(Path(spec), apply)
+    for spec in sorted(missing):
+        print('Install:', spec, flush=True)
+        if apply:
+            subprocess.run(['pi-roam', 'plugin', 'install', spec, '--yes'], check=True)
+    if apply and missing:
+        installed, live = sources(), plugins()
+    disabled = []
+    for name, (_, expected) in wanted.items():
+        if name in installed:
+            check_source(name, installed[name], expected)
+            if name in live and not enabled(live[name]):
+                disabled.append(name)
+    if disabled:
+        print('Enable:', ', '.join(disabled), flush=True)
+        if apply:
+            subprocess.run(['pi-roam', 'plugin', 'on', *disabled, '--only'], check=True)
+            live = plugins()
+    if not apply and (missing or disabled):
+        print('Preview only. Run with --apply to install, enable and verify.')
+        return
+    failures = []
+    for name in wanted:
+        p = live.get(name)
+        if name not in installed or not p or not enabled(p) or p['state'] != 'loaded':
+            failures.append(f"{name}: {p['state'] if p else 'missing'}")
+    if failures:
+        raise SystemExit('Not ready:\n' + '\n'.join(failures))
+    print(f'Verified {len(wanted)} plugins: installed, enabled and loaded.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f'Failed: {" ".join(error.cmd)}') from None

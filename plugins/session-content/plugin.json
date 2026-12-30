@@ -1,0 +1,7 @@
+{
+	"name": "catherder.session-content",
+	"version": "0.2.0",
+	"title": "Session Content",
+	"description": "Live session status, conversation usage and a navigable table of contents above each chat.",
+	"requires": ["pi.transcript"]
+}

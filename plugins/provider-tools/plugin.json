@@ -1,5 +1,5 @@
 {
-  "name": "node.providersearch", "version": "0.2.2", "title": "Provider tools",
+  "name": "catherder.provider-tools", "version": "0.2.2", "title": "Provider Tools",
   "description": "Opt into OpenAI or Anthropic hosted web search by workspace or session.",
   "requires": ["pi.harness"]
 }

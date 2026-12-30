@@ -1,0 +1,90 @@
+.scope [data-chat-by]::before {
+	content: attr(data-chat-by);
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	margin-block-end: 2px;
+	overflow-wrap: anywhere;
+	unicode-bidi: plaintext;
+	user-select: none;
+}
+.scope article[data-transcript-answer] {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	padding: 8px 12px 5px;
+	border-radius: var(--semantic-dimension-radius-small, 12px);
+	background: color-mix(in srgb, #159c8c 9%, var(--semantic-color-background-canvas));
+}
+.scope [data-transcript-answer-foot] {
+	margin-block-start: 2px;
+}
+.scope article[data-transcript-answer][data-chat-by]::before {
+	content: attr(data-chat-by) attr(data-chat-model);
+	color: color-mix(in srgb, #169d91 65%, var(--semantic-color-text-primary));
+}
+.scope article[data-transcript-user] > div:first-child:has(time[data-chat-date]) {
+	--message-time: none;
+}
+.scope article[data-transcript-user] > div:first-child > div:has(> time[data-chat-date]) {
+	position: static;
+	align-self: flex-end;
+	max-inline-size: 100%;
+	margin-block-start: 0;
+}
+.scope time[data-chat-date] {
+	font-size: 0;
+	line-height: 0;
+	white-space: normal;
+	text-align: end;
+}
+.scope time[data-chat-date]::after {
+	content: attr(data-chat-date);
+}
+.scope time[data-chat-date]::after,
+.stamp {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: normal;
+}
+.stamp {
+	margin-inline-start: auto;
+	text-align: end;
+	min-inline-size: 0;
+}
+
+/* Keep the thread and input aligned; let wide panes fit a little more per line. */
+.scope [data-transcript-scroller] > [data-selectable],
+.scope div:has(> [data-main-foot] [data-composer]) {
+	max-inline-size: 960px;
+}
+.scope [data-transcript-scroller] [data-row-key]:not([data-row-key="edge"]) {
+	padding-block: 4px;
+}
+.scope [data-transcript-user] > div:first-child {
+	padding: 7px 12px 5px;
+	gap: 2px;
+}
+.scope [data-transcript-answer] [data-transcript-markdown] {
+	--semantic-dimension-space-flow-small: 6px;
+	--semantic-dimension-space-flow-medium: 9px;
+	--semantic-dimension-space-flow-large: 12px;
+	--semantic-dimension-space-flow-x-large: 16px;
+}
+.scope article[data-transcript-answer][data-transcript-alone] [data-transcript-markdown] > :first-child {
+	padding-block-start: 0;
+}
+/* Preserve room for touch targets and the phone's safe area. */
+@media (pointer: fine) {
+	.scope [data-transcript-scroller] [data-row-key]:has([data-transcript-activity]) {
+		padding-block: 1px;
+	}
+	.scope [data-main-foot]:has([data-composer]) {
+		gap: 4px;
+		--dock-room: 10px;
+	}
+	.scope [data-main-foot] [data-composer] {
+		padding-block: 3px;
+	}
+}

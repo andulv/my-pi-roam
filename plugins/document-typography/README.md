@@ -1,4 +1,4 @@
-# Document typography
+# Document Typography
 
 Use the same sans-serif typeface as Pi Roam chat for rendered Markdown files and live documents. Headings use a compact scale (1.4em, 1.2em, 1.1em, then 1em), semibold weight and tighter spacing. Disable the plugin to restore the default typography.
 

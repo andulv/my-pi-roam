@@ -1,7 +1,0 @@
-{
-	"name": "node.sessionindex",
-	"version": "0.2.0",
-	"title": "Session status and table of contents",
-	"description": "Live session status, conversation usage and a navigable table of contents above each chat.",
-	"requires": ["pi.transcript"]
-}

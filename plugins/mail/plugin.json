@@ -1,8 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "catherder.mail",
-	"version": "0.1.0",
-	"title": "Mail",
-	"description": "Read-only IMAP mailboxes with local full-text search for people and agents.",
-	"requires": ["pi.auth", "pi.harness", "pi.secrets"]
-}
