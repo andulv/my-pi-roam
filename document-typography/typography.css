@@ -1,0 +1,58 @@
+/* Match the two readers, not chat, editors or the application shell. */
+:is([data-files-markdown], [data-markdown-documents-text]) {
+	--semantic-dimension-size-max-width-text: 100%;
+	min-inline-size: 0;
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+}
+
+/* Compact technical-document headings, scaled to the surrounding prose. */
+:is([data-files-markdown], [data-markdown-documents-text]) :is(h1, h2, h3, h4, h5, h6) {
+	font-size: 1em;
+	font-weight: 600;
+	line-height: 1.3;
+	margin-block: 0;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) h1 {
+	font-size: 1.4em;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) h2 {
+	font-size: 1.2em;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) h3 {
+	font-size: 1.1em;
+}
+
+/* Elanor puts the space after a heading on the following block. */
+:is([data-files-markdown], [data-markdown-documents-text]) * + :is(h1, h2, h3, h4, h5, h6) {
+	margin-block-start: 0.85em;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) :is(h1, h2, h3, h4, h5, h6) + * {
+	margin-block-start: 0.35em;
+}
+
+/* Let tables and diagrams fill the pane without making prose span an ultrawide screen. */
+:is([data-files-markdown], [data-markdown-documents-text]) [data-text-context="prose"] > :is(p, ul, ol, blockquote) {
+	max-inline-size: 74rem;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) [data-text-context="prose"] > p + p {
+	margin-block-start: 0.6em;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) :is(th, td):not(:first-child) {
+	padding-inline-start: 0.6em;
+}
+
+:is([data-files-markdown], [data-markdown-documents-text]) :is(th, td):not(:last-child) {
+	padding-inline-end: 0.6em;
+}
+
+/* Blend with the theme foreground for contrast in both light and dark modes. */
+:is([data-files-markdown], [data-markdown-documents-text]) code[data-variant="soft"] {
+	color: color-mix(in srgb, var(--semantic-color-text-primary) 55%, #d05b87);
+}

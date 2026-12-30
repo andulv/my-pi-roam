@@ -1,0 +1,9 @@
+{
+  "name": "node.providerformatting",
+  "version": "0.2.0",
+  "title": "Provider response formatting",
+  "description": "Render inline web citations and preserve Claude Markdown layout.",
+  "requires": [
+    "pi.harness"
+  ]
+}

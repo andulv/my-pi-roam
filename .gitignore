@@ -1,0 +1,15 @@
+node_modules
+.env*
+.npmrc
+*.key
+*.pem
+*.sqlite*
+*.db
+*.log
+*.gpg
+*.tar*
+*.bak
+secrets/
+backups/
+__pycache__/
+*.tsbuildinfo

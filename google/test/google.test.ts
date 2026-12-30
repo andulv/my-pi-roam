@@ -1,0 +1,116 @@
+// Signing in to Google, and an account as people and the page use it.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { person, within } from "@earendil-works/pi-roam/v1/testing";
+import { DRIVES } from "../contract.ts";
+import { type Pi, startPi } from "./pi.ts";
+
+let p: Pi;
+beforeEach(async () => {
+	p = await startPi();
+});
+afterEach(() => p.close());
+const titles = (round: { kind: string; files?: { title: string }[] }) => round.files?.map(({ title }) => title);
+
+describe("signing in", () => {
+	it("comes back by itself, asks for no more than was ticked, and keeps no secret where people read", async () => {
+		await p.setUp();
+		const ref = p.hold(await p.account());
+		const { address, back } = await p.connect(ref, ["drive", "docs"]);
+		assert.equal(new URL(back).pathname, "/x/pi.auth/callback");
+		const scopes = address.searchParams.get("scope")?.split(" ").map((one) => one.split("/").pop());
+		assert.deepEqual(scopes, ["openid", "email", "drive.readonly", "drive.file", "documents"]);
+		assert.equal(address.searchParams.get("access_type"), "offline");
+		const info = await until(ref.info!, ({ status }) => status === "connected", within("the grant", context));
+		assert.deepEqual({ ...info, client: "" }, { email: "ann@example.com", access: ["drive", "docs"], status: "connected", client: "", ready: true });
+		assert.doesNotMatch(JSON.stringify(info), /refresh|s3cret/);
+	});
+
+	it("takes the pasted address, and says when the account is another one", async () => {
+		await p.setUp();
+		const ref = p.hold(await p.account());
+		await p.connect(ref, ["drive"], true);
+		p.google.email = "bo@example.com";
+		await assert.rejects(p.connect(ref, ["docs"]), /bo@example\.com, but this is ann@example\.com/);
+		assert.equal(ref.info!.value.email, "ann@example.com");
+	});
+
+	it("adds access to what was granted, and shows only what the person left ticked", async () => {
+		const { ref } = await p.connected(["drive"]);
+		p.google.unticked = ["https://www.googleapis.com/auth/spreadsheets"];
+		const { address } = await p.connect(ref, ["docs", "sheets"]);
+		assert.match(address.search, /drive\.readonly/);
+		await until(ref.info!, ({ access }) => access.join() === "drive,docs", within("the access", context));
+	});
+
+	it("refuses a file that is no client, and anybody but an Admin", async () => {
+		assert.match((await p.setUp(p.ann, "{}"))?.error ?? "", /isn't the JSON file/);
+		const bo = await person(p.server, { name: "Bo", in: [p.pi], role: "editor" }, context);
+		assert.equal(await p.setUp(bo), undefined);
+	});
+});
+
+describe("an account", () => {
+	it("lists folders first, then by name with numbers, over all pages, shortcuts as what they lead to", async () => {
+		const { ref } = await p.connected();
+		const root = await ref.browse!({ folder: "root" }, context);
+		assert.deepEqual(titles(root), ["Contracts", "budget 9", "Budget 10", "Plan (shortcut)"]);
+		assert.equal(root.kind === "files" && root.files[3]?.id, "doc0000000001");
+		assert.deepEqual(titles(await ref.browse!({ folder: "folder0000001" }, context)), ["Lease.pdf"]);
+		assert.deepEqual(titles(await ref.browse!({ folder: DRIVES }, context)), ["Team"]);
+	});
+
+	it("creates a file in a folder", async () => {
+		const { ref } = await p.connected();
+		const made = await ref.create!({ type: "document", title: "Notes", folder: "folder0000001" }, context);
+		assert.equal(made.kind === "file" && made.file.mimeType, "application/vnd.google-apps.document");
+		assert.deepEqual(titles(await ref.browse!({ folder: "folder0000001" }, context)), ["Lease.pdf", "Notes"]);
+	});
+
+	it("renews its token once when Google refuses it, and says when the grant is gone", async () => {
+		const { ref } = await p.connected();
+		await ref.browse!({ folder: "root" }, context);
+		p.google.accepted.clear();
+		assert.equal((await ref.browse!({ folder: "root" }, context)).kind, "files");
+		p.google.accepted.clear();
+		p.google.revoked = true;
+		const gone = await ref.browse!({ folder: "root" }, context);
+		assert.match(gone.kind === "failed" ? gone.text : "", /Connect the account again/);
+		await until(ref.info!, ({ status }) => status === "expired", within("the end", context));
+	});
+
+	it("asks Google for a token once for calls at the same time", async () => {
+		const { ref } = await p.connected();
+		const three = () => Promise.all(["root", "folder0000001", "root"].map((folder) => ref.browse!({ folder }, context)));
+		const renewed = () => p.google.log.filter((one) => one === "refresh_token").length;
+		await three();
+		assert.equal(renewed(), 1);
+		p.google.accepted.clear();
+		assert.deepEqual((await three()).map(({ kind }) => kind), ["files", "files", "files"]);
+		assert.equal(renewed(), 2);
+	});
+
+	it("runs no change as a look, and gives a reader none", async () => {
+		const { ref, thing } = await p.connected();
+		const args = { fileId: "pdf0000000001", emailAddress: "x@example.com", role: "reader" };
+		const round = await ref.look!({ service: "drive", tool: "share_file", args }, context);
+		assert.match(round.kind === "failed" ? round.text : "", /right to change/);
+		const bo = await person(p.server, { name: "Bo", in: [p.pi], role: "viewer" }, context);
+		const his = p.hold(thing, await p.server.client(bo, context));
+		await until(his.state, ({ kind }) => kind === "live", within("Bo's hold", context));
+		assert.ok(his.browse);
+		assert.equal(his.change, undefined);
+		assert.equal(his.startSignIn, undefined);
+	});
+
+	it("forgets everything on Disconnect and tells Google", async () => {
+		const { ref } = await p.connected();
+		await ref.disconnect!({}, context);
+		await until(ref.info!, ({ email, status }) => status === "new" && email === "", within("the end", context));
+		assert.ok(p.google.log.includes("revoke"));
+		const round = await ref.browse!({ folder: "root" }, context);
+		assert.match(round.kind === "failed" ? round.text : "", /isn't connected/);
+	});
+});
+

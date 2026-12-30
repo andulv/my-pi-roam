@@ -1,0 +1,489 @@
+{
+  "version": "1.12.0",
+  "files": {
+    "pi.json": {
+      "admin": "read",
+      "pi": "absent"
+    },
+    "keybindings.json": {
+      "admin": "absent",
+      "pi": "absent"
+    },
+    "mcp.json": {
+      "admin": "absent",
+      "pi": "absent"
+    },
+    "models.json": {
+      "admin": "absent",
+      "pi": "absent"
+    }
+  },
+  "plugins": [
+    {
+      "name": "catherder.google",
+      "enabled": true,
+      "state": "changed",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "google",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "catherder.mail",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "mail",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "catherder.sticky",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "sticky-chat",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "node.documenttypography",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "document-typography",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "node.providerformatting",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "provider-formatting",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "node.providersearch",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "provider-tools",
+        "version": "0.2.2"
+      }
+    },
+    {
+      "name": "node.quotas",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "quotas",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "node.sessionindex",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "session-index",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "node.zaitools",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "yours",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "dir",
+        "path": "zai-tools",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "pi.agent-to-agent",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.auth",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.backup",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.canvas",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.chrome",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.coding",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.commands",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.context",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.control",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.debug",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.docs",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.environments",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.files",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.git",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.harness",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.home",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.host-bridge",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.html-widgets",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.layout",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.markdown-documents",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.mcp",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.mentions",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.model-tools",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.onboarding",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.ports",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.preferences",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.prompt",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.providers",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.public-address",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.radius",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.runner",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.search",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.secrets",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.sessions",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.shell-env",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.sign-in",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.ssh",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.subagents",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.terminals",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.things",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.tools",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.transcript",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.translations",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "pi.vcs",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "earendil",
+      "source": {}
+    },
+    {
+      "name": "rolandkakonyi.browser",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "installed",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "git",
+        "url": "https://github.com/badlogic/pi-roam-browser",
+        "commit": "f040fe8bdffbe760af37e66709c480111f3964e2",
+        "pinned": true
+      }
+    },
+    {
+      "name": "sandbox.allow-hosts",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "installed",
+      "source": {
+        "layer": "admin",
+        "status": "ready",
+        "kind": "dir",
+        "path": "/opt/piroam-plugins/allow-hosts",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "name": "session.tree",
+      "enabled": true,
+      "state": "loaded",
+      "origin": "installed",
+      "source": {
+        "layer": "app",
+        "status": "ready",
+        "kind": "git",
+        "url": "https://github.com/kanker2/pi-roam-session-navigation",
+        "commit": "b39ab8b4ca1a35b6dcabf6de2eb5698abbbfafa2",
+        "pinned": false
+      }
+    }
+  ]
+}

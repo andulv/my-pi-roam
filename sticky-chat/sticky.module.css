@@ -1,0 +1,31 @@
+.pin {
+	--app-region: no-drag;
+	cursor: pointer;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 23px;
+	height: 23px;
+	padding: 0;
+	margin-inline: -6px 6px;
+	border: 0;
+	border-radius: 5px;
+	position: relative;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+}
+.pin svg {
+	transform: rotate(36deg);
+}
+.pin:hover,
+.pin:focus-visible {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.pin[aria-pressed="true"] {
+	color: light-dark(#125fbc, #8fc3ff);
+	background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.pin[aria-pressed="true"] svg {
+	transform: none;
+}

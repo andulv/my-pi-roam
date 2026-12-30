@@ -1,0 +1,7 @@
+{
+  "name": "node.zaitools",
+  "title": "Z.AI Tools",
+  "version": "0.1.0",
+  "description": "Share Z.AI Coding Plan web search, web reader and Zread through native MCP servers.",
+  "requires": ["pi.mcp", "pi.secrets"]
+}
