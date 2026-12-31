@@ -86,6 +86,7 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 					move_folder: unexpected,
 					mark_read: unexpected,
 					trash: unexpected,
+					googleRegistrations: unexpected,
 					startSignIn: async () => {
 						throw new Error("Unexpected sign-in");
 					},
@@ -538,6 +539,7 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 					ready: () => ready.watch(self),
 					status: async () => ({ ...status, changes: [...status.changes] }),
 					configure: unexpected,
+					googleRegistrations: unexpected,
 					startSignIn: unexpected,
 					finishSignIn: unexpected,
 					run: unexpected,
@@ -801,6 +803,7 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 						available: true,
 					}),
 					configure: unexpected,
+					googleRegistrations: unexpected,
 					startSignIn: unexpected,
 					finishSignIn: unexpected,
 					run: unexpected,

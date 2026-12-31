@@ -1,6 +1,6 @@
 # App registrations as shared plugins — addendum to the Gmail plan
 
-**Status:** Approved by Anders on 31 December 2026. Google App Registrations and Drive are implemented. The Microsoft registration plugin and Gmail are future work. Disconnect forgets only that Drive instance’s grants. No migration, fallback to legacy registrations or compatibility layer. See `plugins/imap-mailboxes/GMAIL-PLAN.md` for the next consumer.
+**Status:** Approved by Anders on 31 December 2026. Google App Registrations, Drive and Gmail are implemented. A separate Microsoft registration plugin is future work. Disconnect forgets only that Drive instance’s grants. No migration, fallback to legacy registrations or compatibility layer. See `plugins/imap-mailboxes/GMAIL-PLAN.md` for the Gmail pilot.
 
 ## 1. Decision in one paragraph
 
@@ -71,21 +71,21 @@ The durable `Binding` includes the client ID and type, not the secret or redirec
 
 ## 5. How consumers use it
 
-- **Dependency:** the consumer pins the registration package as a build dependency and imports its contracts (Pi bundles a copy; a plugin's production code imports nothing outside its folder by path). No `requires` in `plugin.json`. Drive depends on `file:../google-auth` for the contracts. Its `.npmrc` sets `install-links=true` for a physical package inside `node_modules`, as Chord requires. Re-run `npm ci --ignore-scripts` in Drive after changing those contracts. Tests cover absent and disabled providers: existing accounts stay visible with an actionable status.
+- **Dependency:** the consumer pins the registration package as a build dependency and imports its contracts (Pi bundles a copy; a plugin's production code imports nothing outside its folder by path). No `requires` in `plugin.json`. Drive and Mail depend on `file:../google-auth` for the contracts. Each `.npmrc` sets `install-links=true` for a physical package inside `node_modules`, as Chord requires. Re-run `npm ci --ignore-scripts` in both plugins after changing those contracts. Tests cover absent and disabled providers: existing accounts stay visible with an actionable status.
 - **Server side:** `googleOAuth(self)` returns a resolver. It checks the current plugin owner against `ThingKinds` and looks up `host.usableRegistry(GoogleOAuth)` at call time. A hard registry dependency would park Drive when the provider is absent. Use is checked through the authorizing person’s `Gives` answer, not a server caller’s blanket grant.
 - **The consumer's `CredentialFlow.run`** becomes thin: check the person holds Manage on the consumer thing and `use` on the registration (at start and again at adoption), call `backend.signIn(...)` with its purpose and interaction, return the grant to `pi.auth`. Adoption (`saveSignInCredential`, `binding: "thing"`), the refresh token in Pi Secrets under the consumer's thing, access tokens in memory, and serializing renewal remain consumer responsibilities. Drive selects one vault entry for the two refresh tokens, so a failed second round never replaces the first grant.
 - **Renewal:** `backend.renew(...)` through the binding (§4.3); Microsoft's answer replaces the stored refresh token, Google's usually has none.
 - **Picker:** lists the registrations the person may `use` and whose mark fits the purpose; a single eligible registration is preselected. If one is missing, direct the user to their site admin. Keep app credentials and registration management out of account setup, even for admins.
 
-**Mailbox options (planned):**
+**Mailbox options:**
 
 | Option | Needs | Fields |
 | --- | --- | --- |
-| Password or app password | nothing | host, port, user, password; a **Gmail** preset fills `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same Gmail pull-only and agent protections apply, including to direct `configure` calls; app passwords only where the account is eligible |
-| Microsoft sign-in | a Microsoft app registration the person may use | unchanged: sign-in address, optional display alias, refresh interval, plus the registration picker; reconnect semantics unchanged |
+| Password or app password | nothing | host, port, user, password; **Gmail → Google app password** fixes the server to `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same Gmail pull-only and agent protections apply, including to direct `configure` calls; app passwords only where the account is eligible |
+| Microsoft sign-in | the seeded Microsoft app | sign-in address, optional display alias and interval; registration picker planned after extraction |
 | Google sign-in | a Google app registration the person may use (never marked) | the registration picker and the refresh interval; Google supplies the address, nothing typed |
 
-The mailbox record gains `registration: <thing id>` beside `microsoft: { client, identity }` / `gmail: { client, sub }`.
+The mailbox stores `google: { binding, identity, scopes, version }` alongside its vault pointer for Google sign-in. The binding names the registration. Microsoft still stores `microsoft: { client, identity }`.
 
 **Google Drive** uses one or both of these registrations: the marked one for agents (its MCP tools) and an unmarked one for the view, when both exist; "connect both in one go" stays for two Web clients via the optional intermediate redirect. The old `Google sign-in` configuration thing and client slots are no longer used. Verified `sub` is the stable identity from the first sign-in.
 

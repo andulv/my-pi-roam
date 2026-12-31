@@ -140,6 +140,7 @@ export function MicrosoftConnection({
 					<SignInForm
 						key={JSON.stringify(fields)}
 						name="Microsoft"
+						methods={["oauth"]}
 						label={status.microsoft ? "Reconnect with Microsoft" : "Sign in with Microsoft"}
 						flow={flowOf(Mailbox)}
 						forThing={{

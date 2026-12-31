@@ -1,8 +1,10 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Binding } from "catherder-google-auth/server";
 import type { Change } from "./contract.ts";
 import { execute, MailError } from "./process.ts";
 import { indexCounter } from "./progress.ts";
+import { googleAppPassword } from "./validation.ts";
 export type Account = {
 	host: string;
 	port: number;
@@ -12,8 +14,17 @@ export type Account = {
 	token: string;
 	organize?: { trashFolder: string };
 	microsoft?: { client: string; identity: string };
+	google?: { binding: Binding; identity: string; scopes: string[]; version: string };
 };
-export type History = { last: string; attempt: string; error: string; revision?: number; changes?: Change[] };
+export type History = {
+	last: string;
+	attempt: string;
+	error: string;
+	revision?: number;
+	changes?: Change[];
+	reconnect?: boolean;
+	retryAfter?: number;
+};
 export async function load<T>(root: string, file: string, otherwise: T): Promise<T> {
 	try {
 		return JSON.parse(await readFile(join(root, file), "utf8"));
@@ -27,7 +38,27 @@ export async function store(root: string, file: string, value: unknown) {
 	await writeFile(`${dest}.tmp`, JSON.stringify(value), { mode: 0o600 });
 	await rename(`${dest}.tmp`, dest);
 }
-export function syncConfig({ host, port, user, microsoft, organize }: Omit<Account, "token">) {
+export const GMAIL = "imap.gmail.com";
+export function gmailHost(host: string) {
+	return /^imap\.(gmail|googlemail)\.com\.*$/i.test(host);
+}
+export function isGmail(config: Pick<Account, "host" | "google">) {
+	return !!config.google || gmailHost(config.host);
+}
+export function appPassword(password: string) {
+	const normalized = googleAppPassword(password);
+	if (!normalized) throw new MailError("Use a 16-letter Google app password, not your Google account password.");
+	return normalized;
+}
+export function syncConfig({ host, port, user, microsoft, google, organize }: Omit<Account, "token">) {
+	const gmail = gmailHost(host);
+	if (google || gmail) {
+		if (microsoft || !gmail || port !== 993 || (google && host !== GMAIL))
+			throw new MailError("Gmail requires imap.gmail.com over IMAPS on port 993.");
+		if (organize) throw new MailError("Gmail sync is download-only. Organizing is unavailable.");
+		if (!/^[^@\s]+@[^@\s]+$/.test(user)) throw new MailError("Enter your full Gmail address.");
+		host = GMAIL;
+	}
 	if (microsoft && (host !== "outlook.office365.com" || port !== 993))
 		throw new MailError("Microsoft Mail requires Outlook IMAPS.");
 	if (
@@ -43,7 +74,7 @@ export function syncConfig({ host, port, user, microsoft, organize }: Omit<Accou
 Host ${host}
 Port ${port}
 User "${user}"
-${microsoft ? "AuthMechs XOAUTH2\n" : ""}PassCmd "cat <&3"
+${microsoft || google ? "AuthMechs XOAUTH2\n" : gmail ? "AuthMechs PLAIN\n" : ""}PassCmd "cat <&3"
 TLSType IMAPS
 Timeout 60
 
@@ -86,10 +117,11 @@ exclude_tags=
 	);
 }
 // Authenticate and list folders only; never fetch mail or change either side during credential validation.
-export async function checkLogin(root: string, secret: Uint8Array, signal?: AbortSignal) {
+export async function checkLogin(root: string, secret: Uint8Array, signal?: AbortSignal, google = false) {
 	await execute(root, "mbsync", ["-q", "-l", "-c", ".mbsyncrc", "pull"], {
 		secret,
 		signal,
+		google,
 		timeout: 30000,
 		stream: () => {},
 	});
@@ -107,6 +139,7 @@ export async function synchronize(
 		secret,
 		signal,
 		microsoft: !!account.microsoft,
+		google: !!account.google,
 		timeout: 3600000,
 	});
 }

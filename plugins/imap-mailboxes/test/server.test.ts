@@ -19,6 +19,7 @@ it("viewers cannot organize; editors can organize but not configure or refresh",
 		await k.role(k.pi, id, { kind: "person", person: ann.person }, "viewer");
 		await k.holding(ann, k.pi, id, async (ref, _ctx) => {
 			assert.equal(ref.configure, undefined);
+			assert.equal(ref.googleRegistrations, undefined);
 			assert.equal(ref.move, undefined);
 			assert.equal(ref.mark_read, undefined);
 			assert.equal(ref.move_folder, undefined);
@@ -41,6 +42,7 @@ it("viewers cannot organize; editors can organize but not configure or refresh",
 			assert.ok(ref.status);
 			assert.equal(ref.refresh, undefined);
 			assert.equal(ref.configure, undefined);
+			assert.equal(ref.googleRegistrations, undefined);
 			assert.equal(ref.setOrganizing, undefined);
 		});
 	} finally {

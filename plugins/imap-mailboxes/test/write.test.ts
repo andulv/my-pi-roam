@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -9,6 +8,7 @@ import { BACKGROUND_CONTEXT as ctx, until, Workspace } from "@earendil-works/pi-
 import { owner, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { Mailbox } from "../contract.ts";
 import { syncConfig } from "../sync.ts";
+import { stage } from "./plugins.ts";
 
 const account = { host: "mail.example.invalid", user: "test", port: 993, minutes: 0 };
 it("only opt-in accounts push changes, never missing files, missing folders or expunges", () => {
@@ -24,18 +24,14 @@ it("only opt-in accounts push changes, never missing files, missing folders or e
 
 // Actual Mailbox methods, account settings, vault and Notmuch. No network: replace only the sync command.
 it("organizes locally, persists pending changes across a rejected STORE and clears on clean refresh", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "mail-write-"));
+	const { mail: plugin } = await stage(t);
 	const old = process.env.ROAM_MAIL_MBSYNC;
 	t.after(async () => {
 		if (old) process.env.ROAM_MAIL_MBSYNC = old;
 		else delete process.env.ROAM_MAIL_MBSYNC;
-		await rm(dir, { recursive: true, force: true });
 	});
-	const src = fileURLToPath(new URL("..", import.meta.url));
-	const plugin = join(dir, "plugin");
-	await cp(src, plugin, { recursive: true, filter: (path) => !path.slice(src.length).startsWith("node_modules") });
-	await symlink(join(src, "node_modules"), join(plugin, "node_modules"), "dir");
-	process.env.ROAM_MAIL_MBSYNC = join(src, "test", "fixture-organize.sh");
+
+	process.env.ROAM_MAIL_MBSYNC = fileURLToPath(new URL("./fixture-organize.sh", import.meta.url));
 	const server = await testServer({ plugins: [plugin] }, ctx);
 	t.after(() => server.close(ctx));
 	const workspace = (await thingsStore(server.host, ctx)).pi;

@@ -4,12 +4,13 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { createServer } from "node:tls";
+import type { Binding } from "catherder-google-auth/server";
 import { download, folders, list, openMail, run } from "../index.ts";
-import { execute } from "../process.ts";
+import { execute, MailError } from "../process.ts";
 import { ImportProgress } from "../progress.ts";
-import { checkLogin, index, prepare, syncConfig } from "../sync.ts";
+import { type Account, checkLogin, index, prepare, syncConfig } from "../sync.ts";
 
 const message = `From: Trial <trial@example.org>
 To: Test <test@example.org>
@@ -31,194 +32,289 @@ Content-Transfer-Encoding: base64
 YWJj
 --fixture--
 `.replaceAll("\n", "\r\n");
-for (const oauth of [false, true])
-	it(
-		`${oauth ? "XOAUTH2" : "Password"}: pulls over TLS three times, uses PEEK without mutations, indexes and reads the MIME attachment`,
-		{ timeout: 25000 },
-		async () => {
-			const root = await mkdtemp(join(tmpdir(), "roam-mail-"));
-			const key = join(root, "key.pem"),
-				cert = join(root, "cert.pem");
-			execFileSync(
-				"openssl",
-				[
-					"req",
-					"-x509",
-					"-newkey",
-					"rsa:2048",
-					"-nodes",
-					"-keyout",
-					key,
-					"-out",
-					cert,
-					"-days",
-					"1",
-					"-subj",
-					"/CN=localhost",
-					"-addext",
-					"subjectAltName=DNS:localhost",
-				],
-				{ stdio: "ignore" },
-			);
-			const commands: string[] = [];
-			const password = oauth ? "a".repeat(7200) : "test-only";
-			const user = "fixture@example.invalid";
-			const capabilities = oauth ? "IMAP4rev1 UIDPLUS SASL-IR AUTH=XOAUTH2" : "IMAP4rev1 UIDPLUS";
-			let authenticated = 0;
-			let seen = false;
-			let exists = true;
-			const server = createServer({ key: await readFile(key), cert: await readFile(cert) }, (socket) => {
-				socket.setTimeout(5000, () => socket.destroy());
-				let buf = "";
-				const send = (s: string) => socket.write(`${s}\r\n`);
-				send(`* OK [CAPABILITY ${capabilities}] ready`);
-				socket.on("data", (chunk) => {
-					buf += chunk.toString();
-					let n = buf.indexOf("\r\n");
-					while (n >= 0) {
-						const line = buf.slice(0, n);
-						buf = buf.slice(n + 2);
-						n = buf.indexOf("\r\n");
-						const [tag, cmd, ...rest] = line.split(" ");
-						const args = rest.join(" ");
-						commands.push(`${cmd} ${cmd === "AUTHENTICATE" || cmd === "LOGIN" ? "" : args}`);
-						switch (cmd) {
-							case "CAPABILITY":
-								send(`* CAPABILITY ${capabilities}`);
-								break;
-							case "AUTHENTICATE":
-								assert.ok(oauth && rest[0] === "XOAUTH2");
-								assert.ok(
-									Buffer.from(rest[1], "base64").toString() ===
-										`user=${user}\x01auth=Bearer ${password}\x01\x01`,
-								);
-								authenticated++;
-								break;
-							case "LOGIN":
-								assert.ok(!oauth);
-								authenticated++;
-								if (!args.includes("test-only")) {
-									send(`${tag} NO login failed`);
-									continue;
-								}
-								break;
-							case "LIST":
-								send('* LIST (\\HasNoChildren) "/" "INBOX"');
-								break;
-							case "SELECT":
-								send("* FLAGS (\\Seen \\Deleted)");
-								send(`* ${exists ? 1 : 0} EXISTS`);
-								send("* 0 RECENT");
-								send("* OK [UIDVALIDITY 101] valid");
-								send("* OK [UIDNEXT 2] next");
-								break;
-							case "UID":
-								if (!args.startsWith("FETCH ")) {
-									send(`${tag} BAD mutation`);
-									continue;
-								}
-								if (exists && /^FETCH 1(?:[: ,]|$)/.test(args)) {
-									const flags = seen ? "\\Seen" : "";
-									if (args.includes("BODY.PEEK[]"))
-										send(`* 1 FETCH (UID 1 FLAGS (${flags}) BODY[] {${message.length}}\r\n${message})`);
-									else send(`* 1 FETCH (UID 1 FLAGS (${flags}))`);
-								}
-								break;
-							case "LOGOUT":
-								send("* BYE");
-								socket.end(`${tag} OK done\r\n`);
-								continue;
-							default:
-								send(`${tag} BAD unknown`);
-								continue;
+const gmail = { host: "imap.gmail.com", user: "ann@gmail.com", port: 993, minutes: 5 };
+const google = {
+	binding: {
+		by: { person: "ann", workspace: "test", consumer: "mailbox" },
+		registration: "test-registration",
+		purpose: "gmail-imap",
+		client: "test.apps.googleusercontent.com",
+		web: true,
+	} as Binding,
+	identity: "test-subject",
+	version: "test-version",
+	scopes: ["openid", "email", "https://mail.google.com/"],
+};
+const generic = { user: "fixture@example.invalid", port: 993, minutes: 0 };
+const microsoft = { identity: "test", client: "test" };
+const allMail = "[Gmail]/All e-post";
+const wireLabel = "Prosjekter/&AMU-rsrapport 2026"; // IMAP modified UTF-7
+const localLabel = "Prosjekter/Årsrapport 2026";
+
+async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mechanism: "LOGIN" | "PLAIN" | "XOAUTH2") {
+	const root = await mkdtemp(join(tmpdir(), "roam-mail-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const key = join(root, "key.pem"),
+		cert = join(root, "cert.pem");
+	execFileSync(
+		"openssl",
+		[
+			"req",
+			"-x509",
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+			"-days",
+			"1",
+			"-subj",
+			"/CN=localhost",
+			"-addext",
+			"subjectAltName=DNS:localhost",
+		],
+		{ stdio: "ignore" },
+	);
+	const commands: string[] = [];
+	const { user, host } = account;
+	const oauth = mechanism === "XOAUTH2";
+	const password = oauth ? "a".repeat(7200) : "abcdefghijklmnop";
+	const isGmail = host === gmail.host;
+	const capabilities = isGmail
+		? "IMAP4rev1 UIDPLUS SASL-IR X-GM-EXT-1 AUTH=PLAIN AUTH=XOAUTH2"
+		: oauth
+			? "IMAP4rev1 UIDPLUS SASL-IR AUTH=XOAUTH2"
+			: "IMAP4rev1 UIDPLUS";
+	// One message, initially present as UID 1 in every selectable folder.
+	const mailboxes = isGmail ? ["INBOX", allMail, wireLabel] : ["INBOX"];
+	const remote = {
+		copies: new Set(mailboxes),
+		seen: false,
+		dropAt: 0,
+	};
+	const delivered: string[] = [];
+	let authenticated = 0;
+	const server = createServer({ key: await readFile(key), cert: await readFile(cert) }, (socket) => {
+		socket.setTimeout(5000, () => socket.destroy());
+		let selected = "";
+		let buf = "";
+		const send = (s: string) => socket.write(`${s}\r\n`);
+		send(`* OK [CAPABILITY ${capabilities}] ready`);
+		socket.on("data", (chunk) => {
+			buf += chunk.toString();
+			let n = buf.indexOf("\r\n");
+			while (n >= 0) {
+				const line = buf.slice(0, n);
+				buf = buf.slice(n + 2);
+				n = buf.indexOf("\r\n");
+				const [tag, cmd, ...rest] = line.split(" ");
+				const args = rest.join(" ");
+				commands.push(`${cmd} ${cmd === "AUTHENTICATE" || cmd === "LOGIN" ? "" : args}`);
+				switch (cmd) {
+					case "CAPABILITY":
+						send(`* CAPABILITY ${capabilities}`);
+						break;
+					case "AUTHENTICATE": {
+						authenticated++;
+						const response = Buffer.from(rest[1] ?? "", "base64").toString();
+						const valid = oauth
+							? response === `user=${user}\x01auth=Bearer ${password}\x01\x01`
+							: response === `\0${user}\0${password}` || response === `${user}\0${user}\0${password}`;
+						if (rest[0] !== mechanism || !valid) {
+							send(`${tag} NO authentication failed`);
+							continue;
 						}
-						send(`${tag} OK done`);
+						break;
 					}
-				});
-			});
-			try {
-				server.listen(0, "127.0.0.1");
-				await once(server, "listening");
-				const addr = server.address();
-				assert.ok(addr && typeof addr === "object");
-				await prepare(root);
-				const account = oauth
-					? {
-							host: "outlook.office365.com",
-							user,
-							port: 993,
-							minutes: 0,
-							microsoft: { identity: "test", client: "test" },
+					case "LOGIN":
+						authenticated++;
+						if (mechanism !== "LOGIN" || !args.includes(password)) {
+							send(`${tag} NO login failed`);
+							continue;
 						}
-					: { host: "localhost", user, port: addr.port, minutes: 0 };
-				const config = syncConfig(account)
-					.replace("Host outlook.office365.com\nPort 993", `Host localhost\nPort ${addr.port}`)
-					.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
-				await writeFile(join(root, ".mbsyncrc"), config);
-				if (!oauth) {
-					await assert.rejects(checkLogin(root, Buffer.from("incorrect")), /IMAP authentication failed/);
-					await checkLogin(root, Buffer.from(password));
-					assert.equal(authenticated, 2);
-					assert.ok(commands.some((c) => c.startsWith("LIST ")));
-					assert.ok(!commands.some((c) => /^(?:UID |SELECT )/.test(c)));
-					authenticated = 0;
+						break;
+					case "LIST":
+						if (isGmail) send('* LIST (\\Noselect \\HasChildren) "/" "[Gmail]"');
+						for (const box of mailboxes)
+							send(`* LIST (\\HasNoChildren${box === allMail ? " \\All" : ""}) "/" "${box}"`);
+						break;
+					case "SELECT":
+						selected = args.replace(/^"(.*)"$/, "$1");
+						if (!mailboxes.includes(selected)) {
+							send(`${tag} NO unknown mailbox`);
+							continue;
+						}
+						send("* FLAGS (\\Seen \\Deleted)");
+						send(`* ${remote.copies.has(selected) ? 1 : 0} EXISTS`);
+						send("* 0 RECENT");
+						send("* OK [UIDVALIDITY 101] valid");
+						send("* OK [UIDNEXT 2] next");
+						break;
+					case "UID":
+						if (!args.startsWith("FETCH ")) {
+							send(`${tag} BAD mutation`);
+							continue;
+						}
+						if (remote.copies.has(selected) && /^FETCH 1(?:[: ,]|$)/.test(args)) {
+							const flags = remote.seen ? "\\Seen" : "";
+							if (args.includes("BODY.PEEK[]")) {
+								const literal = `* 1 FETCH (UID 1 FLAGS (${flags}) BODY[] {${Buffer.byteLength(message)}}\r\n`;
+								if (remote.dropAt === delivered.length + 1) {
+									socket.end(literal + message.slice(0, 30));
+									return;
+								}
+								delivered.push(selected);
+								send(`${literal}${message})`);
+							} else send(`* 1 FETCH (UID 1 FLAGS (${flags}))`);
+						}
+						break;
+					case "LOGOUT":
+						send("* BYE");
+						socket.end(`${tag} OK done\r\n`);
+						continue;
+					default:
+						send(`${tag} BAD unknown`);
+						continue;
 				}
-				const refresh = async (progress?: ImportProgress) => {
-					await execute(root, "mbsync", [...(progress ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
-						...(progress && { terminal: true, stream: progress.counters }),
-						secret: Buffer.from(password),
-						timeout: 7000,
-					});
-					await index(root);
-				};
-				const progress = new ImportProgress();
-				await refresh(progress);
-				assert.equal(progress.snapshot().transfer?.received, 1);
-				assert.deepEqual(await folders(root), [{ name: "Inbox", total: 1, unread: 1 }]);
-				const result = await list(root, {
-					folder: "Inbox",
-					query: "from:trial and attachment:txt",
-					threads: false,
-					offset: 0,
-				});
-				assert.equal(result.rows.length, 1);
-				const id = result.rows[0].id;
-				const [letter] = await openMail(root, id, false);
-				assert.match(letter.plain, /blue invoice/);
-				assert.equal(letter.files[0].name, "bill.txt");
-				assert.equal(letter.files[0].mime, "application/octet-stream");
-				await assert.rejects(download(root, id, 1), /Attachment not found/);
-				assert.equal(Buffer.from(await download(root, id, letter.files[0].part)).toString(), "abc");
-				const threads = await list(root, { folder: "", query: "invoice", threads: true, offset: 0 });
-				assert.equal((await openMail(root, threads.rows[0].id, true))[0].id, id);
-				assert.equal((await run(root, "count", ["tag:unread"])).trim(), "1");
-				assert.ok(!(await run(root, "show", ["--format=json", "*"])).includes(root));
-				seen = true;
-				await refresh();
-				assert.equal((await run(root, "count", ["tag:unread"])).trim(), "0");
-				assert.equal((await run(root, "count", ["*"])).trim(), "1");
-				exists = false;
-				await refresh();
-				assert.equal((await run(root, "count", ["*"])).trim(), "0");
-				assert.equal(authenticated, 3);
-				assert.ok(!config.includes(password));
-				assert.ok(commands.some((c) => c.includes("BODY.PEEK[]")));
-				assert.ok(
-					commands.every(
-						(c) =>
-							/^(?:CAPABILITY |LOGIN |AUTHENTICATE |LIST |SELECT |UID FETCH |LOGOUT )/.test(c) &&
-							!c.includes("BODY["),
-					),
-				);
-			} catch (e) {
-				console.log(commands);
-				throw e;
-			} finally {
-				server.close();
-				await rm(root, { recursive: true, force: true });
+				send(`${tag} OK done`);
 			}
+		});
+	});
+	t.after(() => {
+		server.close();
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const addr = server.address();
+	assert.ok(addr && typeof addr === "object");
+	await prepare(root);
+	// Render the real provider config first. Fail closed if it couldn't be redirected to our TLS fixture.
+	const config = syncConfig(account)
+		.replace(`Host ${host}\nPort 993`, `Host localhost\nPort ${addr.port}`)
+		.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
+	assert.deepEqual(config.match(/^Host .+$/gm), ["Host localhost"]);
+	assert.deepEqual(config.match(/^Port .+$/gm), [`Port ${addr.port}`]);
+	assert.match(config, /^PassCmd "cat <&3"\nTLSType IMAPS$/m);
+	assert.match(config, /^Sync Pull\nCreate Near\nRemove None\nExpungeSolo Near$/m);
+	if (mechanism !== "LOGIN") assert.ok(config.includes(`AuthMechs ${mechanism}\n`));
+	assert.ok(!config.includes(password));
+	await writeFile(join(root, ".mbsyncrc"), config);
+	if (!oauth) await assert.rejects(checkLogin(root, Buffer.from("incorrect")), /IMAP authentication failed/);
+	await checkLogin(root, Buffer.from(password), undefined, !!account.google);
+	assert.equal(authenticated, oauth ? 1 : 2);
+	assert.ok(commands.some((c) => c.startsWith("LIST ")));
+	assert.ok(!commands.some((c) => /^(?:UID |SELECT )/.test(c)));
+	authenticated = 0;
+	const refresh = async (progress?: ImportProgress) => {
+		await execute(root, "mbsync", [...(progress ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
+			...(progress && { terminal: true, stream: progress.counters }),
+			secret: Buffer.from(password),
+			google: !!account.google,
+			timeout: 7000,
+		});
+		await index(root);
+	};
+	function verifyPulls(count: number) {
+		assert.equal(authenticated, count);
+		assert.deepEqual(delivered.toSorted(), mailboxes.toSorted());
+		for (const command of commands) {
+			assert.match(command, /^(?:CAPABILITY |LOGIN |AUTHENTICATE |LIST |SELECT |UID FETCH |LOGOUT )/);
+			assert.doesNotMatch(command, /(?:BODY|BINARY)\[|RFC822(?:\.TEXT)?(?:[ )]|$)/i);
+		}
+	}
+	return { root, remote, refresh, verifyPulls };
+}
+
+for (const [name, mechanism, account] of [
+	["Password", "LOGIN", { ...generic, host: "localhost" }],
+	["XOAUTH2", "XOAUTH2", { ...generic, host: "outlook.office365.com", microsoft }],
+	["Gmail app password, labels and archive", "PLAIN", gmail],
+	["Gmail XOAUTH2, labels and archive", "XOAUTH2", { ...gmail, google }],
+] as const)
+	it(
+		`${name}: pulls over TLS three times, uses PEEK without mutations, indexes and reads the MIME attachment`,
+		{ timeout: 25000 },
+		async (t) => {
+			const { root, remote, refresh, verifyPulls } = await tlsMailbox(t, account, mechanism);
+			const isGmail = account.host === gmail.host;
+			const progress = new ImportProgress();
+			await refresh(progress);
+			await progress.measure(root, true);
+			assert.equal(progress.snapshot().transfer?.received, remote.copies.size);
+			assert.equal(progress.snapshot().downloaded, remote.copies.size);
+			const counts = await folders(root);
+			assert.deepEqual(
+				counts.map((f) => f.name).sort(),
+				isGmail ? ["Inbox", localLabel, allMail].sort() : ["Inbox"],
+			);
+			assert.ok(counts.every((f) => f.total === 1 && f.unread === 1));
+			assert.equal(Number(await run(root, "count", ["--output=files", "*"])), remote.copies.size);
+			assert.equal(Number(await run(root, "count", ["*"])), 1);
+			const result = await list(root, {
+				folder: "Inbox",
+				query: "from:trial and attachment:txt",
+				threads: false,
+				offset: 0,
+			});
+			assert.equal(result.rows.length, 1);
+			const id = result.rows[0].id;
+			const [letter] = await openMail(root, id, false);
+			assert.match(letter.plain, /blue invoice/);
+			assert.equal(letter.files[0].name, "bill.txt");
+			assert.equal(letter.files[0].mime, "application/octet-stream");
+			await assert.rejects(download(root, id, 1), /Attachment not found/);
+			assert.equal(Buffer.from(await download(root, id, letter.files[0].part)).toString(), "abc");
+			const threads = await list(root, { folder: "", query: "invoice", threads: true, offset: 0 });
+			assert.equal((await openMail(root, threads.rows[0].id, true))[0].id, id);
+			assert.equal((await run(root, "count", ["tag:unread"])).trim(), "1");
+			assert.ok(!(await run(root, "show", ["--format=json", "*"])).includes(root));
+			// Read remotely; on Gmail also archive and remove the custom label, retaining only All Mail.
+			remote.seen = true;
+			if (isGmail) {
+				remote.copies.delete("INBOX");
+				remote.copies.delete(wireLabel);
+			}
+			await refresh();
+			assert.equal((await run(root, "count", ["tag:unread"])).trim(), "0");
+			assert.equal((await run(root, "count", ["*"])).trim(), "1");
+			if (isGmail) {
+				assert.equal(Number(await run(root, "count", ["--output=files", "*"])), 1);
+				const archive = await list(root, { folder: allMail, query: "invoice", threads: false, offset: 0 });
+				assert.deepEqual(
+					archive.rows.map((row) => row.id),
+					[id],
+				);
+				assert.equal(Buffer.from(await download(root, id, letter.files[0].part)).toString(), "abc");
+			}
+			remote.copies.clear();
+			await refresh();
+			assert.equal((await run(root, "count", ["*"])).trim(), "0");
+			verifyPulls(3);
 		},
 	);
+
+it(
+	"Gmail XOAUTH2: resumes after a truncated literal without refetching completed copies",
+	{ timeout: 25000 },
+	async (t) => {
+		const { root, remote, refresh, verifyPulls } = await tlsMailbox(t, { ...gmail, google }, "XOAUTH2");
+		remote.dropAt = 2;
+		await assert.rejects(refresh(), MailError);
+		await index(root);
+		assert.equal(Number(await run(root, "count", ["--output=files", "*"])), 1);
+		remote.dropAt = 0;
+		const progress = new ImportProgress();
+		await refresh(progress);
+		assert.equal(progress.snapshot().transfer?.received, 2);
+		await refresh(); // No change on the server.
+		assert.equal(Number(await run(root, "count", ["--output=files", "*"])), 3);
+		assert.equal(Number(await run(root, "count", ["*"])), 1);
+		verifyPulls(3);
+	},
+);
+
 it("reads the installed Notmuch manuals for allowed topics only", async () => {
 	const root = await mkdtemp(join(tmpdir(), "roam-help-"));
 	try {
@@ -322,4 +418,15 @@ Test`,
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
+});
+
+it("locks Gmail to its TLS endpoint and pull-only mode for both credential types", () => {
+	const account = { ...generic, host: "imap.gmail.com" };
+	for (const credentials of [account, { ...account, google }]) {
+		assert.throws(() => syncConfig({ ...credentials, organize: { trashFolder: "[Gmail]/Trash" } }), /download-only/);
+		assert.throws(() => syncConfig({ ...credentials, port: 143 }), /993/);
+		assert.throws(() => syncConfig({ ...credentials, microsoft }), /Gmail/);
+		assert.throws(() => syncConfig({ ...credentials, user: "someone" }), /address/);
+	}
+	assert.throws(() => syncConfig({ ...account, google, host: "imap.example.com" }), /Gmail/);
 });

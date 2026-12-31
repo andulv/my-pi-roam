@@ -5,7 +5,7 @@ import { destination, inside, moveProblem } from "./folder-rules.ts";
 import { folderNames } from "./index.ts";
 import { movePaths } from "./organize.ts";
 import { MailError } from "./process.ts";
-import { type Account, load, store } from "./sync.ts";
+import { type Account, isGmail, load, store } from "./sync.ts";
 
 // mbsync cannot rename a folder. Renaming only the local copy would upload
 // a second folder and lose the correspondence with the original messages.
@@ -49,6 +49,7 @@ export async function changeFolder(
 	signal: AbortSignal,
 	request?: { from: string; parent: string },
 ) {
+	if (isGmail(config)) throw new MailError("Gmail sync is download-only.");
 	if (!config.organize) throw new MailError("Organizing is off for this mailbox.");
 	const prior = await interruptedMove(root);
 	if (request && prior) throw new MailError(uncertain);

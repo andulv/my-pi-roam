@@ -2,7 +2,7 @@
 
 > See [Google client setup](../plugins/google-auth/) and [Drive authorization](../plugins/google-drive/). The former Global Google sign-in slots and grants are not migrated. Re-import the JSON for each client and connect each account again.
 
-How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes`, `plugins/google-auth` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). The Gmail part describes the agreed plan (`plugins/imap-mailboxes/GMAIL-PLAN.md`), which is not implemented yet; the Microsoft and Drive parts describe what runs today.
+How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes`, `plugins/google-auth` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). Gmail is implemented for a private pilot (`plugins/imap-mailboxes/GMAIL-PLAN.md`); live verification is pending.
 
 ## 1. Two layers, kept apart
 
@@ -18,7 +18,7 @@ A registration alone gives nobody access. Access exists only where a person sign
 | Thing (name in Settings) | Kind | Plugin | Made | Holds | Ticks |
 | --- | --- | --- | --- | --- | --- |
 | **Microsoft Mail sign-in** | `catherder.imap-mailboxes.microsoft` | IMAP Mailboxes | Global, seeded, once per Pi | One Entra app: client ID + client secret (secret in the vault) | read (client ID); manage (verify and save the app) |
-| **Mailbox** | `catherder.imap-mailboxes.mailbox` | IMAP Mailboxes | anywhere, one per mail account | One account's connection — a password, a Microsoft grant, or (planned) a Google grant — plus its own Maildir and Notmuch index | read (search, open, download); organize (move, trash, folders, mark read); manage (configure, sign in, refresh) |
+| **Mailbox** | `catherder.imap-mailboxes.mailbox` | IMAP Mailboxes | anywhere, one per mail account | One account's connection — a password, a Microsoft grant, or a Google grant — plus its own Maildir and Notmuch index | read (search, open, download); organize (move, trash, folders, mark read); manage (configure, sign in, refresh) |
 | **Google app registration** | `catherder.google-auth.registration` | Google App Registrations | where shared | One Web or Desktop OAuth client, marked for agents or not | read; use (via a consumer); manage (import client JSON) |
 | **Google account** | `catherder.google-drive.account` | Google Drive | anywhere, separate grants per instance | That account's grants: what agents have (the scopes ticked) and, where the view has a client, the view's own grant | read (browse, find); write (create, change, upload); manage (connect, add access, disconnect) |
 
@@ -26,7 +26,7 @@ Notes:
 
 - "Installs a thing" means the plugin *seeds* one Global configuration thing with a fixed name, and *offers* the other kinds for people to make where they should apply.
 - The Drive **Google account** thing is a connected account, not only a viewer: its page is the Drive browser, and agents on its path get its tools. The Mailbox thing is likewise one account's mailbox, with its own local copy of the mail.
-- Mail will use the same Google backend as Drive, not a second copy of the client JSON. An eligible unmarked registration can serve both, with independent grants.
+- Mail uses the same Google backend as Drive, not a second copy of the client JSON. An eligible unmarked registration can serve both, with independent grants.
 
 ## 3. What happens when a person connects
 
@@ -38,7 +38,7 @@ Both plugins use Pi's shared sign-in machinery (`pi.auth`): the form, the attemp
 4. Pi exchanges the code with the provider over TLS using the secret and PKCE verifier, then verifies the signed ID token, issuer, audience, expiry and nonce. Microsoft binds to tenant + object ID. Google checks verified email and stable `sub`, including equality across both Drive rounds and on reconnect.
 5. The attempt's result is *adopted* once, by the person who signed in, for that flow and thing. The refresh token goes to Pi Secrets under the thing; only an opaque vault reference and non-secret settings are stored on the thing. Access tokens stay in server memory and are renewed shortly before they expire, under the thing's lock.
 6. For mail, the access token is the IMAP password: mbsync authenticates with SASL **XOAUTH2** (`AuthMechs XOAUTH2`) and receives the token over a private inherited file descriptor (`PassCmd "cat <&3"`), never through argv, a file or an environment variable. The IMAP process never sees the refresh token or the client secret.
-7. For a password, the login is checked with a folder listing (`mbsync -l`) before a saved connection is replaced; a failed check leaves the old connection and the local mail intact. A Microsoft sign-in is adopted without that check today (its first sync is the check); the Gmail plan checks the login with the candidate access token before committing.
+7. For a password, the login is checked with a folder listing (`mbsync -l`) before a saved connection is replaced; a failed check leaves the old connection and the local mail intact. A Microsoft sign-in is adopted without that check today (its first sync is the check); Gmail checks the login with the candidate access token before committing.
 
 What differs in practice between the two providers:
 
@@ -113,12 +113,12 @@ The IMAP scope is restricted, and Google's verification FAQ says to request it o
 
 | Path | Registration | Setup for the Pi owner | Permission | Lifetime | Status in Mail |
 | --- | --- | --- | --- | --- | --- |
-| **OAuth · Personal project** | yes (one page: project + client) | prefilled onboarding link, download JSON, import into an unmarked Google app registration | `https://mail.google.com/` | long-lived; dies on revocation, password change, 6 months idle | planned: the default for one personal account |
+| **OAuth · Personal project** | yes (one page: project + client) | prefilled onboarding link, download JSON, import into an unmarked Google app registration | `https://mail.google.com/` | long-lived; dies on revocation, password change, 6 months idle | registered application; creator only |
 | **OAuth · External project, Testing** | yes | a client in an External project; the address added as a test user | same | 7 days | possible for a trial; not for unattended use |
-| **OAuth · External project, In production** | yes | same, published; stays unverified for a pull-only client | same | long-lived; warning screen; 100-user lifetime cap | planned: for several personal accounts |
+| **OAuth · External project, In production** | yes | same, published; stays unverified for a pull-only client | same | long-lived; warning screen; 100-user lifetime cap | subject to policy review |
 | **OAuth · External, verified** | yes, plus brand verification, scope verification and a security assessment | weeks; Google's FAQ directs pull-only IMAP apps to the Gmail API instead | same | long-lived, no cap | not to be relied on; a go/no-go check before any rollout to others |
-| **OAuth · Internal** | yes, project owned by the Workspace organization | admin may need to allow restricted scopes and enable IMAP | same | long-lived | planned: Workspace mailboxes |
-| **App Password** | **no** | none at Google beyond 2-Step Verification; paste the 16-character password in the Mailbox form | whole mailbox, no scopes | until revoked at Google | available today through the password provider (`imap.gmail.com:993`); a possible pilot, not a tested Gmail integration |
+| **OAuth · Internal** | yes, project owned by the Workspace organization | admin may need to allow restricted scopes and enable IMAP | same | long-lived | subject to organization policy |
+| **App Password** | **no** | none at Google beyond 2-Step Verification; paste the 16-character password in the Mailbox form | whole mailbox, no scopes | until revoked at Google | Gmail → Google app password (`imap.gmail.com:993`), with 2-Step Verification if eligible |
 | Plain Google password on IMAP ("less secure apps") | no | — | — | — | turned off by Google; not available |
 | Gmail API (REST) | yes | a client with `gmail.readonly`/`gmail.modify` | granular | long-lived | a different sync engine; not built (the plan keeps IMAP) |
 | Domain-wide delegation with a service account (`gmail.imap_admin`) | yes, Workspace admin only | — | every user's mailbox | — | not applicable to personal Gmail; not built |
@@ -129,13 +129,13 @@ Why OAuth is the real path even though App Passwords are simpler: an OAuth grant
 ## 7. Rules Pi adds on top
 
 - Secrets only through settings and sign-in forms, never in chat, repositories, images or environment variables; client secrets and refresh tokens in Pi Secrets (the vault), access tokens in server memory.
-- Only humans configure, sign in and refresh; agents get the tools a thing's ticks give them and never a credential. For Gmail the plan adds a per-mailbox **Let agents read this mailbox** setting, off by default, enforced on the server for agent callers.
+- Only humans configure, sign in and refresh; agents get the tools a thing's ticks give them and never a credential. Gmail blocks all agent reads on the server, independent of sign-in method and including previously granted handles. No opt-in until policy and retention requirements are resolved.
 - The local mail cache is plaintext; Pi permissions guard plugin calls, not the operating-system user.
 - Share only error codes and Pi's own messages when troubleshooting, never a callback URL or a provider's raw response.
 
 ## 8. Related documents
 
-- `plugins/imap-mailboxes/README.md` — Microsoft setup, permissions, deployment; `GMAIL-PLAN.md` and `GMAIL-PLAN-REVIEW.md` — the Gmail plan and its review.
+- `plugins/imap-mailboxes/README.md` — Gmail and Microsoft setup, permissions, deployment; `GMAIL-PLAN.md` and `GMAIL-PLAN-REVIEW.md` — the Gmail plan and its review.
 - `plugins/google-auth/README.md` and `plugins/google-drive/README.md` — Google clients, registration setup, agents and disconnect.
 - `docs/APP-REGISTRATIONS.md` — approved architecture for provider registrations, their server-only contracts and account grants.
 - Pi Roam: `plugins/auth/README.md` in the installation (the sign-in form, attempts, the callback, `saveSignInCredential`); `docs/target-api.md` §7 and §15 "Secrets".

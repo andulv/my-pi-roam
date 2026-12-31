@@ -9,7 +9,7 @@ export function problem(e: unknown) {
 		: "Mail operation failed. Check server storage and the installed mail tools.";
 }
 // Never show raw server responses, local paths or credentials.
-export function imapFailure(stderr: string, microsoft: boolean) {
+export function imapFailure(stderr: string, microsoft: boolean, google = false) {
 	if (/uidvalidity/i.test(stderr))
 		return "Folder UID validity changed. Local sync state retained; investigate before retrying.";
 	if (/certificate|TLS handshake|SSL_connect|TLS negotiation/i.test(stderr))
@@ -22,6 +22,10 @@ export function imapFailure(stderr: string, microsoft: boolean) {
 		)
 	)
 		return "The IMAP connection failed or was interrupted. Check network access from Pi, then refresh to resume.";
+	if (google && /mechanism|sasl plugin/i.test(stderr))
+		return "Gmail requires XOAUTH2. Ask your site admin to check the SASL modules on Pi.";
+	if (google && /authenticat|login failed|credentials|password|login denied/i.test(stderr))
+		return "Google sign-in succeeded, but Gmail refused IMAP. Check IMAP access and reconnect in Settings.";
 	if (microsoft && /mechanism|sasl plugin/i.test(stderr))
 		return "IMAP could not use XOAUTH2. Check libsasl2-modules-kdexoauth2 on Pi and that IMAP is enabled in Outlook. Refresh after fixing it.";
 	if (/authenticat|login failed|credentials|password|login denied/i.test(stderr))
@@ -40,6 +44,7 @@ export function imapFailure(stderr: string, microsoft: boolean) {
 }
 export type Options = {
 	microsoft?: boolean;
+	google?: boolean;
 	stream?: (chunk: Buffer) => void;
 	terminal?: boolean;
 	input?: string;
@@ -145,7 +150,7 @@ export function execute(root: string, tool: "notmuch" | "mbsync", args: string[]
 							"Not enough storage. Check free space and quotas on Pi and the mail server, then refresh.",
 						),
 					);
-				if (sync) return reject(new MailError(imapFailure(stderr, !!options.microsoft)));
+				if (sync) return reject(new MailError(imapFailure(stderr, !!options.microsoft, options.google)));
 				const detail = /syntax|query parser|parse query/i.test(stderr)
 					? "Invalid Notmuch query. See help search-terms."
 					: args[0] === "help"

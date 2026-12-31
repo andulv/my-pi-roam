@@ -397,6 +397,7 @@ it("classifies token endpoint failures without disclosing credentials or provide
 	t.mock.method(globalThis, "fetch", async () => reply());
 	for (const [error, status, code] of [
 		["invalid_grant", 400, "reauth"],
+		["client_user_mismatch", 400, "permission"],
 		["org_internal", 400, "permission"],
 		["admin_policy_enforced", 400, "permission"],
 		["invalid_client", 401, "client"],

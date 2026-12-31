@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Connect Gmail through a registered Google app or a Google app password. Both methods use download-only IMAP. Gmail is for people only in Mail; organizing and agent reads are unavailable. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure.
+
 Open a message or thread in its own draggable session tab using double-click, the context menu, Ctrl/⌘+Enter or the reader header. The tab stays open when Mail closes. Standalone mailboxes open a message-only browser tab instead.
 
 Align sibling folder names with or without a chevron and increase the indent between levels in the sidebar and dropdown.

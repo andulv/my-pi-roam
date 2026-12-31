@@ -19,6 +19,7 @@ import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } fro
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
 import { inside } from "./folder-rules.ts";
 import { FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
+import { GmailConnection } from "./gmail-connect.tsx";
 import { ImportView, syncActivity } from "./import-view.tsx";
 import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager } from "./layout.tsx";
 import s from "./mail.module.css";
@@ -99,7 +100,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 		if (sequence !== latest.current) return;
 		if (r.kind === "done") {
 			const { organizing = false, trashFolder = "", changes = [], revision = 0 } = r.value;
-			setStatus({ ...r.value, organizing, trashFolder, changes, revision });
+			setStatus({ ...r.value, organizing: !r.value.gmail && organizing, trashFolder, changes, revision });
 			if (!changes.length) expand(false);
 			setPollError("");
 		} else setPollError("Could not update mailbox status. Retrying automatically.");
@@ -144,6 +145,12 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 	const pending = status?.changes.reduce((total, change) => total + change.count, 0) ?? 0;
 	const configured = !!status?.host;
 	const setup = !!status && (!configured || (settings && !!manage));
+	const account = configured ? (status.gmail ? "gmail" : status.microsoft ? "microsoft" : "password") : provider;
+	const connected = () => {
+		setError("");
+		setSettings(false);
+		void poll();
+	};
 	const fail = error || action.error || pollError || folderError || (!status?.phase && status?.error);
 	const address = status?.email || (status?.user.includes("@") ? status.user : "Mail");
 	const activity = syncing && pending ? syncActivity(status) : undefined;
@@ -269,8 +276,10 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				<div className={s.form}>
 					<h2>{configured ? "Account settings" : "Connect a mailbox"}</h2>
 					<p>
-						Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its
-						messages. Check sharing before connecting.
+						{account === "gmail"
+							? "People with Read access can search the copy on this Pi. Mail only downloads messages and flags. Agent access through Mail is unavailable for Gmail."
+							: "Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its messages."}{" "}
+						Check sharing before connecting.
 					</p>
 					{!configured && (
 						<label>
@@ -284,20 +293,14 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 							>
 								<option value="password">IMAP · Password or app password</option>
 								<option value="microsoft">Microsoft 365 / Outlook.com</option>
+								<option value="gmail">Gmail</option>
 							</select>
 						</label>
 					)}
-					{(configured ? status.microsoft : provider === "microsoft") ? (
-						<MicrosoftConnection
-							held={held}
-							thing={thing}
-							status={status}
-							onDone={() => {
-								setError("");
-								setSettings(false);
-								void poll();
-							}}
-						/>
+					{account === "gmail" ? (
+						<GmailConnection {...{ held, thing, status }} onDone={connected} />
+					) : account === "microsoft" ? (
+						<MicrosoftConnection {...{ held, thing, status }} onDone={connected} />
 					) : (
 						<form
 							className={s.fields}
@@ -417,15 +420,11 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 							</button>
 						</form>
 					)}
-					{status.available && (
+					{status.available && account !== "gmail" && (
 						<OrganizingSettings
 							key={JSON.stringify([status.organizing, status.trashFolder])}
 							{...{ held, status, folders }}
-							onDone={() => {
-								setError("");
-								setSettings(false);
-								void poll();
-							}}
+							onDone={connected}
 						/>
 					)}
 				</div>

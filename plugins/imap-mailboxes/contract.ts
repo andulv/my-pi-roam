@@ -86,6 +86,8 @@ const Status = obj({
 	progress: opt(Progress),
 	...Account,
 	microsoft: bool(),
+	gmail: opt(oneOf("oauth", "password")),
+	registration: opt(str()),
 	clientReady: bool(),
 	app: ThingId,
 	phase: str(),
@@ -144,14 +146,28 @@ export const MicrosoftApp = mailPlugin.thing("microsoft", {
 	},
 });
 export const Mailbox = mailPlugin.thing("mailbox", {
-	version: 1,
+	version: 2,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
 		status: method(obj({}), Status),
 		configure: method(obj({ ...Account, password: str({ max: 1024 }) }), obj({ error: str() })),
+		googleRegistrations: method(
+			obj({}),
+			obj({
+				available: bool(),
+				choices: arr(obj({ id: str(), name: str(), clientId: str(), web: bool() })),
+				error: str(),
+			}),
+		),
 		startSignIn: method(
-			obj({ method: str(), user: Account.user, email: Account.email, minutes: Account.minutes }),
+			obj({
+				method: str(),
+				registration: opt(str({ max: 128 })),
+				user: Account.user,
+				email: Account.email,
+				minutes: Account.minutes,
+			}),
 			AttemptId,
 		),
 		finishSignIn: method(obj({ attempt: AttemptId }), obj({ error: str() })),
@@ -194,7 +210,15 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			label: messages.message("manage"),
 			atLeast: admin,
 			for: "people",
-			gives: ["organize", "setOrganizing", "configure", "refresh", "startSignIn", "finishSignIn"],
+			gives: [
+				"organize",
+				"setOrganizing",
+				"configure",
+				"refresh",
+				"googleRegistrations",
+				"startSignIn",
+				"finishSignIn",
+			],
 		},
 	},
 });

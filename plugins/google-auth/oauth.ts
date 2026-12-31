@@ -76,7 +76,16 @@ function refused(error: unknown): GoogleProblem {
 				"Google refused this app. Check the Google app registration, secret and redirect URIs.",
 				"client",
 			);
+		case "client_user_mismatch":
+			return new GoogleProblem(
+				"This Personal app only works for the account that created it. Choose another registration or ask your site admin.",
+				"permission",
+			);
 		case "org_internal":
+			return new GoogleProblem(
+				"This app is internal to a Google Workspace organization. Use an account in that organization or choose another registration.",
+				"permission",
+			);
 		case "admin_policy_enforced":
 			return new GoogleProblem(
 				"This Google account's organization doesn't allow this sign-in. Check with its administrator.",

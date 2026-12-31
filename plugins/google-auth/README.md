@@ -1,15 +1,16 @@
 # Google App Registrations
 
-A **Google app registration** is one named Google OAuth client, not a Google account or a whole Google Cloud project. Several [Google Drive](../google-drive/) accounts can use the same registration. Each account signs in separately. Registrations have Settings, not a view or agent tools.
+A **Google app registration** is one named Google OAuth client, not a Google account or a whole Google Cloud project. Several [Google Drive](../google-drive/) accounts and [Gmail mailboxes](../imap-mailboxes/#gmail) can use the same registration. Each account signs in separately. Registrations have Settings, not a view or agent tools.
 
 ## Set up a client
 
 1. As an admin of the place, choose **+ New → Google app registration**. Use Global to share it across Pi, or a project or private workspace for a smaller audience. Name it by purpose, e.g. “Drive view” or “Drive agents”. The site admin normally sets these up once at Global. Users choose existing registrations when they connect their accounts; the sign-in form never asks them to configure an app.
-2. In [Google Cloud](https://console.cloud.google.com/auth/clients/create), configure the consent screen and create a client. For an External app in Testing, add test users; their Drive sign-ins expire after seven days. Settings links to the APIs to enable.
+2. In [Google Cloud](https://console.cloud.google.com/auth/clients/create), configure the consent screen and create a client. For an External app in Testing, add test users; their Drive and Gmail sign-ins expire after seven days. Settings links to the APIs to enable.
+   - **Gmail IMAP**: leave the AI agent option off. The same registration can also serve Drive view. Gmail has its own authorization and needs only the normal Pi callback. Check the [Gmail trial and scope limitations](../imap-mailboxes/#gmail) first.
    - **Drive view**: enable the Drive API. Leave **Use this client for an AI-powered agent** off.
    - **Drive agents**: enable the Drive, Docs, Sheets and Slides APIs and their MCP services. Turn the agent option on. For one account on a local Pi, [Personal setup](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true) creates a marked Desktop client instead of the manual setup.
 3. Choose the client type below. Download the client JSON. In the registration’s Settings, match **Marked for AI agents** to Google Cloud before choosing **Import JSON…**. The JSON doesn’t declare the mark. Google [requires distinct client IDs](https://support.google.com/cloud/answer/15549257) for the two uses; Pi refuses conflicting marks for the same ID.
-4. Choose the registration when connecting a Google account in Drive. Importing a client does not give access to anyone’s files.
+4. Choose the registration when connecting a Google account in Drive or choosing Gmail → Registered application in Mailbox. Importing a client does not give access to files or mail.
 
 ### Where Google sends the browser
 

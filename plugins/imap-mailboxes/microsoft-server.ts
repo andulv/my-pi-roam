@@ -9,24 +9,18 @@ import {
 	str,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
-import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { OneThing, thingServer } from "@earendil-works/pi-roam/v1/server";
-import {
-	type CredentialFlow,
-	CredentialFlows,
-	CredentialSignIns,
-	saveSignInCredential,
-} from "@earendil-works/pi-roam/v1/server/auth";
+import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Mailbox, MicrosoftApp } from "./contract.ts";
+import { MicrosoftApp } from "./contract.ts";
 import { messages } from "./messages.ts";
 import * as ms from "./microsoft.ts";
 import { mailPlugin } from "./plugin.ts";
 import { MailError } from "./process.ts";
-import { type Account, syncConfig } from "./sync.ts";
+import type { Account } from "./sync.ts";
 import { guid, secretProblem } from "./validation.ts";
 
-const flow = flowOf(Mailbox);
 type Ctx = Parameters<CredentialFlow["run"]>[2];
 const columns = { id: str(), token: str() };
 const Clients = mailPlugin.table("microsoft-apps", { version: 1, columns: { slot: str(), ...columns }, key: ["slot"] });
@@ -42,7 +36,7 @@ function checkSecret(value: string) {
 	if (issue) throw new MailError(issue);
 }
 // The registration belongs to the seeded Global thing, not to any mailbox.
-async function clientNow(ctx: Ctx) {
+export async function clientNow(ctx: Ctx) {
 	const { id, token } = (await ctx.get(Store, {})).client.value;
 	if (!id) throw new MailError("Set up Microsoft Mail sign-in in Global settings first.");
 	const thing = (await ctx.get(OneThing, { kind: MicrosoftApp.name })).thing.value;
@@ -148,22 +142,9 @@ export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
 			};
 		},
 	});
-	const signIn: CredentialFlow = {
-		flow,
-		methods: [{ method: "oauth", label: messages.message("signIn"), browser: true }],
-		failures: "own",
-		run: async (interaction, { thing, target }, ctx) => {
-			try {
-				if (!thing || !target) throw new MailError("Start Microsoft sign-in from a mailbox.");
-				return await ms.signIn(await clientNow(ctx), target as ms.Target, interaction);
-			} catch (e) {
-				throw new MailError(e instanceof MailError ? e.message : "Microsoft sign-in could not finish. Try again.");
-			}
-		},
-	};
 	const check: CredentialFlow = {
 		flow: appFlow,
-		methods: signIn.methods,
+		methods: [{ method: "oauth", label: messages.message("signIn"), browser: true }],
 		failures: "own",
 		run: async (interaction, { thing, target }) => {
 			if (!thing || !target) throw new MailError("Start verification from Microsoft Mail sign-in.");
@@ -177,7 +158,7 @@ export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
 			}
 		},
 	};
-	contribute(host, mailPlugin.id("microsoft-flow"), (self) => self.contribute(CredentialFlows, [signIn, check]));
+	contribute(host, mailPlugin.id("microsoft-flow"), (self) => self.contribute(CredentialFlows, [check]));
 }
 export async function clientId(ctx: Ctx) {
 	return (await ctx.get(Store, {})).client.value.id;
@@ -185,49 +166,6 @@ export async function clientId(ctx: Ctx) {
 function personOf(caller: { kind: string; person?: PersonId }) {
 	if (caller.kind !== "person" || !caller.person) throw invalid("args", "Only a person can connect a mailbox.");
 	return caller.person;
-}
-export function connection(thing: ThingId, caller: { kind: string; person?: PersonId }) {
-	return {
-		start: async (
-			old: Account | null,
-			{ method, user, email, minutes }: { method: string; user: string; email?: string; minutes: number },
-			ctx: Ctx,
-		) => {
-			if (method !== "oauth" || !/^[^\s@"\\]+@[^\s@"\\]+$/.test(user) || (email && !/^[^\s@]+@[^\s@]+$/.test(email)))
-				throw invalid("args", "Enter your Microsoft email address.");
-			if (old && (!old.microsoft || old.user !== user))
-				throw invalid("args", "Use a new Mailbox for another account.");
-			const signIns = await ctx.get(CredentialSignIns, { person: personOf(caller) });
-			const { admittedOrigin } = ctx;
-			return signIns.start(
-				{
-					flow,
-					method,
-					thing,
-					target: { key: "microsoft", value: { user, email: email ?? "", minutes } },
-					...(admittedOrigin === undefined ? {} : { browserOrigin: admittedOrigin }),
-				},
-				ctx,
-			);
-		},
-		finish: async (old: Account | null, attempt: AttemptId, ctx: Ctx) => {
-			const current = await clientId(ctx);
-			const { token, metadata } = await saveSignInCredential(
-				{ person: personOf(caller), attempt, flow, thing, binding: "thing" },
-				(credential) => {
-					const { client, identity, target, refresh, access } = credential as ms.Grant;
-					if (client !== current) throw new MailError("Microsoft app changed. Sign in again.");
-					if (old && (old.microsoft?.identity !== identity || old.user !== target.user))
-						throw new MailError("This mailbox belongs to a different account. Use a new Mailbox.");
-					const fields = { ...target, host: "outlook.office365.com", port: 993, microsoft: { client, identity } };
-					syncConfig(fields);
-					return { value: refresh, metadata: { access, fields } };
-				},
-				ctx,
-			);
-			return { config: { ...metadata.fields, token }, access: metadata.access };
-		},
-	};
 }
 // The scheduler owns the per-mailbox lock. Rotate the refresh token in place before using the access token.
 export async function renew(thing: ThingId, account: Account, signal: AbortSignal, ctx: Ctx) {
