@@ -43,7 +43,8 @@ const Kept = union([nul(), obj({ binding: Binding, scopes: arr(str()), status: o
 const State = obj({ revision: str(), token: str(), email: str(), identity: str(), agents: Kept, view: Kept });
 type State = Static<typeof State>;
 const empty: State = { revision: "", token: "", email: "", identity: "", agents: null, view: null };
-export const Connection = googlePlugin.thingValue(AccountKind, "connection", { version: 2, schema: State, empty });
+// Version 2 could be loaded with the old bundled Binding before the local dependency was refreshed.
+export const Connection = googlePlugin.thingValue(AccountKind, "connection", { version: 3, schema: State, empty });
 type Target = { revision: string; generation: string; email: string; requests: Request[] };
 type Signed = { revision: string; generation: string; grants: Grant[] };
 type Refresh = Partial<Record<Use, string>>;
