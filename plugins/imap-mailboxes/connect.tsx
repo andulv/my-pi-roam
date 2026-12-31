@@ -210,8 +210,12 @@ export function OrganizingSettings({
 			<p>
 				People and agents with Organize access, including anyone with Editor access or higher, can organize messages
 				and folders. The reader marks messages read after three seconds in view. Folder moves, including deletions
-				to Trash, rename folders directly on the server. Each refresh uploads local mail and flags. Moving a message
-				can mark the original for deletion before the new copy finishes uploading.
+				to Trash, rename folders directly on the server. Refresh syncs new folders and read flags.
+			</p>
+			<p>
+				On label-based accounts, message moves happen directly on the server, even with manual refresh. Moving to
+				Trash can affect every label. For other accounts, moving a message can mark the original for deletion before
+				the new copy finishes uploading.
 			</p>
 			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
 				<label className={s.confirm}>

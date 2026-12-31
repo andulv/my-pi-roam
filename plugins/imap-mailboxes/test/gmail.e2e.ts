@@ -79,8 +79,17 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await shows("Gmail test");
 		await browser.click("button[aria-label=Settings][title=Settings]");
 		await shows("Gmail · Google app password");
-		assert.doesNotMatch(await text(), /Organizing|Enable organizing|Sign in with Google/);
+		assert.doesNotMatch(await text(), /Sign in with Google/);
+		await shows("Enable organizing");
+		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), false);
 		assert.equal(await browser.evaluate(`document.querySelector('input[name=password]').value`), "");
+		await browser.click("form input[type=checkbox]");
+		await browser.click("form:has(input[type=checkbox]) button[type=submit]");
+		await shows("Gmail test");
+		await browser.size(DESKTOP);
+		await browser.click("button[aria-label=Settings][title=Settings]");
+		await shows("Enable organizing");
+		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), true);
 	} finally {
 		await page.close(ctx);
 	}

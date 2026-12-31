@@ -45,17 +45,21 @@ export function gmailHost(host: string) {
 export function isGmail(config: Pick<Account, "host" | "google">) {
 	return !!config.google || gmailHost(config.host);
 }
+// A label can refer to the very same message as another folder. Never re-upload a copy and
+// mark the source \Deleted on these stores. Use standard IMAP UID MOVE on the server instead.
+export const serverMoves = (account: Pick<Account, "host" | "google">) => isGmail(account);
 export function appPassword(password: string) {
 	const normalized = googleAppPassword(password);
 	if (!normalized) throw new MailError("Use a 16-letter Google app password, not your Google account password.");
 	return normalized;
 }
-export function syncConfig({ host, port, user, microsoft, google, organize }: Omit<Account, "token">) {
+export function syncConfig(account: Omit<Account, "token">) {
+	let { host } = account;
+	const { port, user, microsoft, google, organize } = account;
 	const gmail = gmailHost(host);
 	if (google || gmail) {
 		if (microsoft || !gmail || port !== 993 || (google && host !== GMAIL))
 			throw new MailError("Gmail requires imap.gmail.com over IMAPS on port 993.");
-		if (organize) throw new MailError("Gmail sync is download-only. Organizing is unavailable.");
 		if (!/^[^@\s]+@[^@\s]+$/.test(user)) throw new MailError("Enter your full Gmail address.");
 		host = GMAIL;
 	}
@@ -68,6 +72,11 @@ export function syncConfig({ host, port, user, microsoft, google, organize }: Om
 		Array.from(user).some((c) => c.charCodeAt(0) < 32)
 	)
 		throw new MailError("Enter a valid IMAP hostname and username.");
+	const sync = !organize
+		? "Sync Pull\nCreate Near"
+		: serverMoves(account)
+			? "Sync Pull PushFlags\nCreate Both"
+			: "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes";
 	// Password or access token is supplied once via an inherited pipe, not argv, a file, or an environment variable.
 	// Keep ExpungeSolo local. Missing files never mean delete; only explicit T flags propagate.
 	return `IMAPAccount mail
@@ -90,7 +99,7 @@ Channel pull
 Far :remote:
 Near :local:
 Patterns INBOX *
-${organize ? "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes" : "Sync Pull\nCreate Near"}
+${sync}
 Remove None
 ExpungeSolo Near
 SyncState *

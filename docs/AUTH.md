@@ -100,7 +100,7 @@ Verification (brand, sensitive and restricted scopes, security assessment) is wh
 | `documents`, `spreadsheets`, `presentations` | sensitive | Docs, Sheets, Slides for agents |
 | `https://mail.google.com/` | restricted | **the only scope for IMAP, POP and SMTP**: "full access, including permanent deletion". `gmail.readonly` and the other `gmail.*` scopes are Gmail API scopes and do not authenticate IMAP |
 
-The IMAP scope is restricted, and Google's verification FAQ says to request it only if the app also permanently deletes mail, otherwise to migrate to the Gmail API. A pull-only IMAP client should therefore not rely on verification (§6). Pull-only is enforced by Mail's mbsync configuration, not by the scope. Whether the Gmail API must be enabled in the project for this scope is to be verified during setup; the Personal onboarding link takes `apis=gmail` for that purpose.
+The IMAP scope is restricted, and Google's verification FAQ says to request it only if the app also permanently deletes mail, otherwise to migrate to the Gmail API. Mail has no permanent-delete command and should not rely on verification (§6). The Mailbox starts read-only. Enabling organizing uses the existing IMAP grant, not new scopes. The server enforces both mailbox opt-in and Organize access. Whether the Gmail API must be enabled in the project for this scope is to be verified during setup; the Personal onboarding link takes `apis=gmail` for that purpose.
 
 ### 5.5 How Drive uses this today
 
@@ -115,8 +115,8 @@ The IMAP scope is restricted, and Google's verification FAQ says to request it o
 | --- | --- | --- | --- | --- | --- |
 | **OAuth · Personal project** | yes (one page: project + client) | prefilled onboarding link, download JSON, import into an unmarked Google app registration | `https://mail.google.com/` | long-lived; dies on revocation, password change, 6 months idle | registered application; creator only |
 | **OAuth · External project, Testing** | yes | a client in an External project; the address added as a test user | same | 7 days | possible for a trial; not for unattended use |
-| **OAuth · External project, In production** | yes | same, published; stays unverified for a pull-only client | same | long-lived; warning screen; 100-user lifetime cap | subject to policy review |
-| **OAuth · External, verified** | yes, plus brand verification, scope verification and a security assessment | weeks; Google's FAQ directs pull-only IMAP apps to the Gmail API instead | same | long-lived, no cap | not to be relied on; a go/no-go check before any rollout to others |
+| **OAuth · External project, In production** | yes | same, published; publishing alone does not verify the app | same | long-lived; warning screen; 100-user lifetime cap | subject to policy review |
+| **OAuth · External, verified** | yes, plus brand verification, scope verification and a security assessment | weeks; Google's FAQ directs IMAP apps without permanent deletion to the Gmail API instead | same | long-lived, no cap | not to be relied on; a go/no-go check before any rollout to others |
 | **OAuth · Internal** | yes, project owned by the Workspace organization | admin may need to allow restricted scopes and enable IMAP | same | long-lived | subject to organization policy |
 | **App Password** | **no** | none at Google beyond 2-Step Verification; paste the 16-character password in the Mailbox form | whole mailbox, no scopes | until revoked at Google | Gmail → Google app password (`imap.gmail.com:993`), with 2-Step Verification if eligible |
 | Plain Google password on IMAP ("less secure apps") | no | — | — | — | turned off by Google; not available |

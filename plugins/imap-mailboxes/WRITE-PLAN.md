@@ -6,6 +6,8 @@
 
 Keep the existing stack: **Maildir for storage, Notmuch for search, mbsync for synchronization**. Use one mbsync invocation per refresh. Do not infer a server deletion from a missing local file.
 
+**Label stores:** The default copy-and-flag move below assumes independent folders. For Gmail, use the same reader, permission gate, folder creation, read flags, folder rename and move selection, but `Sync Pull PushFlags` and `Create Both` without message upload. Use native IMAP `UID MOVE` for moves including Trash, then reconcile with a pull. See [Gmail §3](GMAIL-PLAN.md#3-add-the-reader-and-sync-path).
+
 ## 1. Add single-pass write support
 
 In `sync.ts`, keep the current pull-only configuration as the default. Add an opt-in organizing mode per mailbox with these channel settings:

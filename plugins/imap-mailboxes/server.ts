@@ -1,20 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-	type Context,
-	constant,
-	contribute,
-	defineFacet,
-	reportError,
-	sleep,
-	type ThingId,
-} from "@earendil-works/pi-roam/v1";
+import { constant, contribute, defineFacet, reportError, sleep, type ThingId } from "@earendil-works/pi-roam/v1";
 import { effectsOpen, Http, OneThing, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { googleOAuth } from "catherder-google-auth/server";
 import { type Change, type EditResult, Mailbox, MicrosoftApp, type Status } from "./contract.ts";
-import { changeFolder, interruptedMove } from "./folder-server.ts";
+import { changeFolder, interruptedMove, moveOnServer } from "./folder-server.ts";
 import * as gmail from "./gmail.ts";
 import * as mail from "./index.ts";
 import { connection, serveMailAuth } from "./mail-auth.ts";
@@ -36,6 +28,7 @@ import {
 	isGmail,
 	load,
 	prepare,
+	serverMoves,
 	store,
 	syncConfig,
 	synchronize,
@@ -176,19 +169,17 @@ export default defineFacet((host) => {
 						const config = await account(root);
 						if (!config) throw new MailError("Finish configuring the account first.");
 						gmailAccount = isGmail(config);
-						if (gmailAccount && config.organize)
-							throw new MailError("Gmail sync is download-only. Check the account settings.");
 						await prepare(root, !!config.organize);
 						const phase = config.organize ? "Syncing" : "Downloading";
 						job.phase = phase;
-						const counters = !gmailAccount && previous.changes?.length ? job.progress.counters : undefined;
+						const counters = previous.changes?.length ? job.progress.counters : undefined;
 						await authenticated(
 							id,
 							config,
 							signal,
 							ctx,
 							async (bytes) => {
-								if (!gmailAccount && (await interruptedMove(root)))
+								if (config.organize && (await interruptedMove(root)))
 									await changeFolder(root, config, bytes, signal);
 								await synchronize(root, config, bytes, signal, counters);
 							},
@@ -201,7 +192,7 @@ export default defineFacet((host) => {
 						next.last = new Date().toISOString();
 						delete next.reconnect;
 						delete next.retryAfter;
-						if (config.organize || gmailAccount) next.changes = [];
+						if (config.organize) next.changes = [];
 					} catch (e) {
 						next.error = `${job.phase} failed. ${problem(e)}`;
 						if (e instanceof gmail.Reconnect) next.reconnect = true;
@@ -226,7 +217,7 @@ export default defineFacet((host) => {
 								const { attempt, changes, error, reconnect, retryAfter } = await history(root);
 								if (isGmail(config) && (reconnect || (retryAfter ?? 0) > Date.now())) continue;
 								// Resume pending edits after a restart. Failed syncs retry at the normal interval.
-								const pending = !isGmail(config) && config.organize && changes?.length && !error;
+								const pending = config.organize && changes?.length && !error;
 								if (!pending && attempt && Date.now() - Date.parse(attempt) < config.minutes * 60000) continue;
 								if (
 									(await things.kindOf({ thing: id }, ctx)) === Mailbox.name &&
@@ -262,8 +253,6 @@ export default defineFacet((host) => {
 				try {
 					const path = root();
 					const config = await account(path);
-					if (config && isGmail(config))
-						throw new MailError("Gmail sync is download-only. Organizing is unavailable.");
 					const state = await history(path);
 					if (!config || !state.last) throw new MailError("Finish the initial sync before organizing mail.");
 					if (await interruptedMove(path)) throw new MailError("Refresh to reconcile the last folder move first.");
@@ -277,7 +266,7 @@ export default defineFacet((host) => {
 				from: string,
 				folder: string,
 				ids: string[],
-				ctx: Context,
+				ctx: Parameters<typeof renew>[3],
 			): Promise<EditResult> {
 				const result: EditResult = { changed: 0, failed: [], pending: 0, error: "" };
 				try {
@@ -296,6 +285,28 @@ export default defineFacet((host) => {
 							await createFolder(path, to);
 							result.changed = 1;
 						} else {
+							if (serverMoves(config)) {
+								if (!canSync()) throw new MailError("Mail sync is paused.");
+								if (state.error || changes.length)
+									throw new MailError(
+										"Refresh or wait for pending changes to sync before moving messages on the server.",
+									);
+								const signal = ctx.abortSignal ?? new AbortController().signal;
+								// An acknowledged or interrupted MOVE needs a pull, never automatic replay.
+								let sent = false;
+								try {
+									const batch = await authenticated(thing, config, signal, ctx, (bytes) =>
+										moveOnServer(path, config, bytes, signal, { from, to, ids }, () => {
+											sent = true;
+										}),
+									);
+									result.changed = batch.changed;
+									result.failed = batch.failed;
+								} finally {
+									if (sent && canSync()) start(thing);
+								}
+								return;
+							}
 							const batch = await moveMessages(path, from, to, ids);
 							result.changed = batch.changed;
 							result.failed = batch.failed;
@@ -308,7 +319,7 @@ export default defineFacet((host) => {
 						result.pending += result.changed;
 						await store(path, "history.json", { ...state, changes, revision: (state.revision ?? 0) + 1 });
 						if (action !== "read") await index(path, ctx.abortSignal);
-						if (config.minutes) syncSoon(thing);
+						if (config.minutes && !state.reconnect && (state.retryAfter ?? 0) <= Date.now()) syncSoon(thing);
 					});
 				} catch (e) {
 					if (!(e instanceof MailError)) reportError("Mail: local edit failed", e, ctx);
@@ -322,8 +333,9 @@ export default defineFacet((host) => {
 				status: async (_args, ctx): Promise<Status> => {
 					const config = await account(root());
 					const gmailAccount = config && isGmail(config);
-					const state = await history(root());
+					// Never pair pre-sync history with a just-finished job's idle phase.
 					const job = jobs.get(thing);
+					const state = await history(root());
 					if (job && !state.last && job.phase === "Downloading") await job.progress.measure(root());
 					return {
 						app: app.thing.value,
@@ -339,9 +351,9 @@ export default defineFacet((host) => {
 						last: state.last,
 						attempt: state.attempt,
 						error: state.error,
-						organizing: !gmailAccount && !!config?.organize,
-						trashFolder: gmailAccount ? "" : (config?.organize?.trashFolder ?? ""),
-						changes: gmailAccount ? [] : (state.changes ?? []),
+						organizing: !!config?.organize,
+						trashFolder: config?.organize?.trashFolder ?? "",
+						changes: state.changes ?? [],
 						revision: state.revision ?? 0,
 						available: !!state.last,
 						syncSoon: upcoming.has(thing),

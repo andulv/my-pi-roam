@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
-import { createServer } from "node:tls";
+import { createServer, getCACertificates, setDefaultCACertificates } from "node:tls";
 import type { Binding } from "catherder-google-auth/server";
-import { download, folders, list, openMail, run } from "../index.ts";
+import { moveOnServer } from "../folder-server.ts";
+import { download, folders, list, markRead, openMail, run } from "../index.ts";
+import { createFolder } from "../organize.ts";
 import { execute, MailError } from "../process.ts";
 import { ImportProgress } from "../progress.ts";
 import { type Account, checkLogin, imapProvider, index, prepare, syncConfig } from "../sync.ts";
@@ -83,7 +85,7 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	const password = oauth ? "a".repeat(7200) : "abcdefghijklmnop";
 	const isGmail = host === gmail.host;
 	const capabilities = isGmail
-		? "IMAP4rev1 UIDPLUS SASL-IR X-GM-EXT-1 AUTH=PLAIN AUTH=XOAUTH2"
+		? "IMAP4rev1 UIDPLUS SASL-IR NAMESPACE X-GM-EXT-1 AUTH=PLAIN AUTH=XOAUTH2"
 		: oauth
 			? "IMAP4rev1 UIDPLUS SASL-IR AUTH=XOAUTH2"
 			: "IMAP4rev1 UIDPLUS";
@@ -93,15 +95,21 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 		copies: new Set(mailboxes),
 		seen: false,
 		dropAt: 0,
+		allowMove: true,
+		changed: false,
+		wrongId: false,
+		loseReply: false,
 	};
 	const delivered: string[] = [];
 	let authenticated = 0;
 	const server = createServer({ key: await readFile(key), cert: await readFile(cert) }, (socket) => {
 		socket.setTimeout(5000, () => socket.destroy());
 		let selected = "";
+		let continuation = "";
 		let buf = "";
 		const send = (s: string) => socket.write(`${s}\r\n`);
-		send(`* OK [CAPABILITY ${capabilities}] ready`);
+		const caps = capabilities + (remote.allowMove ? " MOVE" : "");
+		send(`* OK [CAPABILITY ${caps}] ready`);
 		socket.on("data", (chunk) => {
 			buf += chunk.toString();
 			let n = buf.indexOf("\r\n");
@@ -109,12 +117,18 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 				const line = buf.slice(0, n);
 				buf = buf.slice(n + 2);
 				n = buf.indexOf("\r\n");
-				const [tag, cmd, ...rest] = line.split(" ");
+				const [tag, cmd, ...rest] = continuation ? [continuation, "AUTHENTICATE", "PLAIN", line] : line.split(" ");
+				continuation = "";
+				if (cmd === "AUTHENTICATE" && rest[0] === "PLAIN" && rest.length === 1) {
+					continuation = tag;
+					send("+ ");
+					continue;
+				}
 				const args = rest.join(" ");
 				commands.push(`${cmd} ${cmd === "AUTHENTICATE" || cmd === "LOGIN" ? "" : args}`);
 				switch (cmd) {
 					case "CAPABILITY":
-						send(`* CAPABILITY ${capabilities}`);
+						send(`* CAPABILITY ${caps}`);
 						break;
 					case "AUTHENTICATE": {
 						authenticated++;
@@ -135,6 +149,17 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 							continue;
 						}
 						break;
+					case "NAMESPACE":
+						send('* NAMESPACE (("" "/")) NIL NIL');
+						break;
+					case "LSUB":
+						break;
+					case "STATUS":
+						send(`* STATUS ${args.split(" (")[0]} (UIDVALIDITY ${remote.changed ? 102 : 101})`);
+						break;
+					case "CREATE":
+						mailboxes.push(args.replaceAll('"', ""));
+						break;
 					case "LIST":
 						if (isGmail) send('* LIST (\\Noselect \\HasChildren) "/" "[Gmail]"');
 						for (const box of mailboxes)
@@ -153,13 +178,36 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 						send("* OK [UIDNEXT 2] next");
 						break;
 					case "UID":
+						if (args.startsWith("STORE ") && args.includes("+FLAGS") && args.includes("\\Seen")) {
+							remote.seen = true;
+							break;
+						}
+						if (args.startsWith("MOVE ") && remote.allowMove) {
+							const target = args.slice(7).replaceAll('"', "");
+							if (!mailboxes.includes(target) || !remote.copies.delete(selected)) {
+								send(`${tag} NO private-fixture-details`);
+								continue;
+							}
+							remote.copies.add(target);
+							if (remote.loseReply) {
+								socket.destroy();
+								return;
+							}
+							send("* 1 EXPUNGE");
+							send(`${tag} OK [COPYUID 101 1 1] done`);
+							continue;
+						}
 						if (!args.startsWith("FETCH ")) {
 							send(`${tag} BAD mutation`);
 							continue;
 						}
 						if (remote.copies.has(selected) && /^FETCH 1(?:[: ,]|$)/.test(args)) {
 							const flags = remote.seen ? "\\Seen" : "";
-							if (args.includes("BODY.PEEK[]")) {
+							if (args.includes("ENVELOPE"))
+								send(
+									`* 1 FETCH (UID 1 ENVELOPE (NIL NIL NIL NIL NIL NIL NIL NIL NIL "<${remote.wrongId ? "wrong" : "fixture"}@example.org>"))`,
+								);
+							else if (args.includes("BODY.PEEK[]")) {
 								const literal = `* 1 FETCH (UID 1 FLAGS (${flags}) BODY[] {${Buffer.byteLength(message)}}\r\n`;
 								if (remote.dropAt === delivered.length + 1) {
 									socket.end(literal + message.slice(0, 30));
@@ -191,9 +239,11 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	assert.ok(addr && typeof addr === "object");
 	await prepare(root);
 	// Render the real provider config first. Fail closed if it couldn't be redirected to our TLS fixture.
-	const config = syncConfig(account)
-		.replace(`Host ${host}\nPort 993`, `Host localhost\nPort ${addr.port}`)
-		.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
+	const render = (settings: Omit<Account, "token">) =>
+		syncConfig(settings)
+			.replace(`Host ${host}\nPort 993`, `Host localhost\nPort ${addr.port}`)
+			.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
+	const config = render(account);
 	assert.deepEqual(config.match(/^Host .+$/gm), ["Host localhost"]);
 	assert.deepEqual(config.match(/^Port .+$/gm), [`Port ${addr.port}`]);
 	assert.match(config, /^PassCmd "cat <&3"\nTLSType IMAPS$/m);
@@ -224,11 +274,31 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 		assert.equal(authenticated, count);
 		assert.deepEqual(delivered.toSorted(), mailboxes.toSorted());
 		for (const command of commands) {
-			assert.match(command, /^(?:CAPABILITY |LOGIN |AUTHENTICATE |LIST |SELECT |UID FETCH |LOGOUT )/);
+			assert.match(command, /^(?:CAPABILITY |LOGIN |AUTHENTICATE |NAMESPACE |LIST |SELECT |UID FETCH |LOGOUT )/);
 			assert.doesNotMatch(command, /(?:BODY|BINARY)\[|RFC822(?:\.TEXT)?(?:[ )]|$)/i);
 		}
 	}
-	return { root, remote, refresh, verifyPulls };
+	const enable = async () => {
+		const previous = getCACertificates();
+		t.after(() => setDefaultCACertificates(previous));
+		setDefaultCACertificates([await readFile(cert)]);
+		const organize = { trashFolder: "Bin" };
+		const edited = render({ ...account, organize });
+		assert.ok(edited.includes(`Host localhost\nPort ${addr.port}\n`));
+		await prepare(root, true);
+		await writeFile(join(root, ".mbsyncrc"), edited);
+		const local = { ...account, host: "localhost", port: addr.port, organize, token: "fixture" };
+		return (from: string, to: string) =>
+			moveOnServer(
+				root,
+				local,
+				Buffer.from(password),
+				AbortSignal.timeout(5000),
+				{ from, to, ids: ["fixture@example.org"] },
+				() => {},
+			);
+	};
+	return { root, remote, refresh, verifyPulls, enable, commands };
 }
 
 for (const [name, mechanism, account] of [
@@ -424,13 +494,72 @@ Test`,
 	}
 });
 
-it("locks Gmail to its TLS endpoint and pull-only mode for both credential types", () => {
+it("keeps Gmail pull-only by default, enables flags and folder creation but not uploads after opt-in", () => {
 	const account = { ...generic, host: "imap.gmail.com" };
 	for (const credentials of [account, { ...account, google }]) {
-		assert.throws(() => syncConfig({ ...credentials, organize: { trashFolder: "[Gmail]/Trash" } }), /download-only/);
+		assert.match(syncConfig(credentials), /^Sync Pull\nCreate Near$/m);
+		const edit = syncConfig({ ...credentials, organize: { trashFolder: "[Gmail]/Trash" } });
+		assert.match(edit, /^Sync Pull PushFlags\nCreate Both\nRemove None\nExpungeSolo Near$/m);
+		assert.doesNotMatch(edit, /PushNew|PushOld|PushGone|ExpungeSolo Far/);
 		assert.throws(() => syncConfig({ ...credentials, port: 143 }), /993/);
 		assert.throws(() => syncConfig({ ...credentials, microsoft }), /Gmail/);
 		assert.throws(() => syncConfig({ ...credentials, user: "someone" }), /address/);
 	}
 	assert.throws(() => syncConfig({ ...account, google, host: "imap.example.com" }), /Gmail/);
 });
+
+for (const mechanism of ["PLAIN", "XOAUTH2"] as const)
+	it(`Organizing (${mechanism}): create a label, mark seen and move the exact IMAP UID without uploading or deleting`, async (t) => {
+		const { root, remote, refresh, enable, commands } = await tlsMailbox(
+			t,
+			mechanism === "PLAIN" ? gmail : { ...gmail, google },
+			mechanism,
+		);
+		await refresh();
+		const move = await enable();
+		await createFolder(root, "Trips/2026");
+		await createFolder(root, "Bin");
+		assert.equal(await markRead(root, ["fixture@example.org"]), 1);
+		await refresh();
+		assert.ok(remote.seen);
+		assert.ok(commands.some((c) => c.includes("CREATE") && c.includes("Trips/2026")));
+		// Give the local message a different near UID so using the filename directly would fail.
+		const inbox = join(root, "Maildir/Inbox"),
+			cur = join(inbox, "cur");
+		const [file] = await readdir(cur);
+		assert.match(file, /,U=1:/);
+		await rename(join(cur, file), join(cur, file.replace(",U=1:", ",U=7:")));
+		const state = join(inbox, ".mbsyncstate"),
+			epoch = join(inbox, ".uidvalidity");
+		await writeFile(
+			state,
+			(await readFile(state, "utf8")).replace(/^1 1 /m, "1 7 ").replace(/^MaxPushedUid 1$/m, "MaxPushedUid 7"),
+		);
+		await writeFile(epoch, (await readFile(epoch, "utf8")).replace(/\n1\n$/, "\n7\n"));
+		await index(root);
+		const relocate = () => move("Inbox", "Trips/2026");
+		remote.allowMove = false;
+		await assert.rejects(relocate(), /native IMAP/);
+		remote.allowMove = true;
+		remote.changed = true;
+		await assert.rejects(relocate(), /identity changed/);
+		remote.changed = false;
+		remote.wrongId = true;
+		assert.equal((await relocate()).changed, 0);
+		remote.wrongId = false;
+		assert.ok(!commands.some((c) => c.startsWith("UID MOVE")));
+		assert.deepEqual(await relocate(), { changed: 1, failed: [] });
+		assert.deepEqual(remote.copies, new Set([wireLabel, allMail, "Trips/2026"]));
+		await refresh();
+		const count = async (folder: string) => Number(await run(root, "count", [`folder:"${folder}"`]));
+		assert.equal(await count("Inbox"), 0);
+		assert.equal(await count("Trips/2026"), 1);
+		assert.equal(await count(localLabel), 1);
+		remote.loseReply = true;
+		await assert.rejects(move("Trips/2026", "Bin"), /not confirmed/);
+		await refresh();
+		assert.equal(await count("Bin"), 1);
+		assert.equal(await count("Trips/2026"), 0);
+		assert.equal(commands.filter((c) => c.startsWith("UID MOVE")).length, 2);
+		assert.doesNotMatch(commands.join("\n"), /APPEND|COPY |EXPUNGE|\\Deleted/);
+	});

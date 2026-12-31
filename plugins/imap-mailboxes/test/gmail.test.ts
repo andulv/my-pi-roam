@@ -124,8 +124,7 @@ async function readOnly(
 	assert.deepEqual({ host, port, user, minutes }, account);
 	assert.equal((await ref.run!({ command: "count", args: ["tag:unread"] }, ctx)).output.trim(), "1");
 	const messages = [id];
-	const blocked = /Gmail.*download-only/i;
-	assert.match((await ref.setOrganizing!({ enabled: true, trashFolder: "" }, ctx)).error, blocked);
+	const blocked = /Organizing is off/i;
 	assert.match((await ref.mark_read!({ messages }, ctx)).error, blocked);
 	assert.match((await ref.create_folder!({ folder: "Label" }, ctx)).error, blocked);
 	assert.match((await ref.move!({ messages, from: "Inbox", to: "Label" }, ctx)).error, blocked);
@@ -133,7 +132,7 @@ async function readOnly(
 	assert.match((await ref.move_folder!({ from: "Label", parent: "Inbox" }, ctx)).error, blocked);
 	assert.equal((await ref.openMail!({ id, thread: false }, ctx)).letters[0].unread, true);
 	// Both credential types expose the ordinary local Mailbox reads. Neither requires registration Use
-	// from the reader, hands out credentials, starts an IMAP connection or allows Gmail edits.
+	// from the reader, hands out credentials, starts an IMAP connection or bypasses the mailbox switch.
 	const before = await file("calls");
 	assert.deepEqual(await agent.status!({}, ctx), status);
 	assert.deepEqual(await agent.folders!({}, ctx), await ref.folders!({}, ctx));
@@ -153,16 +152,31 @@ async function readOnly(
 		assert.match(response.output, match);
 		assert.doesNotMatch(response.output, secrets);
 	}
-	// Exercise both ordinary viewer and editor grants. An editor still cannot write to Gmail.
+	// The same viewer and editor permissions apply after an admin opts in.
 	if (method === "password") assert.equal(agent.mark_read, undefined);
 	else assert.match((await agent.mark_read!({ messages }, ctx)).error, blocked);
 	assert.equal(await file("calls"), before);
+	assert.equal((await ref.setOrganizing!({ enabled: true, trashFolder: "" }, ctx)).error, "");
+	assert.equal((await agent.status!({}, ctx)).organizing, true);
+	if (method === "password") assert.equal(agent.create_folder, undefined);
+	else {
+		assert.equal((await agent.create_folder!({ folder: "Projects/2026" }, ctx)).changed, 1);
+		assert.equal((await agent.mark_read!({ messages }, ctx)).changed, 1);
+		assert.equal((await ref.status!({}, ctx)).changes.length, 2);
+		assert.match((await ref.setOrganizing!({ enabled: false, trashFolder: "" }, ctx)).error, /pending/);
+		assert.match((await agent.move!({ messages, from: "Inbox", to: "Projects/2026" }, ctx)).error, /Refresh/);
+	}
+	if (method === "password")
+		assert.equal((await ref.setOrganizing!({ enabled: false, trashFolder: "" }, ctx)).error, "");
 	await store.setRole(
 		{ workspace, thing, party: { kind: "agent", session }, role: "none", source: { kind: "manual" }, by },
 		ctx,
 	);
 	await until(agent.state, (s) => s.kind === "failed", within("agent lost Read", ctx));
-	assert.equal((await ref.run!({ command: "count", args: ["tag:unread"] }, ctx)).output.trim(), "1");
+	assert.equal(
+		(await ref.run!({ command: "count", args: ["tag:unread"] }, ctx)).output.trim(),
+		method === "password" ? "1" : "0",
+	);
 	for (const name of ["account.json", "history.json", ".mbsyncrc"]) assert.doesNotMatch(await file(name), secrets);
 	return status;
 }
@@ -186,7 +200,7 @@ it("normalizes and vaults a Gmail app password without a registration provider; 
 			c,
 		);
 	}, ctx);
-	// Even a stale journal cannot route a Gmail credential to the folder writer.
+	// With organizing off, stale journal entries must not run.
 	await writeFile(
 		join(server.dataDir, "server", "catherder.imap-mailboxes", thing, "folder-operation.json"),
 		JSON.stringify({ from: "Inbox", to: "Other" }),
@@ -385,6 +399,7 @@ it("binds Gmail consent to a person, mailbox, Google subject and current registr
 	assert.match((await refresh(ref)).error, /registration|permission/i);
 	assert.equal(await file("calls"), "login first\npull first\n");
 	assert.deepEqual(google.renewals, []);
+	assert.equal((await ref.status!({}, ctx)).changes.length, 2);
 	await role(registration, "viewer");
 
 	// An unverified email cannot finish consent. A new subject with the same verified email cannot replace the account.
@@ -403,6 +418,9 @@ it("binds Gmail consent to a person, mailbox, Google subject and current registr
 
 	// Same-client edits invalidate cached access, not the grant. Google rotates the refresh token only once.
 	assert.equal((await refresh(ref)).error, "");
+	assert.deepEqual((await ref.status!({}, ctx)).changes, []);
+	assert.match(await file(".mbsyncrc"), /^Sync Pull PushFlags\nCreate Both$/m);
+	assert.equal((await ref.setOrganizing!({ enabled: false, trashFolder: "" }, ctx)).error, "");
 	await save(registration, "fixture-changed-again");
 	assert.equal((await refresh(ref)).error, "");
 	assert.equal(await file("calls"), `${checked}pull new\npull next\n`);

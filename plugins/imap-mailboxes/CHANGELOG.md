@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Connect Gmail through a registered Google app or a Google app password. Both methods use download-only IMAP. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. Gmail organizing stays off. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
+Connect Gmail through a registered Google app or a Google app password. Both methods use read-only IMAP by default. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. Enable organizing after the first sync to create folders and subfolders, mark mail read, move messages, use Trash and move folders. Gmail message moves use native IMAP MOVE rather than uploading another copy and flagging the original for deletion. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
 
 Open a message or thread in its own draggable session tab using double-click, the context menu, Ctrl/⌘+Enter or the reader header. The tab stays open when Mail closes. Standalone mailboxes open a message-only browser tab instead.
 

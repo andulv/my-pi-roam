@@ -81,7 +81,7 @@ The durable `Binding` includes the client ID and type, not the secret or redirec
 
 | Option | Needs | Fields |
 | --- | --- | --- |
-| Password or app password | nothing | host, port, user, password; **Gmail → Google app password** fixes the server to `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same download-only Gmail sync and standard Mailbox Read permission apply, including to direct `configure` calls; app passwords only where the account is eligible |
+| Password or app password | nothing | host, port, user, password; **Gmail → Google app password** fixes the server to `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same Mailbox Read and opt-in Organize permissions apply, including to direct `configure` calls; app passwords only where the account is eligible |
 | Microsoft sign-in | the seeded Microsoft app | sign-in address, optional display alias and interval; registration picker planned after extraction |
 | Google sign-in | a Google app registration the person may use (never marked) | the registration picker and the refresh interval; Google supplies the address, nothing typed |
 

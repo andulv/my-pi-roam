@@ -121,7 +121,7 @@ async function moveFile(file: string, from: string, to: string) {
 	}
 }
 
-export async function moveMessages(root: string, from: string, to: string, messages: string[]) {
+export async function selection(root: string, from: string, to: string, messages: string[]) {
 	if (!messages.length || messages.length > 100) throw new MailError("Select 1–100 messages.");
 	if (messages.some((id) => !id.trim() || !id.isWellFormed() || /[\0\r\n]/.test(id)))
 		throw new MailError("Invalid Message-ID.");
@@ -129,10 +129,25 @@ export async function moveMessages(root: string, from: string, to: string, messa
 	const source = await folderPath(root, from);
 	const dest = await folderPath(root, to);
 	const failed: { id: string; error: string }[] = [];
-	let changed = 0;
+	const files = new Map<string, string>();
 	for (const id of new Set(messages)) {
 		try {
-			await moveFile(await sourceFile(root, source, id), source, dest);
+			const file = await sourceFile(root, source, id);
+			if (!(await lstat(file)).isFile()) throw new MailError("Not a regular Maildir message.");
+			files.set(id, file);
+		} catch (e) {
+			failed.push({ id, error: problem(e) });
+		}
+	}
+	return { source, dest, files, failed };
+}
+
+export async function moveMessages(root: string, from: string, to: string, messages: string[]) {
+	const { source, dest, files, failed } = await selection(root, from, to, messages);
+	let changed = 0;
+	for (const [id, file] of files) {
+		try {
+			await moveFile(file, source, dest);
 			changed++;
 		} catch (e) {
 			failed.push({ id, error: problem(e) });

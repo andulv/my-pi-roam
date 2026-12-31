@@ -8,7 +8,7 @@ grep -Fxq 'Port 993' .mbsyncrc
 grep -Fxq 'User "ann@gmail.com"' .mbsyncrc
 grep -Fxq 'PassCmd "cat <&3"' .mbsyncrc
 grep -Fxq 'TLSType IMAPS' .mbsyncrc
-grep -Fxq 'Sync Pull' .mbsyncrc
+grep -Eq '^Sync Pull( PushFlags)?$' .mbsyncrc
 case "$secret" in
   abcdefghijklmnop) grep -Fxq 'AuthMechs PLAIN' .mbsyncrc; grant=password;;
   fixture-access-*) grep -Fxq 'AuthMechs XOAUTH2' .mbsyncrc; grant=${secret#fixture-access-};;
@@ -29,5 +29,6 @@ if [ -e simulate-bandwidth-limit ]; then
   exit 1
 fi
 echo "pull $grant" >> calls
+if [ -d Maildir/Inbox ]; then exit 0; fi
 mkdir -p Maildir/Inbox/cur Maildir/Inbox/new Maildir/Inbox/tmp
 printf 'From: Test <t@example.org>\nSubject: Gmail test\nMessage-ID: <local@example.org>\n\nHello\n' >Maildir/Inbox/new/test

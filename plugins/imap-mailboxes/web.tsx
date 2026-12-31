@@ -100,7 +100,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 		if (sequence !== latest.current) return;
 		if (r.kind === "done") {
 			const { organizing = false, trashFolder = "", changes = [], revision = 0 } = r.value;
-			setStatus({ ...r.value, organizing: !r.value.gmail && organizing, trashFolder, changes, revision });
+			setStatus({ ...r.value, organizing, trashFolder, changes, revision });
 			if (!changes.length) expand(false);
 			setPollError("");
 		} else setPollError("Could not update mailbox status. Retrying automatically.");
@@ -278,7 +278,6 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 					<p>
 						Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its
 						messages. Check sharing before connecting.
-						{account === "gmail" && " Gmail only downloads messages and flags."}
 					</p>
 					{!configured && (
 						<label>
@@ -419,7 +418,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 							</button>
 						</form>
 					)}
-					{status.available && account !== "gmail" && (
+					{status.available && (
 						<OrganizingSettings
 							key={JSON.stringify([status.organizing, status.trashFolder])}
 							{...{ held, status, folders }}

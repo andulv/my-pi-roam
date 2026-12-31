@@ -85,8 +85,8 @@ function GoogleSignIn({
 				seven days.
 			</small>
 			<p>
-				Google asks to read, compose, send and permanently delete mail.{" "}
-				{status.gmail && "Use the same Google account. "}Keep this page open.
+				Google asks to read, compose, send and permanently delete mail. Organizing is off by default. Mail never
+				sends messages. {status.gmail && "Use the same Google account. "}Keep this page open.
 			</p>
 			{current && minutes !== undefined && (
 				<SignInResume value="started-here">
