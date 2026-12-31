@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "catherder.pinned-tabs",
 	"title": "Pinned Tabs",
-	"version": "0.1.0",
-	"description": "Keep Chat visible on desktop when opening project content from the Coding sidebar.",
+	"version": "0.2.0",
+	"description": "Keep a chat, mailbox, document, terminal or browser in view on desktop while you open other things beside it.",
 	"requires": ["pi.coding", "pi.transcript", "pi.layout"]
 }

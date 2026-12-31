@@ -29,7 +29,7 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 15 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting and Session Content work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Pin Chat with the pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 15 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting and Session Content work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
@@ -55,7 +55,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
 | [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with optional folder creation, moves and Trash. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
-| [Pinned Tabs](plugins/pinned-tabs/) | Keeps Chat visible while opening content from the sidebar. |
+| [Pinned Tabs](plugins/pinned-tabs/) | Keeps chats, mailboxes, documents, terminals or the browser in view beside whatever you open next. |
 | [Provider Quotas](plugins/provider-quotas/) | Shows remaining provider allowances and reset times. |
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
 | [Response Formatting](plugins/response-formatting/) | Renders inline web citations and preserves Claude Markdown layout. |
