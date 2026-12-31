@@ -7,9 +7,9 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
-import { Registration } from "catherder-google-auth/contract";
+import { NEXT_PATH, Registration } from "catherder-google-auth/contract";
 import { AccountKind } from "../contract.ts";
-import { CLIENT, viewClient, webClient } from "./fake-google.ts";
+import { CLIENT, webClient } from "./fake-google.ts";
 import { AUTH, type Pi, startPi } from "./pi.ts";
 
 type Held = ReturnType<Pi["hold"]>;
@@ -153,13 +153,58 @@ describe("the registration behind a grant", () => {
 		assert.ok(!p.google.log.includes("authorization_code"));
 	});
 
+	it("changes only exact Web callbacks; refuses stale admin edits, Desktop and agent hops", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { agents, view } = await p.setUpBoth();
+		const web = p.registration(agents);
+		const human = p.registration(view);
+		const desktop = p.registration(await p.setUp());
+		for (const r of [web, human, desktop])
+			await until(r.state, (s) => s.kind === "live", within("registration", context));
+		const before = [p.callback];
+		const edit = (redirects: string[]) => web.setRedirects!({ before, redirects }, context);
+		const remote = "https://pi.example.com/x/pi.auth/callback";
+		for (const uri of [
+			`${remote}?code=x`,
+			`${remote}#part`,
+			`${remote}/`,
+			remote.replace("pi.", "*."),
+			remote.replace("https:", "http:"),
+			remote.replace("pi.", "me@pi."),
+			`https://pi.example.com${NEXT_PATH}`,
+			p.callback,
+		]) {
+			assert.ok((await edit([p.callback, uri])).error);
+		}
+		assert.ok((await edit([])).error);
+		assert.ok((await desktop.setRedirects!({ before: [], redirects: before }, context)).error);
+		const after = [p.callback, remote];
+		assert.equal((await edit(after)).error, "");
+		assert.match((await edit([remote])).error, /changed/);
+		assert.deepEqual(web.redirects!.value, after);
+		assert.equal(
+			(
+				await human.setRedirects!(
+					{ before: [...human.redirects!.value], redirects: [...after, `https://pi.example.com${NEXT_PATH}`] },
+					context,
+				)
+			).error,
+			"",
+		);
+		assert.deepEqual(p.google.log, []);
+	});
+
 	it("keeps both grants on a redirect edit but rejects an unadopted pair from the prior revision", async (t) => {
 		const p = await startPi();
 		t.after(p.close);
 		const { ref, selection } = await p.connectedBoth(["drive"]);
 		const { attempt } = await p.authorize(ref, ["docs"], selection);
 		// Remove the optional view→agent hop, leaving the normal callback.
-		await changeClient(p, selection.view, viewClient(p.callback));
+		const view = p.registration(selection.view);
+		await until(view.state, (s) => s.kind === "live", within("view registration", context));
+		const result = await view.setRedirects!({ before: [...view.redirects!.value], redirects: [p.callback] }, context);
+		assert.equal(result.error, "");
 		await assert.rejects(ref.finishSignIn!({ attempt }, context), /changed|again/i);
 		assert.deepEqual(ref.info!.value.access, ["drive"]);
 		assert.equal((await ref.registrations!({}, context)).problem, "");
@@ -255,6 +300,7 @@ describe("the registration behind a grant", () => {
 		const held = client.hold(Registration.contract, { workspace: p.pi, thing: agents }, context);
 		await until(held.state, (s) => s.kind === "live", within("Bo can use the registration", context));
 		assert.equal(held.setClient, undefined);
+		assert.equal(held.setRedirects, undefined);
 		const selection = { agents, view: "" };
 		await p.connect(his, ["drive"], selection, client);
 		const owner = p.hold(account);

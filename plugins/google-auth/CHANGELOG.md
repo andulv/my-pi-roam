@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- Admins can edit a Web registration’s exact Pi redirect URIs without handling the secret or reconnecting accounts. Concurrent stale edits are refused.
+
 ## [0.2.0]
 
 - Updating a secret or redirect list for the same client no longer requires reconnecting accounts. Sign-ins in progress must restart.

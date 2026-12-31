@@ -14,7 +14,7 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { OAUTH_CALLBACK_PATH } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { NEXT_PATH, Registration } from "./contract.ts";
+import { NEXT_PATH, RedirectEdit, Registration } from "./contract.ts";
 import { GoogleProblem, readClient } from "./oauth.ts";
 import { authPlugin } from "./plugin.ts";
 
@@ -37,14 +37,31 @@ const Clients = authPlugin.document("clients", {
 	checkpointWhen: () => true,
 });
 export const Store = authPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		entries: map(Entry),
 		save: method(obj({ thing: ThingId, entry: Entry }), obj({ error: str(), retire: str() })),
+		setRedirects: method(obj({ thing: ThingId, ...RedirectEdit }), obj({ error: str() })),
 		remove: method(obj({ thing: ThingId })),
 	},
 });
+// Only exact, canonical addresses for the paths Pi actually handles. A redirect never admits an HTTP host.
+function validRedirect(uri: string, marked: boolean) {
+	const url = URL.parse(uri);
+	if (!url || !url.hostname || url.hostname.includes("*")) return false;
+	const { origin, protocol, hostname, port } = url;
+	const loopback = protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1") && !!port;
+	return (
+		(protocol === "https:" || loopback) &&
+		(uri === origin + OAUTH_CALLBACK_PATH || (!marked && uri === origin + NEXT_PATH))
+	);
+}
+
+function same(a: readonly string[], b: readonly string[]) {
+	return a.length === b.length && a.every((uri, i) => uri === b[i]);
+}
+
 export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(Store, (_params, self) => {
 		const clients = self.document(Clients);
@@ -75,6 +92,27 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				}, ctx);
 				return { error, retire };
 			},
+			setRedirects: async ({ thing, before, redirects }, ctx) => {
+				let error = "";
+				// Read and modify the current document in one transaction. Never copy a vault pointer from a stale hold.
+				await clients.change(({ entries }) => {
+					const entry = entries[thing];
+					if (!entry?.web) error = "Import a Web application client first.";
+					else if (!same(entry.redirects, before)) error = "Redirects changed. Cancel and reopen the editor.";
+					else if (
+						!redirects.some((uri) => uri.endsWith(OAUTH_CALLBACK_PATH)) ||
+						redirects.some((uri) => !validRedirect(uri, entry.agentMarked))
+					)
+						error =
+							"Enter exact Pi redirect URIs, including at least one sign-in callback. Use HTTPS or HTTP loopback with a port.";
+					else if (new Set(redirects).size !== redirects.length) error = "Remove duplicate addresses.";
+					else if (!same(entry.redirects, redirects)) {
+						entry.redirects = [...redirects];
+						entry.revision = uuidv7();
+					}
+				}, ctx);
+				return { error };
+			},
 			remove: async ({ thing }, ctx) => {
 				await clients.change(({ entries }) => {
 					delete entries[thing];
@@ -94,14 +132,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 				web: () => self.derive([store.entries], ([entries]) => entries[thing]?.web ?? false),
 				agentMarked: () => self.derive([store.entries], ([entries]) => entries[thing]?.agentMarked ?? false),
 				redirects: () => self.derive([store.entries], ([entries]) => entries[thing]?.redirects ?? []),
+				setRedirects: ({ before, redirects }, ctx) => store.setRedirects({ thing, before, redirects }, ctx),
 				setClient: async ({ file, agentMarked }, ctx) => {
 					try {
 						const { id: clientId, secret, web, redirects: uris } = readClient(new TextDecoder().decode(file));
 						// Don't publish unrelated redirect addresses (or query parameters) from the import.
-						const redirects = uris.filter((uri) => {
-							const { origin } = new URL(uri);
-							return uri === origin + OAUTH_CALLBACK_PATH || uri === origin + NEXT_PATH;
-						});
+						const redirects = [...new Set(uris.filter((uri) => validRedirect(uri, agentMarked)))];
 						const secrets = await ctx.get(Secrets, {});
 						const value = new TextEncoder().encode(secret);
 						try {

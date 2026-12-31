@@ -45,7 +45,7 @@ Pi thing contracts are **remote**: any method a tick names is callable from a pa
 
 ### 4.1 Public metadata contract (the kind's remote contract)
 
-The [Google contract](../plugins/google-auth/contract.ts) is the source of truth. Each named thing exposes `clientId`, `web`, `redirects` and `agentMarked`; an empty ID means not configured. A person with Manage can call `setClient` with bounded JSON bytes and the declared mark. No account credential appears in the remote contract.
+The [Google contract](../plugins/google-auth/contract.ts) is the source of truth. Each named thing exposes `clientId`, `web`, `redirects` and `agentMarked`; an empty ID means not configured. A person with Manage can call `setClient` with bounded JSON bytes and the declared mark. For a Web client, **Edit redirect URIs…** calls `setRedirects` (Manage only). The store compares the previous list, checks the new addresses, and updates the list and revision in one transaction without reading or replacing the secret. No account credential appears in the remote contract.
 
 - `use` grants no method. It is the eligibility the server-only backend and the consumer check; the maker of a registration does **not** automatically get Manage beyond what the place gives (an admin making it at Global has it there; a person making it in their private workspace is admin of that place).
 - Google import validates the JSON locally; an account sign-in tests the credentials with Google. For **Microsoft**, the planned `verify` is not a standalone `verify({})`: it adopts, once, an admin's `openid`-only authorization round for a *proposed* client and revision (as `MicrosoftApp.setClient` does today), so a wrong secret or redirect is caught before anything is saved.

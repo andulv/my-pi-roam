@@ -320,7 +320,7 @@ async function reserve(client: Client, state: string, { catchRedirect }: Credent
 	)
 		throw new GoogleProblem(
 			client.web
-				? "Register Pi's exact callback URL for this Web client and import its updated JSON file."
+				? "Register Pi's exact callback URL in Google Cloud and edit the redirect URIs in Pi."
 				: "Open Pi at its local localhost or 127.0.0.1 address to sign in with a Desktop client.",
 			"client",
 		);

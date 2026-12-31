@@ -1,4 +1,4 @@
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Field, Stack, TextArea } from "@earendil-works/elanor-react";
 import { defineFacet, type InputOf, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
@@ -68,18 +68,82 @@ function Settings({ held, readOnly, thing }: Props) {
 			{manage && <ImportClient key={thing} held={held} manage={manage} />}
 			{clientId &&
 				(web ? <Redirects marked={agentMarked} registered={redirects} /> : <RowNote>{t("loopback")}</RowNote>)}
+			{clientId && web && manage && <EditRedirects key={thing} held={held} manage={manage} />}
 		</>
 	);
 }
 
+type Admin = { held: Props["held"]; manage: NonNullable<Props["held"]["can"]["manage"]> };
+
+function EditRedirects({ held, manage }: Admin) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const [edit, setEdit] = useState<{ before: string[]; text: string }>();
+	const [problem, setProblem] = useState<string>();
+	if (!edit)
+		return (
+			<>
+				<Button
+					hierarchy="secondary"
+					onClick={() => {
+						const before = [...held.data.redirects];
+						setEdit({ before, text: before.join("\n") });
+						setProblem(undefined);
+					}}
+				>
+					{t("edit")}
+				</Button>
+				{problem === "" && (
+					<RowNote Icon={CheckIcon}>
+						<output>{t("updated")}</output>
+					</RowNote>
+				)}
+			</>
+		);
+	const save = async () => {
+		const redirects = edit.text
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean);
+		const result = await action.run((ctx) => manage.setRedirects({ before: edit.before, redirects }, ctx));
+		if (result.kind === "done") {
+			setProblem(result.value.error);
+			if (!result.value.error) setEdit(undefined);
+		}
+	};
+	return (
+		<Stack align="stretch" gap="small">
+			<Field.Root>
+				<Field.Label>{t("list")}</Field.Label>
+				<TextArea
+					data-google-redirects=""
+					value={edit.text}
+					rows={8}
+					disabled={action.pending}
+					autoComplete="off"
+					spellCheck={false}
+					onValueChange={(text: string) => {
+						setEdit({ ...edit, text });
+						setProblem(undefined);
+					}}
+				/>
+				<Field.Description>{t("listHint")}</Field.Description>
+			</Field.Root>
+			<ErrorLine text={problem || action.error} />
+			<Stack direction="row" gap="small">
+				<Button hierarchy="secondary" disabled={action.pending} onClick={() => setEdit(undefined)}>
+					{t("cancel")}
+				</Button>
+				<Button pending={action.pending} onClick={save}>
+					{t("save")}
+				</Button>
+			</Stack>
+		</Stack>
+	);
+}
+
 /** Only the first import declares the mark. A replacement keeps both the mark and the client ID. */
-function ImportClient({
-	held,
-	manage,
-}: {
-	readonly held: Props["held"];
-	readonly manage: NonNullable<Props["held"]["can"]["manage"]>;
-}) {
+function ImportClient({ held, manage }: Admin) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const picker = useRef<HTMLInputElement>(null);

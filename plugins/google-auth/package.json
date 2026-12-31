@@ -1,6 +1,6 @@
 {
 	"name": "catherder-google-auth",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Named Google OAuth clients for Drive and other Pi integrations, with separate human and AI agent registrations.",
 	"keywords": [
 		"pi-roam-plugin"

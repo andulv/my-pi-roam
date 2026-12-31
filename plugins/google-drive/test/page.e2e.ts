@@ -116,6 +116,31 @@ async function choose(item: string, opener = "New") {
 const agents = `document.querySelector('select[aria-label="Agent registration"]')`;
 const viewClientPicker = `document.querySelector('select[aria-label="Drive view registration"]')`;
 
+it("edits Web redirects in Settings without another JSON file", async () => {
+	const thing = await ann.account();
+	await view(thing);
+	await press("Add a Google app registration");
+	await press("Make");
+	await shows("Marked for AI agents");
+	const file = join(page.server.home, "view.json");
+	await writeFile(file, viewClient());
+	await pick([file], "input[data-google-client]");
+	await shows("Client saved.");
+	await press("Edit redirect URIs…");
+	const field = "textarea[data-google-redirects]";
+	await page.browser.type(field, "https://example.org/not-a-callback");
+	await press("Save redirects");
+	await shows("Enter exact Pi redirect URIs");
+	await press("Cancel");
+	await press("Edit redirect URIs…");
+	const address = "https://example.org/x/pi.auth/callback";
+	await page.browser.type(field, address);
+	await press("Save redirects");
+	await shows("Redirect URIs saved.");
+	await press("Edit redirect URIs…");
+	await page.browser.wait(`document.querySelector(${js(field)})?.value === ${js(address)}`);
+});
+
 it("makes a marked registration in place and selects it only for agents", async () => {
 	const thing = await ann.account();
 	await view(thing);

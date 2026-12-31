@@ -37,13 +37,19 @@ export const messages = authPlugin.messages({
 		loopback:
 			"Desktop app works only when you open Pi at http://localhost or http://127.0.0.1 with Pi’s port. No redirect URI setup needed.",
 		addresses: "Authorized redirect URIs",
+		edit: "Edit redirect URIs…",
+		list: "Pi redirect URIs, one per line",
+		listHint:
+			"Add these exact addresses in Google Cloud first. This changes only Pi’s list, not the client secret or connected accounts. Unfinished sign-ins must restart.",
+		cancel: "Cancel",
+		save: "Save redirects",
+		updated: "Redirect URIs saved.",
 		webSingle: "For a Web application, add this exact address under Authorized redirect URIs.",
 		webPair:
 			"For a Web application, add both addresses under Authorized redirect URIs. The second lets you connect the Drive view and agents in one go.",
-		missing:
-			"This file is missing the sign-in address for this Pi. Add it in Google Cloud, then download and import the updated JSON.",
+		missing: "This Pi’s sign-in address is missing. Add it in Google Cloud and in this registration.",
 		missingNext:
-			"To connect the Drive view and agents in one go, add the second address in Google Cloud and import the updated JSON.",
+			"To connect the Drive view and agents in one go, add the second address in Google Cloud and in this registration.",
 		copy: "Copy",
 		copyAddress: (address: string) => `Copy ${address}`,
 		copied: "Copied",

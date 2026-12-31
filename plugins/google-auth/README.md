@@ -22,6 +22,8 @@ A **Google app registration** is one named Google OAuth client, not a Google acc
 
 People with Viewer access can see client metadata and use the registration to sign in. Only admins can make a registration or import a client. The client secret goes into Pi Secrets under the registration; the saved secret is never shown. Keep the downloaded JSON out of chat and source control.
 
+**Edit redirect URIs…** lets an admin update a Web client’s list without a new secret. Add exact redirect URIs in Google Cloud first, then paste them into Pi, one per line. Keep all addresses still in use. Use HTTPS or local HTTP with a port. The optional second redirect belongs only to unmarked clients. This list neither changes Google Cloud nor admits new hosts to Pi. Changing it keeps connected grants but interrupts unfinished sign-ins.
+
 **Replace JSON…** updates the secret or redirect URIs without asking connected accounts to sign in again. The client ID, Web/Desktop type and AI agent setting must match. For a different client, make another registration. An unfinished sign-in must start over if you replace the file.
 
 To rotate a secret, add a new secret on the same client in Google Cloud, download the updated JSON and import it using **Replace JSON…**. Verify Drive access before retiring the old secret. Pi checks the file locally; Google checks the secret on the next renewal. If Google rejects the secret, correct the import rather than disconnecting the accounts.
