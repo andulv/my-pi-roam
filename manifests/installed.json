@@ -122,6 +122,16 @@
       }
     },
     {
+      "name": "catherder.session-icons",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/session-icons",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.zai-tools",
       "enabled": true,
       "source": {
@@ -148,7 +158,7 @@
         "layer": "app",
         "kind": "git",
         "url": "https://github.com/kanker2/pi-roam-session-navigation",
-        "commit": "b39ab8b4ca1a35b6dcabf6de2eb5698abbbfafa2",
+        "commit": "ac72a1b20b4de43c67f734869016108d22f77497",
         "pinned": false
       }
     }

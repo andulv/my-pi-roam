@@ -1,6 +1,7 @@
 # Customization log
 
 ## 2026-12-31
+- Added Session Icons: every session in the sidebar starts with a blue chat bubble in both Things layouts, so sessions stand out from places and things. Pinned sessions get it too; archived rows are unchanged.
 - Pinned Tabs 0.2.0 keeps any chat, mailbox, document, terminal or browser in view while you open other things, including a second chat side by side. Chats pinned earlier need pinning again.
 - Added OpenUI cards, forms and multi-step questions in chat, with Inbox support for questions that wait for an answer.
 - Added Google App Registrations and moved Drive sign-in to named registrations. Re-import clients and reconnect accounts. Drive Disconnect now forgets only that instance, without revoking Google consent.

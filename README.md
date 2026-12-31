@@ -13,7 +13,7 @@ cd /my-pi-roam
 python3 scripts/install.py --apply
 ```
 
-This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 15 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
+This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 16 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
 
 ### Finish setup with a welcome session
 
@@ -29,7 +29,7 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 15 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting and Session Content work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 16 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
@@ -60,6 +60,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
 | [Response Formatting](plugins/response-formatting/) | Renders inline web citations and preserves Claude Markdown layout. |
 | [Session Content](plugins/session-content/) | Shows session activity, usage and a navigable table of contents. |
+| [Session Icons](plugins/session-icons/) | Starts every sidebar session with a chat bubble, so sessions stand out from places and things. |
 | [Z.AI Tools](plugins/zai-tools/) | Connects Z.AI web search, reader and Zread through MCP. |
 
 ## Third-party plugins

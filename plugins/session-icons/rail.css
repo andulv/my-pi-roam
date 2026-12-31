@@ -1,0 +1,66 @@
+/*
+ * Sessions in the Coding sidebar (the rail): each session's row starts with a chat bubble, the glyph the sessions
+ * plugin gives its kind ("+ New", a row's menu sheet), so a session reads apart from the places and things around it
+ * at a glance. Its colour is the theme's information blue, the one accent the rail otherwise leaves to a kind's own icon.
+ *
+ * The rail's DOM, not its class names (they are hashed): a session's item is `data-coding-item-of="session"` in the
+ * tree (coding/rail-sections.tsx `WorkspaceItem`) and `data-coding-pinned-item` in Pinned (rail-pinned.tsx); its row's
+ * link carries `data-coding-row`, its fold `data-coding-fold` (rail-row-view.tsx). Which rule draws the bubble follows
+ * the things switch (rail-switches.ts): with all things shown a present session folds over its things and its lead is
+ * the fold button, which has no icon at rest (its chevron shows while hovered, focused or open: rail.module.css); with
+ * content or nothing shown the row has no lead and starts with its name. The bubble fills the fold in the first case
+ * and starts the link in the second, one icon and its gap before the name either way, so a session's name lines up
+ * with the names of the rows beside it.
+ */
+
+:is([data-coding-item-of="session"], [data-coding-pinned-item]) {
+	--catherder-session-colour: var(--semantic-color-icon-information);
+}
+
+/* The fold's bubble: an icon's box centred in the compact icon button, as a place's lead holds its folder.
+ * `::after`, as the button's `::before` is Elanor's fill. */
+[data-coding-item-of="session"] [data-coding-fold]::after,
+[data-coding-pinned-item] [data-coding-fold]::after {
+	content: "";
+	display: block;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	background: currentColor;
+	color: var(--catherder-session-colour);
+	-webkit-mask: url("./bubble.svg") center / contain no-repeat;
+	mask: url("./bubble.svg") center / contain no-repeat;
+}
+
+/* The chevron takes the lead while the fold is hovered, focused or open, and always on a device without hover
+ * (rail.module.css): the bubble yields to it, as a place's folder does. */
+:is([data-coding-item-of="session"], [data-coding-pinned-item])
+	[data-coding-fold]:is(:focus-visible, [aria-expanded="true"])::after {
+	display: none;
+}
+
+@media (hover: hover) {
+	:is([data-coding-item-of="session"], [data-coding-pinned-item]):hover [data-coding-fold]::after {
+		display: none;
+	}
+}
+
+@media (hover: none) {
+	:is([data-coding-item-of="session"], [data-coding-pinned-item]) [data-coding-fold]::after {
+		display: none;
+	}
+}
+
+/* Without a fold (content or nothing shown; an inert session has no link and no bubble), the bubble starts the link
+ * itself: a flex item of Elanor's side navigation link, an icon and the link's gap before the name, where the lead's
+ * icon would have stood. */
+:is([data-coding-item-of="session"], [data-coding-pinned-item]):not(:has([data-coding-fold]))
+	[data-coding-row]::before {
+	content: "";
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	background: var(--catherder-session-colour);
+	-webkit-mask: url("./bubble.svg") center / contain no-repeat;
+	mask: url("./bubble.svg") center / contain no-repeat;
+}

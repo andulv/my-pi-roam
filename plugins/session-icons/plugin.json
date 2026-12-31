@@ -1,0 +1,7 @@
+{
+  "name": "catherder.session-icons",
+  "version": "0.1.0",
+  "title": "Session Icons",
+  "description": "Start each session in the sidebar with a chat bubble, so sessions stand out from places and things.",
+  "requires": ["pi.coding"]
+}
