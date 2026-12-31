@@ -7,6 +7,7 @@ import {
 	type Binding,
 	type Context,
 	GoogleOAuth,
+	type Pin,
 	type Purpose,
 	type Request,
 	type Result,
@@ -16,7 +17,7 @@ import { type Client, GoogleProblem, type Hops, type Round, renew, signIn } from
 import { authPlugin } from "./plugin.ts";
 import { Store, serveStore } from "./store.ts";
 
-const changed = () => new GoogleProblem("This Google registration changed. Connect the account again.", "changed");
+const changed = () => new GoogleProblem("This Google registration changed. Try again.", "changed");
 const denied = () =>
 	new GoogleProblem(
 		"Google registration unavailable. Check the registration and the connecting person’s permissions.",
@@ -48,14 +49,19 @@ async function entryFor(by: Authorizer, registration: ThingId, purpose: Purpose,
 }
 async function check(binding: Binding, ctx: Context) {
 	const entry = await entryFor(binding.by, binding.registration, binding.purpose, ctx);
-	if (binding.client !== entry.clientId || binding.revision !== entry.revision) throw changed();
+	if (binding.client !== entry.clientId || binding.web !== entry.web) throw changed();
 	return entry;
 }
-async function client(binding: Binding, ctx: Context): Promise<Client> {
-	const { web, redirects, clientId: id, token } = await check(binding, ctx);
+async function pinned({ binding, revision }: Pin, ctx: Context) {
+	const entry = await check(binding, ctx);
+	if (entry.revision !== revision) throw changed();
+	return entry;
+}
+async function client(pin: Pin, ctx: Context): Promise<Client> {
+	const { web, redirects, clientId: id, token } = await pinned(pin, ctx);
 	const secret = await withSecret(
 		await ctx.get(Secrets, {}),
-		{ thing: binding.registration, token },
+		{ thing: pin.binding.registration, token },
 		(bytes) => new TextDecoder().decode(bytes),
 		ctx,
 	);
@@ -89,7 +95,7 @@ async function round(request: Request, ctx: Context): Promise<Round> {
 			? granted.some((s) => agentScopes.has(s) && s !== `${scope}drive.file` && s !== `${scope}drive.readonly`) ||
 				(granted.includes(`${scope}drive.file`) && granted.includes(`${scope}drive.readonly`))
 			: scopes.every((s) => granted.includes(s));
-	return { client: await client(request.binding, ctx), scopes, enough };
+	return { client: await client(request, ctx), scopes, enough };
 }
 
 /** Errors crossing the bundle boundary are tagged data, not provider bodies or instanceof checks across copies. */
@@ -123,14 +129,10 @@ function backend(hops: Hops, lifetime: AbortSignal): Backend {
 			}),
 		bind: (by, registration, purpose, ctx) =>
 			safely(async () => {
-				const { clientId: client, revision } = await entryFor(by, registration, purpose, ctx);
-				return { by, registration, purpose, client, revision };
+				const { clientId: client, web, revision } = await entryFor(by, registration, purpose, ctx);
+				return { binding: { by, registration, purpose, client, web }, revision };
 			}),
-		check: (binding, ctx) =>
-			safely(async () => {
-				await check(binding, ctx);
-				return null;
-			}),
+		check: (binding, ctx) => safely(async () => ({ binding, revision: (await check(binding, ctx)).revision })),
 		signIn: (requests, hint, interaction, ctx) =>
 			safely(async () => {
 				const [first, second] = requests;
@@ -152,18 +154,27 @@ function backend(hops: Hops, lifetime: AbortSignal): Backend {
 				const signal = AbortSignal.any([lifetime, interaction.signal, AbortSignal.timeout(600000)]);
 				signal.throwIfAborted();
 				const grants = await signIn(rounds, hint, { ...interaction, signal }, hops, NEXT_PATH);
-				await Promise.all(requests.map(({ binding }) => check(binding, ctx)));
+				await Promise.all(requests.map((request) => pinned(request, ctx)));
 				signal.throwIfAborted();
-				return grants.map((g, i) => ({ ...g, binding: requests[i]!.binding }));
+				return grants.map((g, i) => {
+					const { binding, revision } = requests[i]!;
+					return { ...g, binding, revision };
+				});
 			}),
 		renew: (request, refresh, ctx) =>
 			safely(async () => {
 				const scopes = scopesFor(request);
 				const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, lifetime]) : lifetime;
-				const renewed = await renew(await client(request.binding, ctx), refresh, signal, scopes);
-				await check(request.binding, ctx);
+				const renewed = await renew(await client(request, ctx), refresh, signal, scopes).catch(async (error) => {
+					// An error from a superseded secret must not expire the saved grant.
+					await pinned(request, ctx);
+					throw error;
+				});
+				const { revision } = await check(request.binding, ctx);
 				signal.throwIfAborted();
-				return renewed;
+				// Google may have already invalidated the old refresh token. Keep its successor even if the
+				// registration rotated during the exchange, but never let stale access reach Drive.
+				return revision === request.revision ? renewed : { ...renewed, access: null };
 			}),
 	};
 }

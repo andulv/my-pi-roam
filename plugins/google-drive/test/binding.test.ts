@@ -9,11 +9,24 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { Registration } from "catherder-google-auth/contract";
 import { AccountKind } from "../contract.ts";
-import { CLIENT, webClient } from "./fake-google.ts";
+import { CLIENT, viewClient, webClient } from "./fake-google.ts";
 import { AUTH, type Pi, startPi } from "./pi.ts";
 
 type Held = ReturnType<Pi["hold"]>;
 const browse = (ref: Held) => ref.browse!({ folder: "root" }, context);
+
+async function changeClient(p: Pi, id: ThingId, json: string) {
+	const registration = p.registration(id);
+	await until(registration.state, (s) => s.kind === "live", within("the registration", context));
+	const file = new TextEncoder().encode(json);
+	const result = await registration.setClient!({ file, agentMarked: registration.agentMarked!.value }, context);
+	assert.equal(result.error, "");
+}
+
+function rotateClient(p: Pi, id: ThingId) {
+	p.google.clientSecrets.set("pi.apps.googleusercontent.com", "changed");
+	return changeClient(p, id, CLIENT.replace("s3cret", "changed"));
+}
 
 async function denied(p: Pi, ref: Held) {
 	p.google.log = [];
@@ -56,6 +69,7 @@ describe("the registration behind a grant", () => {
 		const set = (file: string, agentMarked: boolean) =>
 			registration.setClient!({ file: new TextEncoder().encode(file), agentMarked }, context);
 		assert.ok((await set(webClient(p.callback), true)).error);
+		assert.ok((await set(webClient(p.callback).replace("old.apps", "pi.apps"), true)).error);
 		assert.ok((await set(CLIENT, false)).error);
 		assert.equal(registration.clientId!.value, "pi.apps.googleusercontent.com");
 		assert.equal(registration.agentMarked!.value, true);
@@ -107,25 +121,113 @@ describe("the registration behind a grant", () => {
 		assert.ok(!p.google.log.some((one) => one === "docs read_doc" || one.startsWith("api ")));
 	});
 
-	it("rejects a replaced client secret on cache hits and after a restart with no person signed in", async (t) => {
+	it("renews each account once with the new secret and still works after restart without a person", async (t) => {
 		const p = await startPi();
 		t.after(p.close);
 		const { ref, agents, thing } = await p.connected(["drive"]);
-		assert.equal((await browse(ref)).kind, "files");
-		const registration = p.registration(agents);
-		await until(registration.state, (s) => s.kind === "live", within("the registration", context));
-		const file = new TextEncoder().encode(CLIENT.replace("s3cret", "changed"));
-		assert.equal((await registration.setClient!({ file, agentMarked: true }, context)).error, "");
-		await denied(p, ref);
+		const sibling = p.hold(await p.account("Second"));
+		await p.connect(sibling, ["drive"], { agents, view: "" });
+		for (const held of [ref, sibling]) assert.equal((await browse(held)).kind, "files");
+		p.google.log = [];
+		await rotateClient(p, agents);
+		assert.equal((await ref.registrations!({}, context)).problem, "");
+		// Old access tokens would still work at Google. Each account must refresh before the next API call.
+		for (const [index, held] of [ref, sibling].entries()) {
+			p.google.log.length = 0;
+			const calls = await Promise.all([browse(held), browse(held)]);
+			assert.ok(calls.every((r) => r.kind === "files"));
+			assert.equal(p.google.log[0], "refresh_token", `refresh account ${index} before use`);
+			assert.equal(p.google.log.filter((one) => one === "refresh_token").length, 1);
+			assert.ok(!p.google.log.includes("authorization_code"));
+			assert.ok(!p.google.log.includes("revoke"));
+		}
 		const restarted = await p.server.restart(context);
 		t.after(() => restarted.close(context));
+		p.google.log = [];
 		const result = await restarted.host.root(async (ctx) => {
 			const held = await ctx.get(AccountKind.contract, { workspace: p.pi, thing });
 			return held.look!({ service: "drive", tool: "search_files", args: {} }, ctx);
 		}, context);
-		assert.match(result.kind === "failed" ? result.text : "", /registration changed/i);
-		assert.ok(!p.google.log.includes("refresh_token"));
-		assert.ok(!p.google.log.includes("drive search_files"));
+		assert.equal(result.kind, "done");
+		assert.equal(p.google.log.filter((one) => one === "refresh_token").length, 1);
+		assert.ok(!p.google.log.includes("authorization_code"));
+	});
+
+	it("keeps both grants on a redirect edit but rejects an unadopted pair from the prior revision", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, selection } = await p.connectedBoth(["drive"]);
+		const { attempt } = await p.authorize(ref, ["docs"], selection);
+		// Remove the optional view→agent hop, leaving the normal callback.
+		await changeClient(p, selection.view, viewClient(p.callback));
+		await assert.rejects(ref.finishSignIn!({ attempt }, context), /changed|again/i);
+		assert.deepEqual(ref.info!.value.access, ["drive"]);
+		assert.equal((await ref.registrations!({}, context)).problem, "");
+		p.google.log = [];
+		assert.equal((await ref.look!({ service: "drive", tool: "search_files", args: {} }, context)).kind, "done");
+		assert.ok(!p.google.log.includes("refresh_token"), "agent registration was not changed");
+		assert.equal((await browse(ref)).kind, "files");
+		assert.equal((await browse(ref)).kind, "files");
+		assert.equal(p.google.log.filter((one) => one === "refresh_token").length, 1);
+		assert.ok(!p.google.log.includes("authorization_code"));
+		assert.ok(!p.google.log.includes("revoke"));
+	});
+
+	it("rejects sign-in if the client rotates during code exchange, without losing the prior grant", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected(["drive"]);
+		p.google.beforeTokenResponse = () => rotateClient(p, agents);
+		await assert.rejects(p.connect(ref, ["docs"]), /changed|again/i);
+		assert.deepEqual(ref.info!.value.access, ["drive"]);
+		assert.equal((await browse(ref)).kind, "files");
+	});
+
+	it("keeps a replacement refresh token but discards stale access when the client changes mid-renewal", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected(["drive"]);
+		p.google.rotate = true;
+		p.google.accepted.clear();
+		p.google.beforeTokenResponse = () => rotateClient(p, agents);
+		p.google.log = [];
+		const first = await browse(ref);
+		assert.match(first.kind === "failed" ? first.text : "", /changed|try again/i);
+		assert.equal(p.google.log.at(-1), "refresh_token", "do not send old-revision access to Drive");
+		assert.equal((await browse(ref)).kind, "files");
+		assert.equal(p.google.log.filter((one) => one === "refresh_token").length, 2);
+		assert.ok(!p.google.log.includes("authorization_code"));
+	});
+
+	it("does not expire a saved grant based on a refusal from a superseded revision", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected(["drive"]);
+		p.google.accepted.clear();
+		p.google.revoked = true;
+		p.google.beforeTokenResponse = async () => {
+			p.google.revoked = false;
+			await rotateClient(p, agents);
+		};
+		const result = await browse(ref);
+		assert.match(result.kind === "failed" ? result.text : "", /changed|try again/i);
+		assert.equal(ref.info!.value.status, "connected");
+		assert.equal((await browse(ref)).kind, "files");
+	});
+
+	it("blocks a wrong secret without expiring the grant and recovers after correcting the JSON", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected(["drive"]);
+		await changeClient(p, agents, CLIENT.replace("s3cret", "incorrect"));
+		p.google.log = [];
+		const denied = await browse(ref);
+		assert.match(denied.kind === "failed" ? denied.text : "", /refused this app/i);
+		assert.deepEqual(p.google.log, ["refresh_token"]);
+		assert.equal(ref.info!.value.status, "connected");
+		await changeClient(p, agents, CLIENT);
+		assert.equal((await browse(ref)).kind, "files");
+		assert.ok(!p.google.log.includes("authorization_code"));
 	});
 
 	it("checks Use at every call against the person who authorized, not the current caller", async (t) => {

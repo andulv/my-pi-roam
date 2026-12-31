@@ -21,7 +21,7 @@ With only an agent registration, the view uses the same MCP access as agents: up
 
 ## Reconnect or disconnect
 
-Drive checks the saved registration and the connecting person’s permissions even when it has a cached token. If the registration or plugin is unavailable, check that it’s enabled and still visible, and that the person can still manage this account and use that registration. Reconnect after replacing the client JSON or switching registrations. An expired or revoked Google grant also requires signing in again.
+Drive checks the saved registration and the connecting person’s permissions even when it has a cached token. If the registration or plugin is unavailable, check that it’s enabled and still visible, and that the person can still manage this account and use that registration. Updating the secret or redirects on the **same registration** keeps existing grants. Drive renews on next use instead of reusing cached access. If an update interrupts a sign-in, start that sign-in again. Switching registrations or replacing an expired or revoked Google grant requires a new sign-in.
 
 **Disconnect** in the account’s Settings clears only this Drive instance’s local grants and cached access for the view and agents. It doesn’t delete files, remove the registration, disconnect another instance or revoke consent at Google. [Removing access at Google](https://myaccount.google.com/connections) can affect every connection you authorized in the same Google Cloud project.
 

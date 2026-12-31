@@ -26,6 +26,7 @@ import {
 	type Context,
 	type Grant,
 	googleOAuth,
+	type Pin,
 	type Request,
 	type Result,
 } from "catherder-google-auth/server";
@@ -42,11 +43,11 @@ const Kept = union([nul(), obj({ binding: Binding, scopes: arr(str()), status: o
 const State = obj({ revision: str(), token: str(), email: str(), identity: str(), agents: Kept, view: Kept });
 type State = Static<typeof State>;
 const empty: State = { revision: "", token: "", email: "", identity: "", agents: null, view: null };
-export const Connection = googlePlugin.thingValue(AccountKind, "connection", { version: 1, schema: State, empty });
+export const Connection = googlePlugin.thingValue(AccountKind, "connection", { version: 2, schema: State, empty });
 type Target = { revision: string; generation: string; email: string; requests: Request[] };
 type Signed = { revision: string; generation: string; grants: Grant[] };
 type Refresh = Partial<Record<Use, string>>;
-type Cached = { generation: string; access: Access };
+type Cached = { generation: string; revision: string; access: Access };
 export class SignInProblem extends Error {}
 const missing = "Google App Registrations is unavailable. Enable the plugin to use this account.";
 const changed = "The account or registration changed. Start sign-in again.";
@@ -149,22 +150,23 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 						throw new SignInProblem(changed);
 					const provider = requireBackend(current());
 					const generation = provider.generation;
-					value(await provider.check(kept.binding, ctx));
+					const pin = value(await provider.check(kept.binding, ctx));
 					const cache = tokens.get(thing) ?? {};
 					const cached = cache[use];
 					if (
 						cached?.generation === generation &&
+						cached.revision === pin.revision &&
 						cached.access.until > Date.now() &&
 						cached.access.token !== refused &&
 						current() === provider
 					)
 						return cached.access.token;
+					delete cache[use];
 					const refresh = await read(ctx);
 					const original = refresh[use];
 					if (!original || current() !== provider) throw new SignInProblem(changed);
-					const result = await provider.renew({ binding: kept.binding, scopes: kept.scopes }, original, ctx);
+					const result = await provider.renew({ ...pin, scopes: kept.scopes }, original, ctx);
 					if (!result.ok) {
-						delete cache[use];
 						if (result.code === "reauth")
 							await stored.update((active) => {
 								if (active.token === state.token && active[use]) active[use].status = "expired";
@@ -183,8 +185,13 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 							bytes.fill(0);
 						}
 					}
-					if (current() !== provider) throw new SignInProblem(changed);
-					cache[use] = { generation, access };
+					if (
+						!access ||
+						(replacement && value(await provider.check(kept.binding, ctx)).revision !== pin.revision) ||
+						current() !== provider
+					)
+						throw new SignInProblem("The Google registration changed during renewal. Try again.");
+					cache[use] = { generation, revision: pin.revision, access };
 					tokens.set(thing, cache);
 					return access.token;
 				});
@@ -217,13 +224,13 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 				for (const use of USES) {
 					const id = input[use];
 					if (!id) continue;
-					const binding = value(await provider.bind(by, id as ThingId, PURPOSE[use], ctx));
+					const pin = value(await provider.bind(by, id as ThingId, PURPOSE[use], ctx));
 					if (use === "agents" && !input.access.length) throw new SignInProblem("Choose the access for agents.");
 					const scopes =
 						use === "agents"
 							? scopesFor([...new Set([...accessIn(state.agents?.scopes ?? []), ...input.access])])
 							: [];
-					requests.push({ binding, scopes });
+					requests.push({ ...pin, scopes });
 				}
 				if (input.method !== "oauth" || !requests.length)
 					throw new SignInProblem("Select a Google app registration.");
@@ -252,6 +259,14 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 					const provider = requireBackend(current());
 					const before = now();
 					const cache = { ...tokens.get(thing) };
+					const pins: Pin[] = [];
+					const validate = async () => {
+						for (const pin of pins) {
+							if (value(await provider.check(pin.binding, ctx)).revision !== pin.revision)
+								throw new SignInProblem(changed);
+						}
+						if (current() !== provider) throw new SignInProblem(changed);
+					};
 					const { token, metadata } = await saveSignInCredential(
 						{ person: by.person, attempt, flow: FLOW, thing, binding: "thing" },
 						async (credential) => {
@@ -270,7 +285,7 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 									binding.by.workspace !== workspace
 								)
 									throw new SignInProblem(changed);
-								value(await provider.check(binding, ctx));
+								pins.push({ binding, revision: grant.revision });
 								if (next.identity && next.identity !== identity)
 									throw new SignInProblem(
 										`You signed in as ${email}, but this is ${next.email}. Add another Google account for it.`,
@@ -279,13 +294,20 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 								next.identity = identity;
 								next[use] = { binding, scopes, status: "connected" };
 								refresh[use] = grant.refresh;
-								cache[use] = { generation, access };
+								cache[use] = { generation, revision: grant.revision, access };
 							}
-							if (current() !== provider) throw new SignInProblem(changed);
+							await validate();
 							return { value: refresh, metadata: next };
 						},
 						ctx,
 					);
+					// The vault write yielded. Check both rounds again before selecting this candidate.
+					try {
+						await validate();
+					} catch (error) {
+						await (await ctx.get(Secrets, {})).remove({ thing, token }, ctx);
+						throw error;
+					}
 					await replace(before, { ...metadata, token }, ctx);
 					tokens.set(thing, cache);
 					return null;

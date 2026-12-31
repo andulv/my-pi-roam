@@ -111,6 +111,9 @@ export class FakeGoogle {
 	#uploads = new Map<string, { about: Json; parts: Buffer[] }>();
 	revoked = false;
 	rotate = false;
+	/** Test only: simulate a Google client-secret rotation and an import while a token response is in flight. */
+	clientSecrets = new Map<string, string>();
+	beforeTokenResponse?: () => Promise<void>;
 	shared: Json[] = [];
 	/** Every request, as `<server> <tool or method>`. */
 	log: string[] = [];
@@ -123,7 +126,13 @@ export class FakeGoogle {
 		globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
 			const url = new URL(input instanceof Request ? input.url : input);
 			if (!url.hostname.endsWith("googleapis.com")) return this.#real(input, init);
-			if (url.hostname === "oauth2.googleapis.com") return this.#token(url.pathname, init?.body as URLSearchParams);
+			if (url.hostname === "oauth2.googleapis.com") {
+				const response = this.#token(url.pathname, init?.body as URLSearchParams);
+				const before = this.beforeTokenResponse;
+				delete this.beforeTokenResponse;
+				await before?.();
+				return response;
+			}
 			if (url.href === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] });
 			if (url.hostname === "www.googleapis.com") return this.#drive(url, init);
 			return this.#mcp(url.hostname.replace("mcp.googleapis.com", ""), init);
@@ -147,10 +156,11 @@ export class FakeGoogle {
 	#token(path: string, form: URLSearchParams): Response {
 		this.log.push(path === "/revoke" ? "revoke" : String(form.get("grant_type")));
 		if (path === "/revoke") return Response.json({});
-		if (form.get("client_secret") !== "s3cret") return Response.json({ error: "invalid_client" }, { status: 401 });
+		const client = String(form.get("client_id"));
+		if (form.get("client_secret") !== (this.clientSecrets.get(client) ?? "s3cret"))
+			return Response.json({ error: "invalid_client" }, { status: 401 });
 		const invalid = () => Response.json({ error: "invalid_grant" }, { status: 400 });
 		if (this.revoked) return invalid();
-		const client = String(form.get("client_id"));
 		const access = `access-${this.#next++}`;
 		const token = { access_token: access, token_type: "Bearer", expires_in: 3600 };
 		if (form.get("grant_type") === "refresh_token") {

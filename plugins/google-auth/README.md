@@ -22,7 +22,11 @@ A **Google app registration** is one named Google OAuth client, not a Google acc
 
 People with Viewer access can see client metadata and use the registration to sign in. Only admins can make a registration or import a client. The client secret goes into Pi Secrets under the registration; the saved secret is never shown. Keep the downloaded JSON out of chat and source control.
 
-**Replace JSON…** accepts the same client ID, type and mark. Replacing the file changes the registration’s revision: reconnect accounts that use it. For a different client, make another registration. Removing or disabling a registration interrupts the connections using it. To disconnect just one account, use **Disconnect** in Drive. Pi does not revoke consent at Google; removing access in your Google account can affect all your grants in that Google Cloud project.
+**Replace JSON…** updates the secret or redirect URIs without asking connected accounts to sign in again. The client ID, Web/Desktop type and AI agent setting must match. For a different client, make another registration. An unfinished sign-in must start over if you replace the file.
+
+To rotate a secret, add a new secret on the same client in Google Cloud, download the updated JSON and import it using **Replace JSON…**. Verify Drive access before retiring the old secret. Pi checks the file locally; Google checks the secret on the next renewal. If Google rejects the secret, correct the import rather than disconnecting the accounts.
+
+Removing or disabling a registration interrupts the connections using it. To disconnect just one account, use **Disconnect** in Drive. Pi does not revoke consent at Google; removing access in your Google account can affect all your grants in that Google Cloud project.
 
 ## Development
 

@@ -138,6 +138,7 @@ it("makes a marked registration in place and selects it only for agents", async 
 	await choose(CLIENT);
 	await shows("Client saved.");
 	await shows("pi.apps.googleusercontent.com");
+	await shows("Connected accounts stay signed in.");
 	await shot("1-ready");
 	await press("Done");
 	await shows("Choose a registration for the Drive view");

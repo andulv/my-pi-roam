@@ -4,7 +4,8 @@
 
 - **Breaking setup change:** Google App Registrations replaces Drive’s Google sign-in settings. Import each client JSON into a named registration and reconnect accounts. Old clients and grants are not migrated.
 - Choose a registration for the Drive view, agents or both. The view and agents use separate client IDs. Desktop clients work locally; Web clients support remote sign-in and two consent screens in one flow.
-- Drive can load without the registration plugin. Sign-in and subsequent access require an available, unchanged registration and the connecting person’s permissions.
+- Drive can load without the registration plugin. Sign-in and subsequent access require an available registration and the connecting person’s permissions.
+- Drive renews access automatically after a secret or redirect update on the same registration. Only sign-ins still in progress must restart.
 - Disconnect forgets only this account’s local grants and cached access. It leaves Google consent, registrations and other connections intact.
 
 ## [0.1.0]

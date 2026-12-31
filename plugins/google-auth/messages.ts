@@ -21,7 +21,7 @@ export const messages = authPlugin.messages({
 		importing: "Importing…",
 		importHint: "Choose the OAuth client JSON downloaded from Google Cloud. Pi stores the secret in Pi Secrets.",
 		replaceHint:
-			"Replace only with a file for this client ID. Every account using it will need to reconnect. For a different client, make another registration.",
+			"Use the same client ID and type to update the secret or redirects. Connected accounts stay signed in. Anyone signing in during the change must start again.",
 		saved: "Client saved. Choose this registration when you connect an account.",
 		tooLarge: "Choose a Google OAuth client JSON file of 32 KB or less.",
 		unreadable: "Couldn’t read the file. Download the client JSON again and retry.",
