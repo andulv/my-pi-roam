@@ -62,6 +62,16 @@
       }
     },
     {
+      "name": "catherder.openui",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/openui",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.pinned-tabs",
       "enabled": true,
       "source": {

@@ -1,0 +1,35 @@
+{
+	"name": "catherder-openui",
+	"version": "0.1.0",
+	"type": "module",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
+	"description": "Interactive cards in chat and questions that wait for your answers, from choices to multi-step forms.",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"dependencies": {
+		"@openuidev/lang-core": "1.4.3",
+		"zod": "4.6.7"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node test/run.mjs \"test/*.test.ts\"",
+		"test:page": "node test/run.mjs \"test/*.e2e.ts\""
+	},
+	"exports": {
+		"./contract": "./contract.ts"
+	}
+}

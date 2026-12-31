@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "catherder.openui",
+	"version": "0.1.0",
+	"title": "OpenUI",
+	"description": "Interactive cards in chat and questions that wait for your answers, from choices to multi-step forms.",
+	"requires": ["pi.harness", "pi.things", "pi.transcript"]
+}

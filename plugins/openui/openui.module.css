@@ -1,0 +1,363 @@
+/* Inherit the page's light/dark palette and type scale. The host already frames requests. */
+.card,
+.embedded {
+	--edge: var(--semantic-color-border-secondary);
+	--muted: var(--semantic-color-text-secondary);
+	--wash: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--accent: var(--semantic-color-text-link);
+
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	min-width: 0;
+	width: 100%;
+	box-sizing: border-box;
+	overflow-wrap: anywhere;
+	container-type: inline-size;
+	user-select: text;
+}
+.card {
+	border: 1px solid var(--edge);
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: 16px;
+}
+.stack,
+.form,
+.chart,
+.wizard,
+.options,
+.metric {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: 12px;
+}
+.stack[data-gap="s"],
+.wizard,
+.options,
+.chart {
+	gap: 8px;
+}
+.stack[data-gap="l"],
+.form {
+	gap: 18px;
+}
+.stack[data-layout="row"] {
+	flex-flow: row wrap;
+}
+.stack[data-layout="row"] > * {
+	flex: 1 1 150px;
+	min-width: 0;
+}
+.heading,
+.text[data-size="large"] {
+	font-size: 1.13em;
+	line-height: 1.4;
+}
+.group,
+.group legend,
+.text {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.group {
+	width: 100%;
+}
+.group legend {
+	width: 100%;
+}
+.stack[data-layout="row"] > .group {
+	flex-basis: 100%;
+}
+.label,
+.details summary,
+.heading,
+.row strong,
+.callout strong,
+.chart strong {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.label {
+	display: block;
+}
+.row,
+.actions,
+.chips,
+.tabs,
+.progress,
+.option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.row {
+	justify-content: space-between;
+}
+.actions,
+.chips,
+.tabs {
+	flex-wrap: wrap;
+}
+.spacer {
+	flex: 1;
+}
+.progress {
+	gap: 4px;
+}
+.progress span,
+.track {
+	border-radius: 20px;
+	background: var(--edge);
+	flex: 1;
+	height: 4px;
+}
+.progress span[data-complete="true"],
+.track span {
+	background: var(--accent);
+}
+.value,
+.recommended {
+	color: var(--accent);
+	background: color-mix(in srgb, var(--accent) 8%, transparent);
+	border-radius: 6px;
+	padding: 2px 7px;
+	white-space: nowrap;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+.recommended {
+	margin-inline-start: 6px;
+	display: inline-block;
+}
+.hint,
+.note,
+.error,
+.text[data-size="small"] {
+	color: var(--muted);
+	font: var(--semantic-typography-ui-secondary);
+}
+.note,
+.error {
+	display: block;
+	margin-top: 4px;
+}
+.error {
+	color: var(--semantic-color-text-negative);
+}
+.box,
+.option,
+.tabs button {
+	box-sizing: border-box;
+	border: 1px solid var(--edge);
+	border-radius: 8px;
+	font: inherit;
+	color: inherit;
+	padding: 9px 11px;
+	margin: 0;
+	background: transparent;
+}
+.box {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	resize: vertical;
+	min-width: 0;
+	background: var(--semantic-color-background-canvas);
+}
+.group legend + .options,
+.group legend + .chips,
+label + .box {
+	margin-block-start: 7px;
+}
+.box[aria-invalid="true"] {
+	border-color: var(--semantic-color-text-negative);
+}
+.option,
+.tabs button,
+.toggle,
+.range,
+.details summary {
+	cursor: pointer;
+}
+.option:hover,
+.tabs button:hover {
+	background: var(--wash);
+}
+.option:has(:checked),
+.tabs button[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.option {
+	align-items: baseline;
+}
+.range,
+.option input {
+	appearance: auto;
+	accent-color: var(--accent);
+	padding: 0;
+	margin: 0;
+	flex: none;
+}
+.range {
+	width: 100%;
+	height: 24px;
+	display: block;
+}
+.option input {
+	align-self: center;
+	width: 16px;
+	height: 16px;
+}
+.chips .option,
+.tabs button {
+	border-radius: 18px;
+	padding: 6px 12px;
+}
+.sr,
+.chips input {
+	position: absolute;
+	clip-path: inset(50%);
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	white-space: nowrap;
+}
+.chips .option:has(:focus-visible),
+.box:focus-visible,
+.toggle:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+.toggle {
+	appearance: none;
+	box-sizing: border-box;
+	flex: none;
+	border: 0;
+	border-radius: 99px;
+	width: 38px;
+	height: 22px;
+	padding: 3px;
+	background: var(--muted);
+	margin: 0;
+}
+.toggle::before {
+	content: "";
+	display: block;
+	border-radius: 50%;
+	width: 16px;
+	height: 16px;
+	background: var(--semantic-color-background-canvas);
+}
+.toggle:checked {
+	background: var(--accent);
+}
+.toggle:checked::before {
+	margin-inline-start: 16px;
+}
+.group:disabled {
+	opacity: 0.7;
+}
+.metric {
+	gap: 3px;
+	background: var(--wash);
+	border-radius: 10px;
+	padding: 12px;
+}
+.metric strong {
+	font-size: 1.45em;
+	line-height: 1.25;
+}
+.text,
+.passage {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.passage {
+	font: var(--semantic-typography-code-secondary);
+	max-height: 16em;
+	overflow: auto;
+	margin: 6px 0 0;
+	padding: 10px;
+	border-radius: 8px;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.callout {
+	background: color-mix(in srgb, var(--accent) 8%, transparent);
+	border-inline-start: 3px solid var(--accent);
+	padding: 10px 12px;
+	border-radius: 4px;
+}
+.callout[data-tone="success"] {
+	--accent: var(--semantic-color-text-positive);
+}
+.callout[data-tone="warning"] {
+	--accent: var(--semantic-color-text-warning);
+}
+.callout[data-tone="danger"] {
+	--accent: var(--semantic-color-text-negative);
+}
+.details {
+	border-top: 1px solid var(--semantic-color-border-secondary);
+}
+.details summary {
+	padding-block: 9px;
+}
+.details[open] {
+	padding-bottom: 9px;
+}
+.bar {
+	display: grid;
+	align-items: center;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, auto);
+	gap: 10px;
+	font-variant-numeric: tabular-nums;
+}
+.track {
+	height: 8px;
+	overflow: hidden;
+}
+.track span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+}
+.table {
+	max-width: 100%;
+	overflow-x: auto;
+}
+.table table {
+	font: inherit;
+	border-collapse: collapse;
+	width: 100%;
+	text-align: start;
+}
+.table td,
+.table th {
+	text-align: start;
+	padding: 8px;
+	border-bottom: 1px solid var(--edge);
+	min-width: 5em;
+}
+.table th {
+	background: var(--wash);
+}
+.table [data-format="number"] {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+@container (max-width: 390px) {
+	.form {
+		gap: 12px;
+	}
+	.actions {
+		gap: 4px;
+	}
+	.option {
+		padding: 8px;
+	}
+	.box {
+		font-size: 16px;
+	}
+}
