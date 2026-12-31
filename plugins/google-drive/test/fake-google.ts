@@ -1,8 +1,15 @@
 // Google as the plugin meets it: its token endpoint, its MCP servers and its Drive API, in place of `fetch` for Google's
 // hosts. As Google wants it, the MCP servers take the client for agents alone, and the Drive API here only the other.
 // No test reaches Google or needs an account.
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import type { Json } from "../json.ts";
 import { FakeDoc } from "./fake-doc.ts";
+
+// A local issuer and a matching JWKS, so sign-in goes through the real ID-token verifier.
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const header = { alg: "RS256", kid: "sample" };
+const jwk = { ...publicKey.export({ format: "jwk" }), ...header, use: "sig" };
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 export const CLIENT = JSON.stringify({
 	installed: { client_id: "pi.apps.googleusercontent.com", client_secret: "s3cret" },
@@ -94,6 +101,8 @@ export class FakeGoogle {
 	doc = new FakeDoc({ text: "Plan", named: "HEADING_1" }, { text: "We start in March." });
 	/** The account a sign-in is for, what its person ticks, and what is accepted now. */
 	email = "ann@example.com";
+	sub = "100000000000000000001";
+	agentSub?: string;
 	unticked: string[] = [];
 	accepted = new Map<string, string>();
 	/** What the Drive API moved to the trash. */
@@ -101,13 +110,13 @@ export class FakeGoogle {
 	/** Uploads under way, by their address's ID. */
 	#uploads = new Map<string, { about: Json; parts: Buffer[] }>();
 	revoked = false;
+	rotate = false;
 	shared: Json[] = [];
 	/** Every request, as `<server> <tool or method>`. */
 	log: string[] = [];
 	#real = globalThis.fetch;
-	#scopes: string[] = [];
-	/** Where the last sign-in returns to: Google takes its code only with the same address. */
-	#redirect = "";
+	#codes = new Map<string, URLSearchParams>();
+	#refresh = new Map<string, string>();
 	#next = 1;
 
 	start(): void {
@@ -115,6 +124,7 @@ export class FakeGoogle {
 			const url = new URL(input instanceof Request ? input.url : input);
 			if (!url.hostname.endsWith("googleapis.com")) return this.#real(input, init);
 			if (url.hostname === "oauth2.googleapis.com") return this.#token(url.pathname, init?.body as URLSearchParams);
+			if (url.href === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] });
 			if (url.hostname === "www.googleapis.com") return this.#drive(url, init);
 			return this.#mcp(url.hostname.replace("mcp.googleapis.com", ""), init);
 		}) as typeof fetch;
@@ -126,11 +136,11 @@ export class FakeGoogle {
 	/** What the person's browser does on Google's page: agrees, and is sent back with a code. */
 	agree(address: string): string {
 		const asked = new URL(address);
-		this.#scopes = (asked.searchParams.get("scope") ?? "").split(" ").filter((one) => !this.unticked.includes(one));
-		this.#redirect = asked.searchParams.get("redirect_uri") ?? "";
-		const back = new URL(this.#redirect);
+		const code = `code-${this.#next++}`;
+		this.#codes.set(code, asked.searchParams);
+		const back = new URL(asked.searchParams.get("redirect_uri") ?? "");
 		back.searchParams.set("state", asked.searchParams.get("state") ?? "");
-		back.searchParams.set("code", "c0de");
+		back.searchParams.set("code", code);
 		return back.href;
 	}
 
@@ -138,19 +148,59 @@ export class FakeGoogle {
 		this.log.push(path === "/revoke" ? "revoke" : String(form.get("grant_type")));
 		if (path === "/revoke") return Response.json({});
 		if (form.get("client_secret") !== "s3cret") return Response.json({ error: "invalid_client" }, { status: 401 });
-		if (this.revoked) return Response.json({ error: "invalid_grant" }, { status: 400 });
-		const access = `access-${this.#next++}`;
+		const invalid = () => Response.json({ error: "invalid_grant" }, { status: 400 });
+		if (this.revoked) return invalid();
 		const client = String(form.get("client_id"));
-		for (const [token, of] of this.accepted) if (of === client) this.accepted.delete(token);
+		const access = `access-${this.#next++}`;
+		const token = { access_token: access, token_type: "Bearer", expires_in: 3600 };
+		if (form.get("grant_type") === "refresh_token") {
+			if (this.#refresh.get(String(form.get("refresh_token"))) !== client) return invalid();
+			this.accepted.set(access, client);
+			if (this.rotate) {
+				const refresh = `refresh-${this.#next++}`;
+				this.#refresh.delete(String(form.get("refresh_token")));
+				this.#refresh.set(refresh, client);
+				return Response.json({ ...token, refresh_token: refresh });
+			}
+			return Response.json(token);
+		}
+		const code = String(form.get("code"));
+		const request = this.#codes.get(code);
+		this.#codes.delete(code);
+		const challenge = createHash("sha256")
+			.update(String(form.get("code_verifier")))
+			.digest("base64url");
+		if (
+			!request ||
+			client !== request.get("client_id") ||
+			request.get("redirect_uri") !== form.get("redirect_uri") ||
+			request.get("code_challenge_method") !== "S256" ||
+			request.get("code_challenge") !== challenge ||
+			!request.get("nonce")
+		)
+			return invalid();
 		this.accepted.set(access, client);
-		const claims = Buffer.from(JSON.stringify({ email: this.email })).toString("base64url");
-		const first = form.get("grant_type") === "authorization_code";
-		if (first && form.get("redirect_uri") !== this.#redirect)
-			return Response.json({ error: "redirect_uri_mismatch" }, { status: 400 });
+		const refresh = `refresh-${this.#next++}`;
+		this.#refresh.set(refresh, client);
+		const now = Math.floor(Date.now() / 1000);
+		const claims = {
+			iss: "https://accounts.google.com",
+			aud: client,
+			sub: client === VIEW ? this.sub : (this.agentSub ?? this.sub),
+			nonce: request.get("nonce"),
+			email: this.email,
+			email_verified: true,
+			iat: now,
+			exp: now + 3600,
+		};
+		const payload = `${encode(header)}.${encode(claims)}`;
+		const signature = sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url");
+		const scopes = (request.get("scope") ?? "").split(" ").filter((one) => !this.unticked.includes(one));
 		return Response.json({
-			access_token: access,
-			expires_in: 3600,
-			...(first ? { refresh_token: "refresh", id_token: `x.${claims}.x`, scope: this.#scopes.join(" ") } : {}),
+			...token,
+			refresh_token: refresh,
+			id_token: `${payload}.${signature}`,
+			scope: scopes.join(" "),
 		});
 	}
 

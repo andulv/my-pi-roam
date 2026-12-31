@@ -1,11 +1,10 @@
 // Google's Drive API, for what a person does in the Drive view. Agents never come this way: Google wants them on its
 // MCP servers (`mcp.ts`), with a client of their own.
 import { isRecord, type Json, text } from "./json.ts";
-import { GoogleProblem } from "./oauth.ts";
 
 /** Google didn't take the token. Nothing was done. */
 export class Unauthorized extends Error {}
-export class DriveProblem extends GoogleProblem {}
+export class DriveProblem extends Error {}
 
 const API = "https://www.googleapis.com/drive/v3/";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";

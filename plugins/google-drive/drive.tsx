@@ -1,7 +1,6 @@
 // Google Drive beside the chat: the tree, a folder's files, a file in Google's own editor, and its name for the message.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ChevronLeftIcon,
@@ -13,17 +12,15 @@ import {
 	type RouteShape,
 	SettingsIcon,
 	type ThingViewProps,
-	useLinks,
 	useMessages,
 	usePageSlot,
 	useSheet,
-	useWorkspace,
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileActs, useActs } from "./acts.tsx";
-import { AccountSettings, Ask, Connect } from "./connect.tsx";
+import { AccountSettings, Ask } from "./connect.tsx";
 import type { AccountKind, File } from "./contract.ts";
 import { FolderView } from "./folder.tsx";
 import css from "./google.module.css";
@@ -38,7 +35,9 @@ import { AllowMore, useWork } from "./work.tsx";
 type Props = ThingViewProps<typeof AccountKind, readonly ["info"], File | undefined>;
 
 /** The file open in the view, for the composer beside it. */
-const Open = plugin("catherder.google-drive").pageSlot<{ title: string; url: string } | null>("open", { initial: null });
+const Open = plugin("catherder.google-drive").pageSlot<{ title: string; url: string } | null>("open", {
+	initial: null,
+});
 
 const NATIVE = "application/vnd.google-apps.";
 /** A file as an address names it: by its ID alone. */
@@ -63,41 +62,25 @@ export const DriveRoute: RouteShape<File | undefined> = {
 		file ? [file.mimeType.startsWith(NATIVE) ? file.mimeType.slice(NATIVE.length) : "file", file.id] : [],
 };
 
-export function Drive({ held, route, thing }: Props) {
-	const { access, client, ready, status, view } = held.data.info;
+export function Drive({ held, route, thing, workspace }: Props) {
+	const { access, status, view } = held.data.info;
 	const { t } = useMessages(messages);
-	if (!ready && view === "off")
+	// With no separate grant for the view, use what agents have.
+	const noDrive = view === "off" && status === "connected" && !access.includes("drive");
+	if (view === "off" ? status !== "connected" || noDrive : view !== "connected")
 		return (
 			<div className={css.start}>
-				<p>{t("notReady")}</p>
-				<OpenSetup client={client} />
+				{noDrive && <p>{t("noDrive")}</p>}
+				<AccountSettings
+					held={held}
+					readOnly={false}
+					thing={thing}
+					workspace={workspace}
+					{...(noDrive ? { wanted: "drive" as const } : {})}
+				/>
 			</div>
 		);
-	// Until the view has a client of its own, it makes do with what agents have.
-	if (view === "off" ? status !== "connected" || !access.includes("drive") : view !== "connected")
-		return (
-			<div className={css.start}>
-				{view === "off" && status === "connected" && <p>{t("noDrive")}</p>}
-				<Connect held={held} thing={thing} />
-			</div>
-		);
-	return <Browser held={held} route={route} thing={thing} />;
-}
-
-/** The way to the Pi's client, for whoever can open Pi itself. */
-function OpenSetup({ client }: { readonly client: ThingId }) {
-	const { t } = useMessages(messages);
-	const links = useLinks();
-	const hold = useWorkspace(PI_WORKSPACE, ["info"]);
-	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
-	if (!info?.present) return null;
-	return (
-		<Button
-			onClick={() => links.open({ kind: "thing", workspace: info.workspace, thing: client }, { kind: "settings" })}
-		>
-			{t("openSetup")}
-		</Button>
-	);
+	return <Browser held={held} route={route} thing={thing} workspace={workspace} />;
 }
 
 /** Lets the view reach over the padding around it: Pi's page and a pane each have their own. */
@@ -124,7 +107,7 @@ function useWholePlace() {
 /** The one sheet of this view. */
 const NEW = "new";
 
-function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">) {
+function Browser({ held, route, thing, workspace }: Props) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
@@ -363,6 +346,7 @@ function Browser({ held, route, thing }: Pick<Props, "held" | "route" | "thing">
 								held={held}
 								readOnly={false}
 								thing={thing}
+								workspace={workspace}
 								{...(wanted ? { wanted } : {})}
 							/>
 						)}

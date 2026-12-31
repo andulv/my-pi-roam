@@ -13,7 +13,7 @@ cd /my-pi-roam
 python3 scripts/install.py --apply
 ```
 
-This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 13 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
+This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 14 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
 
 ### Finish setup with a welcome session
 
@@ -29,12 +29,12 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 13 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting and Session Content work automatically. Pin Chat with the pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 14 plugins are enabled. Chat Bylines, Compact Layout, Document Typography, Response Formatting and Session Content work automatically. Pin Chat with the pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
 > - **IMAP Mailboxes:** Settings → + New → Mailbox. Enter IMAP details in the form or choose Microsoft sign-in. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
-> - **Google Drive:** an admin sets up an OAuth client in Global → Settings → Things → Google sign-in. Then choose + New → Google account in your workspace and approve the access you need.
+> - **Google Drive:** choose **+ New → Google account**. Select or add a named Google app registration for the Drive view, agents, or both. Admins can share registrations at Global or keep them in a private workspace.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
 > - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.
 >
@@ -51,6 +51,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
 | [Compact Layout](plugins/compact-layout/) | Adjusts horizontal pane spacing. Choose 0–16 px in Your settings → Preferences → Appearance → Pane inset (default 4 px). |
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
+| [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
 | [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with optional folder creation, moves and Trash. |
 | [Pinned Tabs](plugins/pinned-tabs/) | Keeps Chat visible while opening content from the sidebar. |
@@ -69,7 +70,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 
 ## Authentication
 
-How the IMAP Mailboxes and Google Drive plugins identify Pi at Microsoft and Google — the app registrations, the Global things that hold them, each person's grant, what happens at sign-in, and every way Google allows a mailbox to be reached — is in [docs/AUTH.md](docs/AUTH.md).
+See [authentication](docs/AUTH.md) for provider setup and [app registrations](docs/APP-REGISTRATIONS.md) for the architecture. Google Drive uses [Google App Registrations](plugins/google-auth/) for sign-in. After upgrading from the former Global **Google sign-in**, import your client JSON into new registrations and connect each account again. Disconnect in Pi forgets only that account’s local grants.
 
 ## Maintaining the plugin list
 

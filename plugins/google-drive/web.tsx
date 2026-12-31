@@ -1,8 +1,8 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { KeyIcon, pageHold, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { pageHold, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { AccountSettings, Ask, Setup } from "./connect.tsx";
-import { AccountKind, Approval, ClientKind, DriveView } from "./contract.ts";
+import { AccountSettings, Ask } from "./connect.tsx";
+import { AccountKind, Approval, DriveView } from "./contract.ts";
 import { Drive, DriveRoute, OpenFile } from "./drive.tsx";
 import { DriveIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
@@ -26,13 +26,6 @@ export default defineFacet((_host, self) => {
 			},
 		],
 		settings: { component: AccountSettings, read: ["info"] },
-	});
-	thingPage(self, ClientKind, {
-		title: messages.message("client"),
-		icon: KeyIcon,
-		configuration: true,
-		views: [],
-		settings: { component: Setup, read: ["client", "view"] },
 	});
 	requestForm(self, Approval, ({ answer, canAnswer, decline, input, pending, status }) => (
 		// The card around it says the question already.

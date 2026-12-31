@@ -1,0 +1,253 @@
+// A real Drive account, including cached access, must depend on the authorizing person's continued Use of the
+// registration. Drive must also be installable without the registration provider.
+import assert from "node:assert/strict";
+import { mkdir, symlink } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
+import { Registration } from "catherder-google-auth/contract";
+import { AccountKind } from "../contract.ts";
+import { CLIENT, webClient } from "./fake-google.ts";
+import { AUTH, type Pi, startPi } from "./pi.ts";
+
+type Held = ReturnType<Pi["hold"]>;
+const browse = (ref: Held) => ref.browse!({ folder: "root" }, context);
+
+async function denied(p: Pi, ref: Held) {
+	p.google.log = [];
+	const result = await browse(ref);
+	assert.match(result.kind === "failed" ? result.text : "", /registra|reconnect|connect .*again/i);
+	assert.deepEqual(p.google.log, [], "no retry, renewal or use of the cached token");
+}
+
+describe("the registration behind a grant", () => {
+	it("leaves Drive usable without Google App Registrations, but offers no sign-in", async (t) => {
+		const p = await startPi([]);
+		t.after(p.close);
+		const ref = p.hold(await p.account());
+		await until(ref.state, (s) => s.kind === "live", within("Drive without registrations", context));
+		const { available, choices } = await ref.registrations!({}, context);
+		assert.deepEqual([available, choices], [false, []]);
+		assert.deepEqual(ref.info!.value, { email: "", access: [], status: "new", view: "off" });
+		await assert.rejects(p.connect(ref, ["drive"], { agents: await p.account(), view: "" }), /registration/i);
+		assert.deepEqual(p.google.log, []);
+	});
+
+	it("doesn't mistake a picker ID for permission, a registration or a matching mark", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const thing = await p.account();
+		const ref = p.hold(thing);
+		const { agents, view } = await p.setUpBoth();
+		await assert.rejects(p.connect(ref, ["drive"], { agents: thing, view: "" }), /registration/i);
+		await assert.rejects(p.connect(ref, ["drive"], { agents: view, view: "" }), /agent|mark/i);
+		await assert.rejects(p.connect(ref, [], { agents: "", view: agents }), /agent|mark/i);
+		assert.deepEqual(p.google.log, []);
+	});
+
+	it("refuses a different client or purpose on a bound registration", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected();
+		const registration = p.registration(agents);
+		await until(registration.state, (s) => s.kind === "live", within("the registration", context));
+		const set = (file: string, agentMarked: boolean) =>
+			registration.setClient!({ file: new TextEncoder().encode(file), agentMarked }, context);
+		assert.ok((await set(webClient(p.callback), true)).error);
+		assert.ok((await set(CLIENT, false)).error);
+		assert.equal(registration.clientId!.value, "pi.apps.googleusercontent.com");
+		assert.equal(registration.agentMarked!.value, true);
+		assert.equal((await browse(ref)).kind, "files");
+	});
+
+	it("refuses conflicting marks across two registrations even on concurrent imports", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const a = p.registration(await p.makeRegistration("People"));
+		const b = p.registration(await p.makeRegistration("Agents"));
+		for (const ref of [a, b]) await until(ref.state, (s) => s.kind === "live", within("registration", context));
+		const answers = await Promise.all(
+			[a, b].map((ref, i) =>
+				ref.setClient!({ file: new TextEncoder().encode(CLIENT), agentMarked: i === 1 }, context),
+			),
+		);
+		assert.equal(answers.filter((a) => !a.error).length, 1);
+		assert.match(answers.find((a) => a.error)!.error, /different Google client IDs/);
+		assert.equal([a, b].filter((ref) => ref.clientId!.value).length, 1);
+	});
+
+	it("does not adopt a completed consent after Disconnect", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref } = await p.connected(["drive"]);
+		const { attempt } = await p.authorize(ref, ["docs"]);
+		await ref.disconnect!({}, context);
+		await assert.rejects(ref.finishSignIn!({ attempt }, context), /changed|again/i);
+		assert.deepEqual(ref.info!.value, { email: "", access: [], status: "new", view: "off" });
+		assert.ok(!p.google.log.includes("revoke"));
+	});
+
+	it("renews a valid grant after restart without a signed-in person, but never borrows the view grant", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { thing } = await p.connectedBoth(["drive"]);
+		const restarted = await p.server.restart(context);
+		t.after(() => restarted.close(context));
+		p.google.log = [];
+		await restarted.host.root(async (ctx) => {
+			const held = await ctx.get(AccountKind.contract, { workspace: p.pi, thing });
+			assert.equal((await held.look!({ service: "drive", tool: "search_files", args: {} }, ctx)).kind, "done");
+			await assert.rejects(held.browse!({ folder: "root" }, ctx), /people only|forbidden/i);
+			const refused = await held.look!({ service: "docs", tool: "read_doc", args: {} }, ctx);
+			assert.match(refused.kind === "failed" ? refused.text : "", /access to that service/i);
+		}, context);
+		assert.equal(p.google.log.filter((one) => one === "refresh_token").length, 1);
+		assert.ok(!p.google.log.some((one) => one === "docs read_doc" || one.startsWith("api ")));
+	});
+
+	it("rejects a replaced client secret on cache hits and after a restart with no person signed in", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents, thing } = await p.connected(["drive"]);
+		assert.equal((await browse(ref)).kind, "files");
+		const registration = p.registration(agents);
+		await until(registration.state, (s) => s.kind === "live", within("the registration", context));
+		const file = new TextEncoder().encode(CLIENT.replace("s3cret", "changed"));
+		assert.equal((await registration.setClient!({ file, agentMarked: true }, context)).error, "");
+		await denied(p, ref);
+		const restarted = await p.server.restart(context);
+		t.after(() => restarted.close(context));
+		const result = await restarted.host.root(async (ctx) => {
+			const held = await ctx.get(AccountKind.contract, { workspace: p.pi, thing });
+			return held.look!({ service: "drive", tool: "search_files", args: {} }, ctx);
+		}, context);
+		assert.match(result.kind === "failed" ? result.text : "", /registration changed/i);
+		assert.ok(!p.google.log.includes("refresh_token"));
+		assert.ok(!p.google.log.includes("drive search_files"));
+	});
+
+	it("checks Use at every call against the person who authorized, not the current caller", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const agents = await p.setUp();
+		const account = await p.account();
+		const bo = await person(p.server, { name: "Bo", in: [p.pi], role: "viewer" }, context);
+		const client = await p.server.client(bo, context);
+		const store = await thingsStore(p.server.host, context);
+		const role = (thing: ThingId, role: "none" | "admin") =>
+			store.setRole(
+				{
+					workspace: p.pi,
+					thing,
+					party: { kind: "person", person: bo.person },
+					role,
+					source: { kind: "manual" },
+					by: { kind: "person", person: p.ann.person },
+				},
+				context,
+			);
+		await role(account, "admin");
+		const his = p.hold(account, client);
+		const held = client.hold(Registration.contract, { workspace: p.pi, thing: agents }, context);
+		await until(held.state, (s) => s.kind === "live", within("Bo can use the registration", context));
+		assert.equal(held.setClient, undefined);
+		const selection = { agents, view: "" };
+		await p.connect(his, ["drive"], selection, client);
+		const owner = p.hold(account);
+		await until(owner.state, (s) => s.kind === "live", within("owner", context));
+		assert.equal((await browse(owner)).kind, "files");
+		assert.ok(p.google.accepted.size);
+		// Without Manage on the account the original delegation cannot be used, not even by another admin.
+		await role(account, "none");
+		await until(his.state, (s) => s.kind === "failed", within("Bo lost Manage", context));
+		await denied(p, owner);
+		await role(account, "admin");
+		await until(his.state, (s) => s.kind === "live", within("Bo regained Manage", context));
+		assert.equal((await browse(owner)).kind, "files");
+		const { attempt } = await p.authorize(his, ["docs"], selection, client);
+		await role(agents, "none");
+		await until(held.state, (s) => s.kind === "failed", within("Bo lost Use", context));
+		assert.deepEqual((await his.registrations!({}, context)).choices, []);
+		await assert.rejects(his.finishSignIn!({ attempt }, context), /registration|permission/i);
+		assert.deepEqual(his.info!.value.access, ["drive"]);
+		await denied(p, owner);
+		await assert.rejects(p.connect(his, ["drive"], selection, client), /registration|permission/i);
+	});
+
+	it("won't use a cached credential after registration deletion", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected();
+		assert.equal((await browse(ref)).kind, "files");
+		const store = await thingsStore(p.server.host, context);
+		await store.remove({ workspace: p.pi, thing: agents }, context);
+		await denied(p, ref);
+	});
+
+	it("uses a private project's registration there without offering it on a Global account", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const agents = await p.setUp();
+		const thing = await p.account();
+		const workspace = await p.project(p.server.home);
+		const store = await thingsStore(p.server.host, context);
+		await store.setPrivate({ workspace, private: true }, context);
+		for (const id of [agents, thing]) await store.move({ from: p.pi, workspace, thing: id }, context);
+		const global = p.hold(await p.account());
+		await until(global.state, (s) => s.kind === "live", within("Global account", context));
+		assert.deepEqual((await global.registrations!({}, context)).choices, []);
+		await assert.rejects(p.connect(global, ["drive"], { agents, view: "" }), /registration|permission/i);
+		const local = p.client.hold(AccountKind.contract, { workspace, thing }, context);
+		await p.connect(local, ["drive"], { agents, view: "" });
+		assert.equal((await browse(local)).kind, "files");
+	});
+
+	it("won't use an archived registration or one moved out of reach", async (t) => {
+		const p = await startPi();
+		t.after(p.close);
+		const { ref, agents } = await p.connected();
+		assert.equal((await browse(ref)).kind, "files");
+		const store = await thingsStore(p.server.host, context);
+		const workspace = await p.project(p.server.home);
+		await store.move({ from: p.pi, workspace, thing: agents }, context);
+		await store.setPrivate({ workspace, private: true }, context);
+		await denied(p, ref);
+		await store.setArchived({ parent: p.pi, workspace, archived: true }, context);
+		await denied(p, ref);
+	});
+
+	it("keeps accounts visible but blocks cached access when the provider is disabled", async (t) => {
+		// Plugins listed in testServer's options are required. Install this one as a user plugin instead.
+		const p = await startPi([]);
+		t.after(p.close);
+		await mkdir(p.server.userRoot, { recursive: true });
+		await symlink(AUTH, join(p.server.userRoot, "google-auth"), "dir");
+		await p.server.apply(context);
+		const { ref } = await p.connected();
+		assert.equal((await browse(ref)).kind, "files");
+		const { plugins } = (await p.server.host.registry(ServerRuntime, context)).value;
+		const switchAuth = async (on: boolean) => {
+			const result = await plugins.change(
+				{ kind: "switch", request: { plugins: ["catherder.google-auth"], on } },
+				context,
+			);
+			assert.equal(result.kind, "delivered", JSON.stringify(result));
+		};
+		await switchAuth(false);
+		const { available, choices, problem } = await ref.registrations!({}, context);
+		assert.deepEqual([available, choices], [false, []]);
+		assert.ok(problem);
+		assert.equal(ref.info!.value.email, "ann@example.com");
+		await denied(p, ref);
+		await switchAuth(true);
+		assert.equal((await ref.registrations!({}, context)).available, true);
+		assert.equal((await browse(ref)).kind, "files");
+		assert.equal(
+			p.google.log.filter((one) => one === "refresh_token").length,
+			1,
+			"new generation, not cached access",
+		);
+	});
+});

@@ -32,6 +32,16 @@
       }
     },
     {
+      "name": "catherder.google-auth",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/google-auth",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.google-drive",
       "enabled": true,
       "source": {

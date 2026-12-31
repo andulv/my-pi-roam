@@ -33,28 +33,22 @@ const ServiceName = oneOf(...SERVICE_NAMES);
 export const Use = oneOf("agents", "view");
 export type Use = Static<typeof Use>;
 
-/** The OAuth clients this Pi signs in with, for all accounts: the one for agents, and the Drive view's. */
-export const ClientKind = googlePlugin.thing("client", {
-	version: 1,
-	state: { client: str(), view: str() },
-	methods: { setClient: method(obj({ file: str({ max: 10_000 }), use: Use }), obj({ error: str() })) },
-	ticks: {
-		read: { label: messages.message("read"), atLeast: viewer, gives: ["client", "view"] },
-		manage: { label: messages.message("manage"), atLeast: admin, for: "people", gives: ["read", "setClient"] },
-	},
-	seed: { name: "Google sign-in", input: {} },
+const Registrations = obj({
+	available: bool(),
+	choices: arr(obj({ id: ThingId, name: str(), clientId: str(), agentMarked: bool(), web: bool() })),
+	agents: str(),
+	view: str(),
+	problem: str(),
 });
+export type Registrations = Static<typeof Registrations>;
 
 const Info = obj({
 	email: str(),
 	access: arr(AccessName),
 	/** What agents have. `expired`: Google no longer accepts the sign-in. */
 	status: oneOf("new", "connected", "expired"),
-	/** What the Drive view has for itself; `off`: this Pi has no client for it, so it makes do with what agents have. */
-	view: oneOf("off", "new", "connected", "expired"),
-	/** The Pi's sign-in clients, and whether the one for agents is set up. */
-	client: ThingId,
-	ready: bool(),
+	/** What the Drive view has for itself; `off`: no view grant, so it makes do with what agents have. */
+	view: oneOf("off", "connected", "expired"),
 });
 export type Info = Static<typeof Info>;
 
@@ -109,9 +103,6 @@ const Upload = obj({
 /** What the upload's address answers. */
 export type Uploaded = { readonly kind: "file"; readonly file: File } | Static<typeof Ask> | Static<typeof Failed>;
 export const UPLOAD_PATH = googlePlugin.route("upload");
-/** Where Google sends the browser between two sign-ins in a row. The first one's client has it registered. */
-export const NEXT_PATH = googlePlugin.route("next");
-
 export { DRIVES, SHARED } from "./services.ts";
 
 export const AccountKind = googlePlugin.thing("account", {
@@ -155,7 +146,11 @@ export const AccountKind = googlePlugin.thing("account", {
 		look: method(Call, Round),
 		change: method(Call, Round),
 		/** `access`: for agents. The Drive view is signed in along with them where it needs it. */
-		startSignIn: method(obj({ method: str(), access: arr(AccessName) }), AttemptId),
+		registrations: method(obj({}), Registrations),
+		startSignIn: method(
+			obj({ method: str(), access: arr(AccessName), agents: str({ max: 128 }), view: str({ max: 128 }) }),
+			AttemptId,
+		),
 		finishSignIn: method(obj({ attempt: AttemptId })),
 		disconnect: method(obj({})),
 	},
@@ -174,7 +169,7 @@ export const AccountKind = googlePlugin.thing("account", {
 			label: messages.message("manage"),
 			atLeast: admin,
 			for: "people",
-			gives: ["write", "startSignIn", "finishSignIn", "disconnect"],
+			gives: ["write", "registrations", "startSignIn", "finishSignIn", "disconnect"],
 		},
 	},
 });

@@ -1,14 +1,14 @@
 # Authentication in CatHerder plugins: Microsoft and Google
 
-> Baseline before the Google registration refactor. [Approved architecture](APP-REGISTRATIONS.md) supersedes the Google registration, setup and revocation descriptions below: shared Google app registrations, no legacy migration, and Disconnect local to one Drive account.
+> See [Google client setup](../plugins/google-auth/) and [Drive authorization](../plugins/google-drive/). The former Global Google sign-in slots and grants are not migrated. Re-import the JSON for each client and connect each account again.
 
-How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). The Gmail part describes the agreed plan (`plugins/imap-mailboxes/GMAIL-PLAN.md`), which is not implemented yet; the Microsoft and Drive parts describe what runs today.
+How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes`, `plugins/google-auth` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). The Gmail part describes the agreed plan (`plugins/imap-mailboxes/GMAIL-PLAN.md`), which is not implemented yet; the Microsoft and Drive parts describe what runs today.
 
 ## 1. Two layers, kept apart
 
 | Layer | What it is | Where it lives | Who touches it |
 | --- | --- | --- | --- |
-| **App registration** | Pi's own identity at the provider: a client ID and client secret (Microsoft: an Entra *application registration*; Google: a Cloud *project* containing one or more *OAuth clients*). Contains no user data. | One **Global** configuration thing per plugin, created (seeded) by the plugin; the secret in Pi Secrets under that thing. | Pi administrators (the thing's Manage tick). |
+| **App registration** | Pi’s identity at the provider, not authorization to access a user’s data. | Microsoft Mail uses one seeded Global thing. Each Google OAuth client is one named registration at Global, a project or a private place. Secrets are stored under the registration in Pi Secrets. | A person with Manage on the registration. |
 | **User grant** | One person's consent that Pi may act as them: a long-lived **refresh token** (vault) and short-lived **access tokens** (server memory). | Under the thing that uses it: a **Mailbox**, or a **Google account**. | The person who signed in, through that thing's sign-in form; an admin of the thing can disconnect it. |
 
 A registration alone gives nobody access. Access exists only where a person signed in, and it lives with the thing they signed in to, so *where that thing is made* decides who in Pi gets the data (Global: every session; a project: that project; a private place: the people given a role there).
@@ -17,26 +17,25 @@ A registration alone gives nobody access. Access exists only where a person sign
 
 | Thing (name in Settings) | Kind | Plugin | Made | Holds | Ticks |
 | --- | --- | --- | --- | --- | --- |
-| **Microsoft Mail sign-in** | `catherder__imap_mailboxes__microsoft` | IMAP Mailboxes | Global, seeded, once per Pi | One Entra app: client ID + client secret (secret in the vault) | read (client ID); manage (verify and save the app) |
-| **Mailbox** | `catherder__imap_mailboxes__mailbox` | IMAP Mailboxes | anywhere, one per mail account | One account's connection — a password, a Microsoft grant, or (planned) a Google grant — plus its own Maildir and Notmuch index | read (search, open, download); organize (move, trash, folders, mark read); manage (configure, sign in, refresh) |
-| **Google sign-in** | `catherder__google_drive__client` | Google Drive | Global, seeded, once per Pi | Up to two Google clients of one project: the one for **agents** and the one for the Drive **view** (secrets in the vault) | read (client IDs); manage (enter or replace a client) |
-| **Google account** | `catherder__google_drive__account` | Google Drive | anywhere, one per Google account | That account's grants: what agents have (the scopes ticked) and, where the view has a client, the view's own grant | read (browse, find); write (create, change, upload); manage (connect, add access, disconnect) |
-| **Google Mail sign-in** (planned) | IMAP Mailboxes | IMAP Mailboxes | Global, seeded | Mail's own Google client(s): a Desktop or Web client JSON, possibly another client of the same project | read; manage (import a client) |
+| **Microsoft Mail sign-in** | `catherder.imap-mailboxes.microsoft` | IMAP Mailboxes | Global, seeded, once per Pi | One Entra app: client ID + client secret (secret in the vault) | read (client ID); manage (verify and save the app) |
+| **Mailbox** | `catherder.imap-mailboxes.mailbox` | IMAP Mailboxes | anywhere, one per mail account | One account's connection — a password, a Microsoft grant, or (planned) a Google grant — plus its own Maildir and Notmuch index | read (search, open, download); organize (move, trash, folders, mark read); manage (configure, sign in, refresh) |
+| **Google app registration** | `catherder.google-auth.registration` | Google App Registrations | where shared | One Web or Desktop OAuth client, marked for agents or not | read; use (via a consumer); manage (import client JSON) |
+| **Google account** | `catherder.google-drive.account` | Google Drive | anywhere, separate grants per instance | That account's grants: what agents have (the scopes ticked) and, where the view has a client, the view's own grant | read (browse, find); write (create, change, upload); manage (connect, add access, disconnect) |
 
 Notes:
 
 - "Installs a thing" means the plugin *seeds* one Global configuration thing with a fixed name, and *offers* the other kinds for people to make where they should apply.
 - The Drive **Google account** thing is a connected account, not only a viewer: its page is the Drive browser, and agents on its path get its tools. The Mailbox thing is likewise one account's mailbox, with its own local copy of the mail.
-- Mail will own its Google registration rather than read Drive's. The two plugins may use the same Google project; what is duplicated is the client JSON in Pi's vault, not the registration at Google. A grant is per client, so a person who has Drive connected signs in once more for mail.
+- Mail will use the same Google backend as Drive, not a second copy of the client JSON. An eligible unmarked registration can serve both, with independent grants.
 
 ## 3. What happens when a person connects
 
-Both plugins use Pi's shared sign-in machinery (`pi.auth`): the form, the attempt, the browser return and the one-time hand-over to the vault. The provider-specific code sits in each plugin.
+Both plugins use Pi's shared sign-in machinery (`pi.auth`): the form, the attempt, the browser return and the one-time hand-over to the vault. Microsoft is still implemented in Mail. Google OAuth is implemented in Google App Registrations; Drive starts the flow and owns the grant.
 
 1. A human with **Manage** on the thing presses **Sign in with Microsoft/Google**. The server starts a sign-in *attempt* for that person, bound to the flow, the thing and what inside the thing it is for. One attempt per person at a time; it may take ten minutes; leaving the form cancels it.
 2. The server builds the provider's authorization request: client ID, a random `state`, a PKCE challenge (S256), a nonce, the scopes, and Pi's own callback address — `/x/pi.auth/callback` on the origin the page was opened from (a loopback `http://localhost:<port>` page, or an `https://` host). The browser opens it.
-3. The person signs in at the provider and consents. The browser is sent back to Pi's callback with a one-time **code**. Where the provider cannot return to Pi by itself (no registered address), the person pastes the address the browser ended on.
-4. The server exchanges the code at the provider's token endpoint, over TLS, with the client secret and the PKCE verifier, and receives an **access token**, a **refresh token** and an **ID token**. Microsoft checks the signed ID token (issuer, audience, expiry, nonce) and binds the mailbox to tenant + object ID. Drive today reads only the `email` claim of the ID token Google returned (no nonce or `sub` check); the Gmail plan binds to the stable `sub` (and the verified address). A reconnect as a different account is refused.
+3. The person signs in and consents. The provider sends a one-time code to Pi’s callback. For Google, Web clients require the exact registered callback. Desktop clients use Pi’s HTTP loopback address. An unrelated callback address is never substituted.
+4. Pi exchanges the code with the provider over TLS using the secret and PKCE verifier, then verifies the signed ID token, issuer, audience, expiry and nonce. Microsoft binds to tenant + object ID. Google checks verified email and stable `sub`, including equality across both Drive rounds and on reconnect.
 5. The attempt's result is *adopted* once, by the person who signed in, for that flow and thing. The refresh token goes to Pi Secrets under the thing; only an opaque vault reference and non-secret settings are stored on the thing. Access tokens stay in server memory and are renewed shortly before they expire, under the thing's lock.
 6. For mail, the access token is the IMAP password: mbsync authenticates with SASL **XOAUTH2** (`AuthMechs XOAUTH2`) and receives the token over a private inherited file descriptor (`PassCmd "cat <&3"`), never through argv, a file or an environment variable. The IMAP process never sees the refresh token or the client secret.
 7. For a password, the login is checked with a folder listing (`mbsync -l`) before a saved connection is replaced; a failed check leaves the old connection and the local mail intact. A Microsoft sign-in is adopted without that check today (its first sync is the check); the Gmail plan checks the login with the candidate access token before committing.
@@ -45,7 +44,7 @@ What differs in practice between the two providers:
 
 | | Microsoft | Google |
 | --- | --- | --- |
-| Registration unit | one application = one client ID | one project = several clients |
+| Registration unit | one application = one client ID | one OAuth client = one registration; a project can have several |
 | Client secret | a *value* with an expiry (at most 24 months); rotate before it ends | shown once at creation; no expiry; rotate on disclosure (two secrets at a time) |
 | Refresh token on renewal | replaced by a new one each time; Mail stores it | usually none returned; the stored one stays |
 | Grant dies when | revoked, or the refresh token is unused for long (default 90 days) | revoked, password changed, 6 months unused, Testing status (7 days), too many tokens, or a Workspace policy |
@@ -88,8 +87,8 @@ Verification (brand, sensitive and restricted scopes, security assessment) is wh
 
 - A grant belongs to one user, one client and one project. It is created by consent, with `access_type=offline` and `prompt=consent` so that a refresh token is issued every time (Google issues one only at first consent otherwise).
 - The **access token** lives about an hour; the **refresh token** until: the user revokes access (at Google or through the API), the user changes their Google password while the grant has Gmail scopes, six months of non-use, Testing status (7 days), too many live tokens (100 per account per client; the oldest stop), or a Workspace administrator's policy.
-- **Revocation is project-wide.** `https://oauth2.googleapis.com/revoke` "removes all OAuth 2.0 scopes previously granted to a project, invalidating any issued access or refresh tokens for all clients registered under that project". Drive's Disconnect calls it; a mail grant in the same project would end with it. Mail therefore never calls it: removing a Gmail mailbox is a local removal.
-- Grants are per client: a person with Drive connected and a Mail client in the same project signs in twice, once per client; Google's account chooser makes the second one a click.
+- **Revocation at Google is project-wide** for a user. Drive’s Disconnect never calls `/revoke`: it clears only this account’s local grants and cache. It leaves other accounts and the registration alone. Removing a registration is not a Google revocation either.
+- Reusing a client does not reuse a grant in Pi. Each consumer and each account instance authorizes and keeps its own grant.
 
 ### 5.4 Scopes that matter here
 
@@ -105,21 +104,21 @@ The IMAP scope is restricted, and Google's verification FAQ says to request it o
 
 ### 5.5 How Drive uses this today
 
-- **Google sign-in** holds up to two clients of the project. The **agents client** (Desktop app on localhost, or Web application on a public host) is marked for AI agents: Google's MCP servers for Drive, Docs, Sheets and Slides accept only a marked client. Without a view client, the Drive browser goes through those servers too, within their limits.
-- The **view client** (Web application, unmarked, with `/x/pi.auth/callback` and the plugin's `next` path registered) lets the Drive browser use the Drive REST API directly: files of any size, Undo for the trash, no questions. Where it exists, connecting an account covers both clients in one go: the browser returns from the first round to a Pi address that leads straight to the second round's page.
-- Each **Google account** thing stores two grants: the agents' (with the scopes the person ticked) and the view's. Both are renewed through the same in-memory token cache; when Google refuses a grant it is marked expired and the Settings page offers to connect again.
+- One named registration per client. The agent client must be marked in Google Cloud and in Pi. Without an independent view grant the browser uses the access granted to the MCP tools. An unmarked view grant on its own gives no agent access.
+- The **view client** is unmarked and used only for human Drive API access. To chain two Web clients, register `/x/pi.auth/callback` for both and `/x/catherder.google-auth/next` for the view. Without this extra redirect the person signs in for each purpose in turn.
+- Each **Google account** may store an agent grant, a view grant, or both. Each request checks the registration’s revision, purpose and client ID, the authorizing person’s Manage on the account and Use on the registration, even with a cached token. A transient failure is not a revoked grant. In Settings, reconnect after rotation or an expired grant.
 - From 1 February 2027 Google's Workspace AI Tools Addendum requires tools driven by an AI model — or systematically retrieving data for AI indexing or querying — to use Google's MCP servers, except where a Workspace administrator certifies internal use; it also forbids retaining user data after the tool is disconnected. The Addendum is scoped by API and service, not by the end user's account type, so a `@gmail.com` address is no exemption. Drive's agents already go through the MCP servers for this reason.
 
 ## 6. Every way Google lets a mailbox be reached
 
 | Path | Registration | Setup for the Pi owner | Permission | Lifetime | Status in Mail |
 | --- | --- | --- | --- | --- | --- |
-| **OAuth · Personal project** | yes (one page: project + client) | prefilled onboarding link, download JSON, import under Google Mail sign-in | `https://mail.google.com/` | long-lived; dies on revocation, password change, 6 months idle | planned: the default for one personal account |
+| **OAuth · Personal project** | yes (one page: project + client) | prefilled onboarding link, download JSON, import into an unmarked Google app registration | `https://mail.google.com/` | long-lived; dies on revocation, password change, 6 months idle | planned: the default for one personal account |
 | **OAuth · External project, Testing** | yes | a client in an External project; the address added as a test user | same | 7 days | possible for a trial; not for unattended use |
 | **OAuth · External project, In production** | yes | same, published; stays unverified for a pull-only client | same | long-lived; warning screen; 100-user lifetime cap | planned: for several personal accounts |
 | **OAuth · External, verified** | yes, plus brand verification, scope verification and a security assessment | weeks; Google's FAQ directs pull-only IMAP apps to the Gmail API instead | same | long-lived, no cap | not to be relied on; a go/no-go check before any rollout to others |
 | **OAuth · Internal** | yes, project owned by the Workspace organization | admin may need to allow restricted scopes and enable IMAP | same | long-lived | planned: Workspace mailboxes |
-| **App Password** | **no** | none at Google beyond 2-Step Verification; paste the 16-character password in the Mailbox form | whole mailbox, no scopes | until revoked at Google | available today through the password provider (`imap.gmail.com:993`); used for the pilot and documented as the no-setup option |
+| **App Password** | **no** | none at Google beyond 2-Step Verification; paste the 16-character password in the Mailbox form | whole mailbox, no scopes | until revoked at Google | available today through the password provider (`imap.gmail.com:993`); a possible pilot, not a tested Gmail integration |
 | Plain Google password on IMAP ("less secure apps") | no | — | — | — | turned off by Google; not available |
 | Gmail API (REST) | yes | a client with `gmail.readonly`/`gmail.modify` | granular | long-lived | a different sync engine; not built (the plan keeps IMAP) |
 | Domain-wide delegation with a service account (`gmail.imap_admin`) | yes, Workspace admin only | — | every user's mailbox | — | not applicable to personal Gmail; not built |
@@ -137,9 +136,9 @@ Why OAuth is the real path even though App Passwords are simpler: an OAuth grant
 ## 8. Related documents
 
 - `plugins/imap-mailboxes/README.md` — Microsoft setup, permissions, deployment; `GMAIL-PLAN.md` and `GMAIL-PLAN-REVIEW.md` — the Gmail plan and its review.
-- `plugins/google-drive/README.md` — the two Drive clients, CatHerder's registration, agents.
-- `docs/APP-REGISTRATIONS.md` — proposal (addendum to the Gmail plan) to move app registrations into shared plugins that Mail, Drive and later plugins hold through an interface.
-- Pi Roam: `plugins/auth/README.md` in the installation (the sign-in form, attempts, the callback, `saveSignInCredential`); `docs/target-api.md` §7 "External sign-ins" and §15 "Secrets".
+- `plugins/google-auth/README.md` and `plugins/google-drive/README.md` — Google clients, registration setup, agents and disconnect.
+- `docs/APP-REGISTRATIONS.md` — approved architecture for provider registrations, their server-only contracts and account grants.
+- Pi Roam: `plugins/auth/README.md` in the installation (the sign-in form, attempts, the callback, `saveSignInCredential`); `docs/target-api.md` §7 and §15 "Secrets".
 
 ## 9. Sources
 

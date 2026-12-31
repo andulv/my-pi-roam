@@ -1,0 +1,29 @@
+# Google App Registrations
+
+A **Google app registration** is one named Google OAuth client, not a Google account or a whole Google Cloud project. Several [Google Drive](../google-drive/) accounts can use the same registration. Each account signs in separately. Registrations have Settings, not a view or agent tools.
+
+## Set up a client
+
+1. As an admin of the place, choose **+ New → Google app registration**. Use Global to share it across Pi, or a project or private workspace for a smaller audience. Name it by purpose, e.g. “Drive view” or “Drive agents”. You can also add one while connecting an account.
+2. In [Google Cloud](https://console.cloud.google.com/auth/clients/create), configure the consent screen and create a client. For an External app in Testing, add test users; their Drive sign-ins expire after seven days. Settings links to the APIs to enable.
+   - **Drive view**: enable the Drive API. Leave **Use this client for an AI-powered agent** off.
+   - **Drive agents**: enable the Drive, Docs, Sheets and Slides APIs and their MCP services. Turn the agent option on. For one account on a local Pi, [Personal setup](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true) creates a marked Desktop client instead of the manual setup.
+3. Choose the client type below. Download the client JSON. In the registration’s Settings, match **Marked for AI agents** to Google Cloud before choosing **Import JSON…**. The JSON doesn’t declare the mark. Google [requires distinct client IDs](https://support.google.com/cloud/answer/15549257) for the two uses; Pi refuses conflicting marks for the same ID.
+4. Choose the registration when connecting a Google account in Drive. Importing a client does not give access to anyone’s files.
+
+### Where Google sends the browser
+
+- **Desktop app** works for either purpose only when you open Pi at `http://localhost:<port>` or `http://127.0.0.1:<port>`. No redirect setup is needed. Sign in separately for each purpose.
+- **Web application** works remotely. In Google Cloud, add the exact **Authorized redirect URIs** shown in Settings for each Pi address you use, including the port if present. For example:
+  - Both clients: `https://pi.example.com/x/pi.auth/callback`
+  - Drive view client only: `https://pi.example.com/x/catherder.google-auth/next` to continue directly to the second authorization when connecting both Web clients.
+
+## Permissions and changes
+
+People with Viewer access can see client metadata and use the registration to sign in. Only admins can make a registration or import a client. The client secret goes into Pi Secrets under the registration; the saved secret is never shown. Keep the downloaded JSON out of chat and source control.
+
+**Replace JSON…** accepts the same client ID, type and mark. Replacing the file changes the registration’s revision: reconnect accounts that use it. For a different client, make another registration. Removing or disabling a registration interrupts the connections using it. To disconnect just one account, use **Disconnect** in Drive. Pi does not revoke consent at Google; removing access in your Google account can affect all your grants in that Google Cloud project.
+
+## Development
+
+With Node 26.15.1 or newer: `npm ci --ignore-scripts`, `npm run check`, `npm test`. Use synthetic clients and mock Google responses only. `contract.ts` exposes metadata and write-only import; `contract.server.ts` defines the server-only sign-in and renewal interface.

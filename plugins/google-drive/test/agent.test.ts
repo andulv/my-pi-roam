@@ -19,7 +19,7 @@ import {
 import { TEST_MODEL_PROVIDER, within } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 import type { AccountId } from "../contract.ts";
-import { type Pi, startPi } from "./pi.ts";
+import { AUTH, type Pi, startPi } from "./pi.ts";
 
 let p: Pi;
 let folder: string;
@@ -27,7 +27,7 @@ let home: WorkspaceId;
 let account: AccountId;
 beforeEach(async () => {
 	folder = await mkdtemp(join(tmpdir(), "google-agent-"));
-	p = await startPi([TEST_MODEL_PROVIDER]);
+	p = await startPi([AUTH, TEST_MODEL_PROVIDER]);
 	account = (await p.connected()).thing;
 	home = await p.project(folder);
 });

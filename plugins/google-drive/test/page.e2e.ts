@@ -16,10 +16,10 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { DriveView } from "../contract.ts";
 import { CLIENT, FakeGoogle, ROOT as MY_DRIVE, viewClient } from "./fake-google.ts";
-import { personOn, ROOT } from "./pi.ts";
+import { AUTH, personOn, ROOT } from "./pi.ts";
 
-/** Google's public sample sheet, so that a photograph shows a real editor in the frame. */
-const SAMPLE = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
+// Only the iframe's address matters. Never load a real editor or sign-in page.
+const SAMPLE = "sample0000001";
 const NATIVE = "application/vnd.google-apps.";
 const LONG = "So you are another pro than the one I have access to in the API, which seems slower to me than Flash";
 const BAR = `input[aria-label="Paste Google document URL or ID"]`;
@@ -46,14 +46,16 @@ beforeEach(async () => {
 	google.start();
 	page = await openPage(
 		{
-			plugins: [ROOT, TEST_MODEL_PROVIDER],
+			plugins: [ROOT, AUTH, TEST_MODEL_PROVIDER],
 			as: owner,
 			viewport: DESKTOP,
-			allowWarnings: "the frame shows Google's own page, which logs what it likes",
+			allowWarnings: "the Google frames are deliberately blocked",
 			ownServer: "the stand-in for Google belongs to one case",
 		},
 		context,
 	);
+	await page.browser.call("Network.enable", {});
+	await page.browser.call("Network.setBlockedURLs", { urls: ["*://*.google.com/*", "*://*.googleapis.com/*"] });
 	ann = await personOn(page.server, google);
 });
 afterEach(async () => {
@@ -111,40 +113,38 @@ async function choose(item: string, opener = "New") {
 	await hit(row);
 }
 
-it("leads from no client over the access to Google's page", async () => {
+const agents = `document.querySelector('select[aria-label="Agent registration"]')`;
+const viewClientPicker = `document.querySelector('select[aria-label="Drive view registration"]')`;
+
+it("makes a marked registration in place and selects it only for agents", async () => {
 	const thing = await ann.account();
 	await view(thing);
-	await press("Set up Google sign-in");
-	await shows("Not set up yet");
-	await page.browser.click("details summary");
+	await shows("Choose a registration for the Drive view");
+	await page.browser.wait(`${agents}.disabled && ${viewClientPicker}.disabled`);
+	await press("Add a Google app registration");
+	await shows("Name this client above");
+	await press("Make");
+	await shows("Marked for AI agents");
+	await page.browser.click("[data-agent-marked]");
+	await shows("Personal setup");
 	await shot("1-setup");
-	// The file box, as a person's file dialog fills it: what is wrong with a file stands right there.
 	const choose = async (content: string) => {
-		const file = join(await mkdtemp(join(tmpdir(), "google-client-")), "client.json");
+		const file = join(page.server.home, "client.json");
 		await writeFile(file, content);
-		await pick([file]);
+		await pick([file], "input[data-google-client]");
 	};
 	await choose("{}");
-	await shows("This isn't the JSON file of a Google OAuth client");
+	await shows("Choose the JSON file downloaded");
 	await choose(CLIENT);
-	await shows("Google sign-in is ready");
+	await shows("Client saved.");
+	await shows("pi.apps.googleusercontent.com");
 	await shot("1-ready");
-	await press("Connect a Google account");
-	await shows("Choose what you and your agents may use");
-	await page.browser.back();
-	await page.browser.click("details summary");
-	await page.browser.click("details details summary");
-	await page.browser.type("input[name=id]", "old.apps.googleusercontent.com");
-	await page.browser.type("input[name=secret]", "s3cret");
-	await press("Use this client");
-	await shows("Set up with client old.apps.googleusercontent.com");
-	await ann.setUp();
-	await shows("Set up with client pi.apps.googleusercontent.com");
-	await view(thing);
-	await shows("Choose what you and your agents may use");
+	await press("Done");
+	await shows("Choose a registration for the Drive view");
+	await page.browser.wait(`!!${agents}.value && ${viewClientPicker}.disabled`);
 	const ticked = `[...document.querySelectorAll("input[type=checkbox]")].map((box) => box.checked).join()`;
 	await page.browser.wait(`${ticked} === "true,true,true,true,false"`);
-	await press("Continue to Google").catch(() => undefined);
+	await page.browser.wait(`!!${button("Continue to Google")}`);
 	await shot("2-connect");
 });
 
@@ -238,6 +238,9 @@ it("creates folders and files where one is, under the name given, and opens them
 	await shot("6-account");
 	await press("Disconnect");
 	await shows("Pi forgets this sign-in");
+	await press("Disconnect");
+	await shows("Choose a registration for the Drive view");
+	assert.ok(!google.log.includes("revoke"));
 });
 
 it("uploads files into the folder shown, and says what didn't go", async () => {
@@ -259,7 +262,7 @@ it("uploads files into the folder shown, and says what didn't go", async () => {
 	]);
 	await shows("refused.txt wasn't uploaded. The storage is full.");
 	await shows(
-		"huge.zip wasn't uploaded. It is over 8 MB. Upload it at drive.google.com, or set up a client for the Drive view.",
+		"huge.zip wasn't uploaded. It is over 8 MB. Upload it at drive.google.com, or connect a registration for the Drive view.",
 	);
 	await lists("Signed | a.docx | b.txt | Kick-off | Lease.pdf");
 	await shows("7.9 MB");
@@ -479,20 +482,18 @@ it("asks nothing, undoes the trash and takes large files once the view has its o
 	assert.ok(!google.log.some((one) => one.startsWith("drive ") && one !== "drive tools/list"));
 });
 
-it("leads from the view's client over signing in for it", async () => {
-	const { thing } = await ann.connected(["drive"]);
+it("offers a newly available view registration under Add access, without interrupting browsing", async () => {
+	const { thing, agents: saved } = await ann.connected(["drive"]);
+	const available = await ann.setUp(
+		viewClient(`${page.origin}/x/pi.auth/callback`, `${page.origin}/x/catherder.google-auth/next`),
+		false,
+	);
 	await view(thing);
 	await shows("Contracts");
-	await page.open(`/w/${ann.pi}/t/${await ann.clientThing()}/settings`);
-	await shows("Next: a client for the Drive view");
-	await shows("/x/catherder.google-drive/next");
-	await still("24-view-client");
-	const file = join(await mkdtemp(join(tmpdir(), "google-client-")), "client.json");
-	await writeFile(file, viewClient(`${page.origin}/x/pi.auth/callback`, `${page.origin}/x/catherder.google-drive/next`));
-	await pick([file], "input[data-use=view]");
-	await shows("The Drive view has its own sign-in");
-	await view(thing);
+	await press("Google account");
+	await press("Add access…");
 	await shows("See and organize all your files");
+	await page.browser.wait(`${agents}.value === ${js(saved)} && ${viewClientPicker}.value === ${js(available)}`);
 	await still("25-view-connect");
 	await page.browser.wait(`!!${button("Continue to Google")}`);
 });

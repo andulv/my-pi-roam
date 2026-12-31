@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "catherder.google-auth",
+	"version": "0.1.0",
+	"title": "Google App Registrations",
+	"description": "Named Google OAuth clients for Drive and other Pi integrations, with separate human and AI agent registrations.",
+	"requires": ["pi.auth", "pi.secrets"]
+}
