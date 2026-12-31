@@ -29,8 +29,8 @@ const secrets = /fixture-|abcd ?efgh|eyJhbGci/;
 const id = "local@example.org";
 type Held = Reference<typeof Mailbox.contract>;
 
-// A real Pi, including the vault, permissions, scheduler, and Notmuch. Hold an agent's Read reference *before*
-// configuration: a guard at discovery time alone wouldn't protect a mailbox that's already open.
+// A real Pi including the vault, permissions, scheduler and Notmuch. Keep the agent's reference open
+// through connection and removal of its Read permission.
 async function mailbox(t: TestContext, google: boolean) {
 	const old = process.env.ROAM_MAIL_MBSYNC;
 	let active: TestServer | undefined;
@@ -67,7 +67,13 @@ async function mailbox(t: TestContext, google: boolean) {
 	await until(ref.state, () => !!ref.configure, within("mailbox", ctx));
 	const session = ids.session("reader");
 	await store.setRole(
-		{ workspace, party: { kind: "agent", session }, role: "editor", source: { kind: "manual" }, by },
+		{
+			workspace,
+			party: { kind: "agent", session },
+			role: google ? "editor" : "viewer",
+			source: { kind: "manual" },
+			by,
+		},
 		ctx,
 	);
 	const worker = await server.client({ kind: "worker", session }, ctx);
@@ -80,10 +86,14 @@ async function mailbox(t: TestContext, google: boolean) {
 	assert.equal(ready.kind, "live", JSON.stringify(ready));
 	assert.ok(agent.run);
 	assert.equal(agent.refresh, undefined);
+	assert.equal(agent.configure, undefined);
+	assert.equal(agent.startSignIn, undefined);
+	assert.equal(agent.finishSignIn, undefined);
+	assert.equal(agent.setOrganizing, undefined);
 	assert.equal(agent.googleRegistrations, undefined);
 	const file = (name: string) =>
 		readFile(join(server.dataDir, "server", "catherder.imap-mailboxes", thing, name), "utf8");
-	return { server, restart, store, workspace, by, client, make, thing, ref, agent, file };
+	return { server, restart, store, workspace, by, client, make, thing, ref, agent, session, file };
 }
 
 async function idle(ref: Held) {
@@ -100,7 +110,10 @@ async function refresh(ref: Held) {
 	return idle(ref);
 }
 
-async function readOnly({ ref, agent, file }: Awaited<ReturnType<typeof mailbox>>, method: string) {
+async function readOnly(
+	{ ref, agent, file, store, workspace, by, session, thing }: Awaited<ReturnType<typeof mailbox>>,
+	method: string,
+) {
 	const status = await idle(ref);
 	assert.equal(status.error, "");
 	assert.ok(status.available);
@@ -119,18 +132,42 @@ async function readOnly({ ref, agent, file }: Awaited<ReturnType<typeof mailbox>
 	assert.match((await ref.trash!({ messages, from: "Inbox" }, ctx)).error, blocked);
 	assert.match((await ref.move_folder!({ from: "Label", parent: "Inbox" }, ctx)).error, blocked);
 	assert.equal((await ref.openMail!({ id, thread: false }, ctx)).letters[0].unread, true);
-	const denied = /Gmail.*agents|agents.*Gmail/i;
-	await assert.rejects(agent.status!({}, ctx), denied);
-	await assert.rejects(agent.run!({ command: "count", args: ["*"] }, ctx), denied);
-	await assert.rejects(agent.folders!({}, ctx), denied);
-	await assert.rejects(agent.list!({ folder: "", query: "", threads: false, offset: 0 }, ctx), denied);
-	await assert.rejects(agent.openMail!({ id, thread: false }, ctx), denied);
-	await assert.rejects(agent.download!({ id, part: 1 }, ctx), denied);
+	// Both credential types expose the ordinary local Mailbox reads. Neither requires registration Use
+	// from the reader, hands out credentials, starts an IMAP connection or allows Gmail edits.
+	const before = await file("calls");
+	assert.deepEqual(await agent.status!({}, ctx), status);
+	assert.deepEqual(await agent.folders!({}, ctx), await ref.folders!({}, ctx));
+	const query = { folder: "Inbox", query: "", threads: false, offset: 0 };
+	assert.deepEqual(await agent.list!(query, ctx), await ref.list!(query, ctx));
+	assert.deepEqual(await agent.openMail!({ id, thread: false }, ctx), await ref.openMail!({ id, thread: false }, ctx));
+	assert.deepEqual(await agent.download!({ id, part: 1 }, ctx), await ref.download!({ id, part: 1 }, ctx));
+	for (const [command, args, match] of [
+		["search", ["--output=messages", "subject:Gmail"], /local@example.org/],
+		["show", ["--format=json", `id:${id}`], /Hello/],
+		["address", ["--output=sender", "*"], /t@example.org/],
+		["count", ["tag:unread"], /^1/],
+		["help", [], /Notmuch/],
+	] as const) {
+		const response = await agent.run!({ command, args: [...args] }, ctx);
+		assert.equal(response.error, "");
+		assert.match(response.output, match);
+		assert.doesNotMatch(response.output, secrets);
+	}
+	// Exercise both ordinary viewer and editor grants. An editor still cannot write to Gmail.
+	if (method === "password") assert.equal(agent.mark_read, undefined);
+	else assert.match((await agent.mark_read!({ messages }, ctx)).error, blocked);
+	assert.equal(await file("calls"), before);
+	await store.setRole(
+		{ workspace, thing, party: { kind: "agent", session }, role: "none", source: { kind: "manual" }, by },
+		ctx,
+	);
+	await until(agent.state, (s) => s.kind === "failed", within("agent lost Read", ctx));
+	assert.equal((await ref.run!({ command: "count", args: ["tag:unread"] }, ctx)).output.trim(), "1");
 	for (const name of ["account.json", "history.json", ".mbsyncrc"]) assert.doesNotMatch(await file(name), secrets);
 	return status;
 }
 
-it("normalizes and vaults a Gmail app password without a registration provider; only people can read", async (t) => {
+it("normalizes and vaults a Gmail app password without a registration provider; agents need Read", async (t) => {
 	const pi = await mailbox(t, false);
 	const { ref, file, server, thing } = pi;
 	const { available, choices } = await ref.googleRegistrations!({}, ctx);
@@ -156,6 +193,18 @@ it("normalizes and vaults a Gmail app password without a registration provider; 
 	);
 	assert.equal((await refresh(ref)).error, "");
 	assert.equal(await file("calls"), "login password\npull password\npull password\n");
+	await writeFile(join(server.dataDir, "server", "catherder.imap-mailboxes", thing, "simulate-bandwidth-limit"), "");
+	const manual = await refresh(ref);
+	assert.match(manual.error, /Gmail.*limited downloads.*Refresh later/);
+	assert.ok(manual.available);
+	assert.equal((await ref.configure!({ ...account, minutes: 5, password: "" }, ctx)).error, "");
+	const start = Date.now();
+	const automatic = await refresh(ref);
+	assert.match(automatic.error, /Gmail.*limited downloads.*Automatic sync.*15 minutes/);
+	const history = JSON.parse(await file("history.json"));
+	assert.ok(history.retryAfter >= start + 15 * 60000);
+	assert.ok(!history.reconnect);
+	assert.doesNotMatch(JSON.stringify(history), secrets);
 });
 
 const clientId = "people.apps.googleusercontent.com";
@@ -342,7 +391,8 @@ it("binds Gmail consent to a person, mailbox, Google subject and current registr
 	await consent("unverified");
 	assert.match((await hers.finishSignIn!(await consent("wrong"), ctx)).error, /different account/i);
 	const rejected = await hers.finishSignIn!(await consent("denied"), ctx);
-	assert.match(rejected.error, /IMAP/i);
+	assert.match(rejected.error, /Google sign-in succeeded.*IMAP.*try again.*Workspace administrator/);
+	assert.doesNotMatch(rejected.error, /reconnect|Settings/);
 	assert.doesNotMatch(rejected.error, secrets);
 	const stale = await consent("stale");
 	await save(registration, "fixture-changed");

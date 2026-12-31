@@ -81,7 +81,7 @@ The durable `Binding` includes the client ID and type, not the secret or redirec
 
 | Option | Needs | Fields |
 | --- | --- | --- |
-| Password or app password | nothing | host, port, user, password; **Gmail → Google app password** fixes the server to `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same Gmail pull-only and agent protections apply, including to direct `configure` calls; app passwords only where the account is eligible |
+| Password or app password | nothing | host, port, user, password; **Gmail → Google app password** fixes the server to `imap.gmail.com:993` and shows the app-password hint. Not a new credential type: the same download-only Gmail sync and standard Mailbox Read permission apply, including to direct `configure` calls; app passwords only where the account is eligible |
 | Microsoft sign-in | the seeded Microsoft app | sign-in address, optional display alias and interval; registration picker planned after extraction |
 | Google sign-in | a Google app registration the person may use (never marked) | the registration picker and the refresh interval; Google supplies the address, nothing typed |
 
@@ -109,7 +109,7 @@ The mailbox stores `google: { binding, identity, scopes, version }` alongside it
 
 Create new registrations from client JSON and connect accounts again. No migration wizard, automatic secret copying or support for old slots. Do not delete user data as part of the deployment.
 
-## 9. Order of work (1–3 implemented)
+## 9. Order of work (1–4 implemented)
 
 1. **Negative-case tests first** for the binding (§4.3): private workspace, archived or deleted registration, lost Use, disabled and reloaded provider, restart with nobody signed in, rotated client.
 2. `catherder.google-auth`: the kind and metadata contract, the Settings page, the server-only backend with purposes, moved from `google-drive/oauth.ts`; OAuth and integration tests.

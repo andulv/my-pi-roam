@@ -33,7 +33,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
-> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. Gmail is download-only and unavailable to agents through Mail. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
+> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Gmail sync is download-only. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
 > - **Google Drive:** the site admin sets up separate Google app registrations for users and AI agents under **Global → Settings → Things**. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
 > - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.

@@ -10,7 +10,7 @@ import type { Binding } from "catherder-google-auth/server";
 import { download, folders, list, openMail, run } from "../index.ts";
 import { execute, MailError } from "../process.ts";
 import { ImportProgress } from "../progress.ts";
-import { type Account, checkLogin, index, prepare, syncConfig } from "../sync.ts";
+import { type Account, checkLogin, imapProvider, index, prepare, syncConfig } from "../sync.ts";
 
 const message = `From: Trial <trial@example.org>
 To: Test <test@example.org>
@@ -201,8 +201,12 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	if (mechanism !== "LOGIN") assert.ok(config.includes(`AuthMechs ${mechanism}\n`));
 	assert.ok(!config.includes(password));
 	await writeFile(join(root, ".mbsyncrc"), config);
-	if (!oauth) await assert.rejects(checkLogin(root, Buffer.from("incorrect")), /IMAP authentication failed/);
-	await checkLogin(root, Buffer.from(password), undefined, !!account.google);
+	if (!oauth)
+		await assert.rejects(
+			checkLogin(root, account, Buffer.from("incorrect")),
+			account.host === gmail.host ? /Google app password/ : /IMAP authentication failed/,
+		);
+	await checkLogin(root, account, Buffer.from(password));
 	assert.equal(authenticated, oauth ? 1 : 2);
 	assert.ok(commands.some((c) => c.startsWith("LIST ")));
 	assert.ok(!commands.some((c) => /^(?:UID |SELECT )/.test(c)));
@@ -211,7 +215,7 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 		await execute(root, "mbsync", [...(progress ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
 			...(progress && { terminal: true, stream: progress.counters }),
 			secret: Buffer.from(password),
-			google: !!account.google,
+			imap: { provider: imapProvider(account), mode: "manual" },
 			timeout: 7000,
 		});
 		await index(root);

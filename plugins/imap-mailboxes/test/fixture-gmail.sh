@@ -24,6 +24,10 @@ case " $* " in
     fi
     exit 0;;
 esac
+if [ -e simulate-bandwidth-limit ]; then
+  echo "[ALERT] Account exceeded bandwidth limits: $secret" >&2
+  exit 1
+fi
 echo "pull $grant" >> calls
 mkdir -p Maildir/Inbox/cur Maildir/Inbox/new Maildir/Inbox/tmp
 printf 'From: Test <t@example.org>\nSubject: Gmail test\nMessage-ID: <local@example.org>\n\nHello\n' >Maildir/Inbox/new/test

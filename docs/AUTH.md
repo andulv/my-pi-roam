@@ -2,7 +2,7 @@
 
 > See [Google client setup](../plugins/google-auth/) and [Drive authorization](../plugins/google-drive/). The former Global Google sign-in slots and grants are not migrated. Re-import the JSON for each client and connect each account again.
 
-How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes`, `plugins/google-auth` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). Gmail is implemented for a private pilot (`plugins/imap-mailboxes/GMAIL-PLAN.md`); live verification is pending.
+How the **IMAP Mailboxes** and **Google Drive** plugins identify Pi at Microsoft and Google, which Pi things hold what, what happens when a person signs in, and every way Google allows mail (and Drive) to be reached. Written 31 December 2026 from the code in `plugins/imap-mailboxes`, `plugins/google-auth` and `plugins/google-drive`, Pi's `pi.auth` plugin, and the providers' documentation (§9). The first live Gmail connection using a registered Web application succeeded. See the [pilot checklist](../plugins/imap-mailboxes/GMAIL-PLAN.md) for what remains.
 
 ## 1. Two layers, kept apart
 
@@ -129,7 +129,7 @@ Why OAuth is the real path even though App Passwords are simpler: an OAuth grant
 ## 7. Rules Pi adds on top
 
 - Secrets only through settings and sign-in forms, never in chat, repositories, images or environment variables; client secrets and refresh tokens in Pi Secrets (the vault), access tokens in server memory.
-- Only humans configure, sign in and refresh; agents get the tools a thing's ticks give them and never a credential. Gmail blocks all agent reads on the server, independent of sign-in method and including previously granted handles. No opt-in until policy and retention requirements are resolved.
+- Only humans configure, sign in and refresh; agents get the tools a thing's ticks give them and never a credential. The Mailbox **Read** permission covers local Notmuch access for people and agents on every provider, including both Gmail connection methods. No separate Gmail toggle or Google agent grant is involved. Check inherited permissions, applicable provider policies and data handling before sharing indexed mail with a model.
 - The local mail cache is plaintext; Pi permissions guard plugin calls, not the operating-system user.
 - Share only error codes and Pi's own messages when troubleshooting, never a callback URL or a provider's raw response.
 

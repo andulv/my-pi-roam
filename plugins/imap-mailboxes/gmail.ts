@@ -107,7 +107,7 @@ export async function candidate(
 	await writeFile(join(root, ".mbsyncrc"), syncConfig(fields), { mode: 0o600 });
 	const bytes = Buffer.from(access.token);
 	try {
-		await checkLogin(root, bytes, ctx.abortSignal, true);
+		await checkLogin(root, fields, bytes, ctx.abortSignal);
 	} finally {
 		bytes.fill(0);
 	}

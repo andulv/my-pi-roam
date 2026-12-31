@@ -59,10 +59,38 @@ it("explains IMAP problems without echoing server text", () => {
 		["UIDVALIDITY changed", /retained/],
 	];
 	for (const [problem, match] of cases) {
-		const result = imapFailure(`${problem}: private@example.invalid`, true);
+		const result = imapFailure(`${problem}: private@example.invalid`, { provider: "microsoft", mode: "automatic" });
 		assert.match(result, match);
 		assert.doesNotMatch(result, /private/);
 	}
+});
+
+it("matches Gmail limits before generic login or network errors and gives the right retry action", () => {
+	for (const provider of ["gmail-oauth", "gmail-password"] as const) {
+		for (const [message, advice] of [
+			["[ALERT] Account exceeded bandwidth limits", /limited downloads.*several days/],
+			["[ALERT] Too many simultaneous connections. (Failure)", /IMAP connections.*Close other mail apps/],
+			["Maximum number of connections exceeded", /IMAP connections/],
+		] as const) {
+			const stderr = `AUTHENTICATE returned an error: ${message}: private@example.invalid. Socket error`;
+			const login = imapFailure(stderr, { provider, mode: "login" });
+			const manual = imapFailure(stderr, { provider, mode: "manual" });
+			const automatic = imapFailure(stderr, { provider, mode: "automatic" });
+			for (const error of [login, manual, automatic]) {
+				assert.match(error, advice);
+				assert.doesNotMatch(error, /private|password|reconnect/i);
+			}
+			assert.match(login, /connecting again later/);
+			assert.doesNotMatch(login, /automatic|refresh/i);
+			assert.match(manual, /Refresh later/);
+			assert.doesNotMatch(manual, /automatic/i);
+			assert.match(automatic, /Automatic sync.*at least 15 minutes/);
+		}
+	}
+	const denied = "LOGIN failed: [ALERT] Application-specific password required";
+	assert.match(imapFailure(denied, { provider: "gmail-password", mode: "login" }), /Google app password/);
+	assert.match(imapFailure(denied, { provider: "gmail-oauth", mode: "automatic" }), /reconnect with Google/);
+	assert.doesNotMatch(imapFailure("Too many simultaneous connections", { provider: "other", mode: "login" }), /Gmail/);
 });
 
 it("reads live redraws, ignores growing denominators and keeps flags separate from uploads", () => {

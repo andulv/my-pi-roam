@@ -177,7 +177,7 @@ it("asks Google for the address through the selected Users registration and keep
 	);
 	assert.equal(app.value, "");
 	assert.ok(screen.getByRole("radio", { name: /Registered application \(recommended\)/, checked: true }));
-	assert.ok(screen.getByText(/Agent access through Mail is unavailable/));
+	assert.ok(screen.getByText(/People and agents with Read access.*Gmail only downloads/));
 	assert.ok(screen.getByText(/permanently delete mail/));
 	assert.equal(screen.queryByText("Sign in with Google"), null);
 	assert.equal(screen.queryByRole("textbox"), null);

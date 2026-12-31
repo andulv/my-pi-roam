@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Binding } from "catherder-google-auth/server";
 import type { Change } from "./contract.ts";
-import { execute, MailError } from "./process.ts";
+import { execute, type ImapContext, MailError } from "./process.ts";
 import { indexCounter } from "./progress.ts";
 import { googleAppPassword } from "./validation.ts";
 export type Account = {
@@ -116,12 +116,22 @@ exclude_tags=
 		{ mode: 0o600 },
 	);
 }
+export function imapProvider(account: Omit<Account, "token">): ImapContext["provider"] {
+	if (account.google) return "gmail-oauth";
+	if (isGmail(account)) return "gmail-password";
+	return account.microsoft ? "microsoft" : "other";
+}
 // Authenticate and list folders only; never fetch mail or change either side during credential validation.
-export async function checkLogin(root: string, secret: Uint8Array, signal?: AbortSignal, google = false) {
+export async function checkLogin(
+	root: string,
+	account: Omit<Account, "token">,
+	secret: Uint8Array,
+	signal?: AbortSignal,
+) {
 	await execute(root, "mbsync", ["-q", "-l", "-c", ".mbsyncrc", "pull"], {
 		secret,
 		signal,
-		google,
+		imap: { provider: imapProvider(account), mode: "login" },
 		timeout: 30000,
 		stream: () => {},
 	});
@@ -138,8 +148,7 @@ export async function synchronize(
 		...(counters && { terminal: true, stream: counters }),
 		secret,
 		signal,
-		microsoft: !!account.microsoft,
-		google: !!account.google,
+		imap: { provider: imapProvider(account), mode: account.minutes ? "automatic" : "manual" },
 		timeout: 3600000,
 	});
 }

@@ -276,10 +276,9 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				<div className={s.form}>
 					<h2>{configured ? "Account settings" : "Connect a mailbox"}</h2>
 					<p>
-						{account === "gmail"
-							? "People with Read access can search the copy on this Pi. Mail only downloads messages and flags. Agent access through Mail is unavailable for Gmail."
-							: "Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its messages."}{" "}
-						Check sharing before connecting.
+						Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its
+						messages. Check sharing before connecting.
+						{account === "gmail" && " Gmail only downloads messages and flags."}
 					</p>
 					{!configured && (
 						<label>

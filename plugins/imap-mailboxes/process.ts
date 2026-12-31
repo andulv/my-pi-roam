@@ -8,30 +8,69 @@ export function problem(e: unknown) {
 		? e.message
 		: "Mail operation failed. Check server storage and the installed mail tools.";
 }
+// Keep the login probe distinct from a sync: a rejected candidate hasn't been saved and won't be retried.
+export type ImapContext = {
+	provider: "gmail-oauth" | "gmail-password" | "microsoft" | "other";
+	mode: "login" | "manual" | "automatic";
+};
+export const gmailRetryMinutes = 15;
+
+function gmailLimit(stderr: string, mode: ImapContext["mode"]) {
+	// [ALERT] is also used for unrelated problems such as credentials. Match the reason, not the tag.
+	let reason: string;
+	if (/bandwidth|download (?:quota|limit)/i.test(stderr))
+		reason = "Gmail has limited downloads for this account. A large first import can take several days.";
+	else if (
+		/simultaneous (?:imap )?connections|too many (?:concurrent |imap )?connections|(?:imap )?connection limit|maximum number of connections/i.test(
+			stderr,
+		)
+	)
+		reason = "Gmail has too many IMAP connections open for this account. Close other mail apps if possible.";
+	else return;
+	if (mode === "login") return `${reason} Try connecting again later. Nothing was changed.`;
+	if (mode === "manual") return `${reason} Use Refresh later to resume.`;
+	return `${reason} Automatic sync will retry after at least ${gmailRetryMinutes} minutes.`;
+}
+
 // Never show raw server responses, local paths or credentials.
-export function imapFailure(stderr: string, microsoft: boolean, google = false) {
+export function imapFailure(stderr: string, { provider, mode }: ImapContext = { provider: "other", mode: "manual" }) {
 	if (/uidvalidity/i.test(stderr))
 		return "Folder UID validity changed. Local sync state retained; investigate before retrying.";
 	if (/certificate|TLS handshake|SSL_connect|TLS negotiation/i.test(stderr))
 		return "TLS verification or negotiation failed. Check the server name, IMAPS port and system clock.";
 	if (/getaddrinfo|name or service not known|resolve|temporary failure in name/i.test(stderr))
 		return "Could not find the IMAP server. Check the hostname and DNS on Pi, then refresh.";
+	if (provider === "gmail-oauth" || provider === "gmail-password") {
+		const limit = gmailLimit(stderr, mode);
+		if (limit) return limit;
+	}
 	if (
 		/timed out|timeout|connection refused|network is unreachable|socket error|connection reset|unexpected eof/i.test(
 			stderr,
 		)
 	)
 		return "The IMAP connection failed or was interrupted. Check network access from Pi, then refresh to resume.";
-	if (google && /mechanism|sasl plugin/i.test(stderr))
-		return "Gmail requires XOAUTH2. Ask your site admin to check the SASL modules on Pi.";
-	if (google && /authenticat|login failed|credentials|password|login denied/i.test(stderr))
-		return "Google sign-in succeeded, but Gmail refused IMAP. Check IMAP access and reconnect in Settings.";
-	if (microsoft && /mechanism|sasl plugin/i.test(stderr))
-		return "IMAP could not use XOAUTH2. Check libsasl2-modules-kdexoauth2 on Pi and that IMAP is enabled in Outlook. Refresh after fixing it.";
-	if (/authenticat|login failed|credentials|password|login denied/i.test(stderr))
-		return microsoft
-			? "Microsoft sign-in succeeded, but Outlook refused IMAP. Check that IMAP is enabled for this account and allowed by your organization. Then reconnect in Settings."
-			: "IMAP authentication failed. Check the username and password or app password in Settings.";
+	if (/mechanism|sasl plugin/i.test(stderr)) {
+		if (provider === "gmail-oauth")
+			return "Gmail requires XOAUTH2. Ask your site admin to check the SASL modules on Pi.";
+		if (provider === "microsoft")
+			return "IMAP could not use XOAUTH2. Check libsasl2-modules-kdexoauth2 on Pi and that IMAP is enabled in Outlook. Refresh after fixing it.";
+	}
+	if (
+		/authenticat|login failed|credentials|password|login denied|imap (?:is )?(?:disabled|not allowed)/i.test(stderr)
+	) {
+		if (provider === "gmail-oauth")
+			return mode === "login"
+				? "Google sign-in succeeded, but Gmail refused IMAP. Check that IMAP is allowed for this account, then try again. A Google Workspace administrator can disable IMAP."
+				: "Gmail refused IMAP. Check that IMAP is allowed for this account, then reconnect with Google in Settings.";
+		if (provider === "gmail-password")
+			return mode === "login"
+				? "Gmail refused IMAP. Check your Gmail address and Google app password, then try again."
+				: "Gmail refused IMAP. Check your Google app password in Settings and replace it if it was revoked.";
+		if (provider === "microsoft")
+			return "Microsoft sign-in succeeded, but Outlook refused IMAP. Check that IMAP is enabled for this account and allowed by your organization. Then reconnect in Settings.";
+		return "IMAP authentication failed. Check the username and password or app password in Settings.";
+	}
 	if (/refuses to store/i.test(stderr))
 		return "The mail server refused an upload. Check quota and folder permissions, then refresh. Some changes may already have synced.";
 	if (/returned an error/i.test(stderr))
@@ -43,8 +82,7 @@ export function imapFailure(stderr: string, microsoft: boolean, google = false) 
 	return "IMAP sync failed. Check connectivity, server settings and local storage.";
 }
 export type Options = {
-	microsoft?: boolean;
-	google?: boolean;
+	imap?: ImapContext;
 	stream?: (chunk: Buffer) => void;
 	terminal?: boolean;
 	input?: string;
@@ -150,7 +188,7 @@ export function execute(root: string, tool: "notmuch" | "mbsync", args: string[]
 							"Not enough storage. Check free space and quotas on Pi and the mail server, then refresh.",
 						),
 					);
-				if (sync) return reject(new MailError(imapFailure(stderr, !!options.microsoft, options.google)));
+				if (sync) return reject(new MailError(imapFailure(stderr, options.imap)));
 				const detail = /syntax|query parser|parse query/i.test(stderr)
 					? "Invalid Notmuch query. See help search-terms."
 					: args[0] === "help"

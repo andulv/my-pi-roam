@@ -6,7 +6,6 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	forbidden,
 	reportError,
 	sleep,
 	type ThingId,
@@ -23,7 +22,7 @@ import type { Access } from "./microsoft.ts";
 import { clientId, renew, serveMicrosoft } from "./microsoft-server.ts";
 import { createFolder, moveMessages, requireFolder } from "./organize.ts";
 import { mailPlugin } from "./plugin.ts";
-import { MailError, problem } from "./process.ts";
+import { gmailRetryMinutes, MailError, problem } from "./process.ts";
 import { ImportProgress } from "./progress.ts";
 import { readerStyle } from "./reader-style.ts";
 import {
@@ -206,7 +205,7 @@ export default defineFacet((host) => {
 					} catch (e) {
 						next.error = `${job.phase} failed. ${problem(e)}`;
 						if (e instanceof gmail.Reconnect) next.reconnect = true;
-						else if (gmailAccount) next.retryAfter = Date.now() + 15 * 60000;
+						else if (gmailAccount) next.retryAfter = Date.now() + gmailRetryMinutes * 60000;
 					}
 					await store(root, "history.json", next);
 				})()
@@ -250,24 +249,10 @@ export default defineFacet((host) => {
 	});
 	thingServer(host, Mailbox, {
 		implement: (held) => {
-			const { thing, caller, self } = held;
+			const { thing, self } = held;
 			const app = self.get(OneThing, { kind: MicrosoftApp.name });
 			const auth = connection(held);
 			const root = () => rootOf(thing);
-			// Per call, not per hold: a worker can already have this handle when a person
-			// connects Gmail. No agent reads, even of a local index, while policy is unresolved.
-			function permitted(config: Account | null) {
-				if (caller.kind !== "person" && config && isGmail(config))
-					throw forbidden("Gmail is not available to agents.");
-			}
-			async function read<T>(action: () => Promise<T>) {
-				if (caller.kind !== "person") {
-					const config = await account(root());
-					if (!config) throw forbidden("Connect this mailbox first.");
-					permitted(config);
-				}
-				return action();
-			}
 			// Use the same exclusion as account settings and refresh, including scheduled refresh.
 			async function exclusive<T>(action: (path: string, config: Account, state: History) => Promise<T>) {
 				if (jobs.has(thing))
@@ -336,7 +321,6 @@ export default defineFacet((host) => {
 				ready: () => constant(true),
 				status: async (_args, ctx): Promise<Status> => {
 					const config = await account(root());
-					permitted(config);
 					const gmailAccount = config && isGmail(config);
 					const state = await history(root());
 					const job = jobs.get(thing);
@@ -479,7 +463,7 @@ export default defineFacet((host) => {
 								const value = new TextEncoder().encode(password);
 								try {
 									await writeFile(join(path, ".mbsyncrc"), settings, { mode: 0o600 });
-									await checkLogin(path, value, ctx.abortSignal);
+									await checkLogin(path, fields, value, ctx.abortSignal);
 									token = await secrets.put({ thing, value }, ctx);
 								} finally {
 									value.fill(0);
@@ -514,14 +498,14 @@ export default defineFacet((host) => {
 						start(thing);
 						return {};
 					}, {}),
+				// Pi grants the same Read methods for every provider. These only use the local index and Maildir.
 				run: ({ command, args }) =>
-					read(() => safe(async () => ({ output: await mail.run(root(), command, args) }), { output: "" })),
-				folders: () => read(() => safe(async () => ({ folders: await mail.folders(root()) }), { folders: [] })),
-				list: (args) => read(() => safe(() => mail.list(root(), args), { rows: [], total: 0, more: false })),
+					safe(async () => ({ output: await mail.run(root(), command, args) }), { output: "" }),
+				folders: () => safe(async () => ({ folders: await mail.folders(root()) }), { folders: [] }),
+				list: (args) => safe(() => mail.list(root(), args), { rows: [], total: 0, more: false }),
 				openMail: ({ id, thread }) =>
-					read(() => safe(async () => ({ letters: await mail.openMail(root(), id, thread) }), { letters: [] })),
-				download: ({ id, part }) =>
-					read(() => safe(async () => ({ content: await mail.download(root(), id, part) }), {})),
+					safe(async () => ({ letters: await mail.openMail(root(), id, thread) }), { letters: [] }),
+				download: ({ id, part }) => safe(async () => ({ content: await mail.download(root(), id, part) }), {}),
 			};
 		},
 		deleted: async (thing) => {
