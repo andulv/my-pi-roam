@@ -546,12 +546,6 @@
 	font-weight: 400;
 	text-overflow: ellipsis;
 }
-.registrationSettings {
-	display: grid;
-	gap: 8px;
-	width: 100%;
-	min-width: 0;
-}
 .granted {
 	padding: 0;
 	list-style: none;

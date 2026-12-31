@@ -35,7 +35,7 @@ Two plugins rather than one merged "registrations" plugin: a Google-only Pi does
 
 If a Pi **interface** is used beside the kind, it needs a name distinct from the kind's (both are served as `<name>.kind`, so `google-auth.registration` twice would collide): for example interface `catherder.google-auth.oauth-client` and kind `catherder.google-auth.registration`. With one kind per provider, the concrete kind's metadata contract plus the server-only backend (§4) is enough; introduce an interface only when a second kind implements the same contract.
 
-"Invisible" in Pi terms: a kind with a Settings page and a Make, but no view, app or agent tool of its own. The kind still appears under Settings → Things and in "+ New"; consumers offer "Add a registration" in place so nobody has to look for it.
+"Invisible" in Pi terms: a kind with a Settings page and a Make, but no view, app or agent tool of its own. The kind appears under Settings → Things and in "+ New". The site owner normally manages registrations at Global. Account sign-in explains the requirement and lets people choose registrations, never create or edit them.
 
 **One thing is one OAuth client** — what Google's downloaded JSON and Microsoft's application (client) ID are — not one project. The thing’s name can identify a project or purpose, for example “Personal – Drive view”. Google's rule that human and AI-agent workflows use separate client IDs becomes a boolean on the thing (**Marked for AI agents**): an admin's assertion, checked by the provider backend, and refused if the same client ID is registered twice with conflicting marks.
 
@@ -75,7 +75,7 @@ The durable `Binding` includes the client ID and type, not the secret or redirec
 - **Server side:** `googleOAuth(self)` returns a resolver. It checks the current plugin owner against `ThingKinds` and looks up `host.usableRegistry(GoogleOAuth)` at call time. A hard registry dependency would park Drive when the provider is absent. Use is checked through the authorizing person’s `Gives` answer, not a server caller’s blanket grant.
 - **The consumer's `CredentialFlow.run`** becomes thin: check the person holds Manage on the consumer thing and `use` on the registration (at start and again at adoption), call `backend.signIn(...)` with its purpose and interaction, return the grant to `pi.auth`. Adoption (`saveSignInCredential`, `binding: "thing"`), the refresh token in Pi Secrets under the consumer's thing, access tokens in memory, and serializing renewal remain consumer responsibilities. Drive selects one vault entry for the two refresh tokens, so a failed second round never replaces the first grant.
 - **Renewal:** `backend.renew(...)` through the binding (§4.3); Microsoft's answer replaces the stored refresh token, Google's usually has none.
-- **Picker:** lists the registrations the person may `use` and whose mark fits the purpose; exactly one is preselected; none, and the form offers **Add a Google app registration** / **Add a Microsoft app registration** in place.
+- **Picker:** lists the registrations the person may `use` and whose mark fits the purpose; a single eligible registration is preselected. If one is missing, direct the user to their site admin. Keep app credentials and registration management out of account setup, even for admins.
 
 **Mailbox options (planned):**
 
@@ -119,7 +119,7 @@ Create new registrations from client JSON and connect accounts again. No migrati
 
 ## 10. Costs and risks
 
-- More moving parts for the simplest single-user Pi: one more plugin and one thing before the first mailbox. The in-place "Add a registration" and the prefilled links keep it to about a minute.
+- More moving parts for the simplest single-user Pi: one more plugin and one thing before the first mailbox. For a shared Pi, the site admin completes this step once for everyone.
 - A server-only contract is versioned like any other; publish its shape (§4.2) once consumers exist. Keep the public contract minimal from the start — anything added to it later is reachable from pages.
 - Drive's connect flow gets two registrations to choose; the account's "in one go" needs both present.
 - OAuth protocol tests live with the provider. Each consumer needs tests against the real registration plugin and a fake Google service.

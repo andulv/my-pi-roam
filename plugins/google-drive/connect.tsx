@@ -1,19 +1,8 @@
 // Choosing registrations and signing in for one Google account, and answering Google's questions.
 import { Button } from "@earendil-works/elanor-react";
-import { mayMake, type ThingId } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import {
-	AddThing,
-	CheckIcon,
-	ErrorLine,
-	ThingPart,
-	type ThingSettingsProps,
-	useAction,
-	useMessages,
-	useWorkspace,
-} from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
-import { Registration } from "catherder-google-auth/contract";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AccountKind, type Info, type Registrations } from "./contract.ts";
 import css from "./google.module.css";
@@ -74,7 +63,7 @@ function Picker({
 	);
 }
 
-/** Load on opening the account, and again on request or when a registration or grant was saved. */
+/** Load on opening the account, retrying, adding access or saving a grant. */
 function useRegistrations(manage: Manage) {
 	const { overlap, error } = useAction(manage);
 	const [registrations, setRegistrations] = useState<Registrations>();
@@ -96,8 +85,7 @@ function Connect({
 	manage,
 	thing,
 	wanted,
-	workspace,
-}: Pick<Account, "thing" | "workspace"> & {
+}: Pick<Account, "thing"> & {
 	readonly info: Info;
 	readonly manage: Manage;
 	readonly wanted: Access | undefined;
@@ -106,9 +94,6 @@ function Connect({
 	const fresh = status === "new" && view === "off";
 	const ended = status === "expired" || view === "expired";
 	const { t } = useMessages(messages);
-	const place = useWorkspace(workspace, ["makes"]);
-	const [making, make] = useState(false);
-	const [made, setMade] = useState<ThingId>();
 	const [adding, add] = useState(wanted !== undefined && !access.includes(wanted));
 	const [pickedAgents, pickAgents] = useState<string>();
 	const [pickedView, pickView] = useState<string>();
@@ -149,26 +134,6 @@ function Connect({
 			</>
 		);
 	}
-	// Make in this place, then show the registration plugin's own Settings here. Drive never handles the JSON.
-	if (made)
-		return (
-			<>
-				<div className={css.registrationSettings}>
-					<ThingPart workspace={workspace} thing={made} part="Settings" />
-				</div>
-				<Button
-					hierarchy="secondary"
-					onClick={() => {
-						setMade(undefined);
-						refresh();
-					}}
-				>
-					{t("done")}
-				</Button>
-			</>
-		);
-
-	const canMake = place.kind === "ready" && mayMake(place.held.data.makes, Registration);
 	const local =
 		location.protocol === "http:" && !!location.port && ["localhost", "127.0.0.1"].includes(location.hostname);
 	const suitable = choices.filter(({ web }) => local || web);
@@ -181,7 +146,7 @@ function Connect({
 	const more = picked.some((one) => !access.includes(one));
 	const forAgents =
 		picked.length && (status !== "connected" || problem || agentId !== registrations.agents || more) ? agentId : "";
-	return (
+	const introduction = (
 		<>
 			<h2>{t(fresh || ended ? "connectTitle" : "addTitle")}</h2>
 			{problem && (
@@ -189,7 +154,16 @@ function Connect({
 					{problem} {t("fixRegistration")}
 				</p>
 			)}
-			<p>{t("connectAsk")}</p>
+			{suitable.length > 0 && <p>{t("connectAsk")}</p>}
+			<p className={css.note}>{t("registrationInfo")}</p>
+			{(!views.length || !agents.length) && <p className={css.note}>{t("askRegistration")}</p>}
+			{choices.length !== suitable.length && <p className={css.note}>{t("webOnly")}</p>}
+		</>
+	);
+	if (!suitable.length) return introduction;
+	return (
+		<>
+			{introduction}
 			<Picker
 				choices={views}
 				label={t("viewRegistration")}
@@ -226,32 +200,7 @@ function Connect({
 				<p className={css.note}>{t("needAgents")}</p>
 			)}
 			{agentId && !picked.length && <p className={css.note}>{t("pickAccess")}</p>}
-			{choices.length !== suitable.length && <p className={css.note}>{t("webOnly")}</p>}
-			{!suitable.length && !canMake && place.kind !== "loading" && (
-				<p className={css.note}>{t("askRegistration")}</p>
-			)}
 			{!forView && !forAgents && !fresh && !problem && !ended && <p className={css.note}>{t("noChanges")}</p>}
-			<div className={css.row}>
-				{canMake && (
-					<Button hierarchy="secondary" onClick={() => make(true)}>
-						{t("addRegistration")}
-					</Button>
-				)}
-				<Button hierarchy="tertiary" onClick={refresh}>
-					{t("refreshRegistrations")}
-				</Button>
-			</div>
-			{making && (
-				<AddThing
-					workspace={workspace}
-					start={{ kind: Registration.name }}
-					onClose={() => make(false)}
-					onAdded={(added) => {
-						make(false);
-						if (added.kind === "thing") setMade(added.thing);
-					}}
-				/>
-			)}
 			{forView && forAgents && <p className={css.note}>{t("connectBoth")}</p>}
 			{(forView || forAgents) && (
 				<SignInResume value="started-here">
@@ -290,8 +239,7 @@ export function AccountSettings({
 	readOnly,
 	thing,
 	wanted,
-	workspace,
-}: Pick<Account, "held" | "readOnly" | "thing" | "workspace"> & { readonly wanted?: Access }) {
+}: Pick<Account, "held" | "readOnly" | "thing"> & { readonly wanted?: Access }) {
 	const { access, email, status, view } = held.data.info;
 	const saved = status !== "new" || view !== "off";
 	const ended = status === "expired" || view === "expired";
@@ -334,7 +282,6 @@ export function AccountSettings({
 					manage={manage}
 					thing={thing}
 					wanted={wanted}
-					workspace={workspace}
 				/>
 			)}
 			{!manage && !saved && <p className={css.note}>{t("connectOther")}</p>}

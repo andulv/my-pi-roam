@@ -34,7 +34,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
 > - **IMAP Mailboxes:** Settings → + New → Mailbox. Enter IMAP details in the form or choose Microsoft sign-in. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
-> - **Google Drive:** choose **+ New → Google account**. Select or add a named Google app registration for the Drive view, agents, or both. Admins can share registrations at Global or keep them in a private workspace.
+> - **Google Drive:** the site admin sets up separate Google app registrations for users and AI agents under **Global → Settings → Things**. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
 > - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.
 >

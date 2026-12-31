@@ -8,7 +8,7 @@ Google Drive in Pi Roam: connect a Google account, browse its files and edit the
 
 1. Install or enable [Google App Registrations](../google-auth/) to sign in. Drive can load without it: account settings remain available, but you can’t connect or use a saved sign-in.
 2. In the place whose sessions need the account, choose **+ New → Google account**. Check who has access first: anyone who can read the account can read its files through Pi.
-3. Choose a registration for the Drive view, agents or both. The account’s manager needs **Use** on each registration. If you’re an admin of the place, **Add a Google app registration** lets you create and name one here. An admin can also share one from Global. Each account gets its own grants, even if several use the same registration.
+3. Choose a registration for the Drive view, agents or both. The account’s manager needs **Use** on each registration. The site admin normally sets up two registrations under **Global → Settings → Things**. If a registration is missing, ask your admin for access and reopen the account. You don’t need a client JSON file to connect your own account. Each account gets its own grants, even if several use the same registration.
 
    | For | Google OAuth client | Access |
    | --- | --- | --- |

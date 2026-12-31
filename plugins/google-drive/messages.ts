@@ -12,12 +12,10 @@ export const messages = googlePlugin.messages({
 		signInGoogle: "Sign in with Google",
 
 		providerMissing:
-			"Google App Registrations is unavailable. Ask a Pi owner to install or enable it to use Google sign-in.",
-		addRegistration: "Add a Google app registration",
-		refreshRegistrations: "Refresh registrations",
-		done: "Done",
+			"Google sign-in is unavailable. Ask your site admin to enable Google App Registrations in Pi Roam.",
+		registrationInfo: "Your site admin must register separate Google apps in Pi Roam for users and AI agents.",
 		connectTitle: "Connect Google",
-		connectAsk: "Choose a registration for the Drive view, your agents or both.",
+		connectAsk: "Choose access for yourself, your agents or both. Then sign in with your Google account.",
 		keepGrant: "Skip — keep the saved sign-in",
 		skip: "Skip",
 		noRegistration: "No matching registration",
@@ -25,7 +23,8 @@ export const messages = googlePlugin.messages({
 		agentRegistration: "Agent registration",
 		viewUsing: (name: string) => `Drive view registration: ${name}`,
 		agentsUsing: (name: string) => `Agent registration: ${name}`,
-		askRegistration: "Ask an admin to add a Google app registration here or give you access to one.",
+		askRegistration:
+			"Missing a registration? Ask your site admin to set it up or give you access, then reopen this account.",
 		noChanges: "Choose another registration or tick additional access to continue.",
 		needView:
 			"The Drive view needs a registration not marked for AI agents. Without its own sign-in, it uses the access granted to agents.",

@@ -75,7 +75,6 @@ export function Drive({ held, route, thing, workspace }: Props) {
 					held={held}
 					readOnly={false}
 					thing={thing}
-					workspace={workspace}
 					{...(noDrive ? { wanted: "drive" as const } : {})}
 				/>
 			</div>
@@ -107,7 +106,7 @@ function useWholePlace() {
 /** The one sheet of this view. */
 const NEW = "new";
 
-function Browser({ held, route, thing, workspace }: Props) {
+function Browser({ held, route, thing }: Props) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
@@ -346,7 +345,6 @@ function Browser({ held, route, thing, workspace }: Props) {
 								held={held}
 								readOnly={false}
 								thing={thing}
-								workspace={workspace}
 								{...(wanted ? { wanted } : {})}
 							/>
 						)}

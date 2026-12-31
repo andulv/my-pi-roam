@@ -4,7 +4,7 @@ A **Google app registration** is one named Google OAuth client, not a Google acc
 
 ## Set up a client
 
-1. As an admin of the place, choose **+ New → Google app registration**. Use Global to share it across Pi, or a project or private workspace for a smaller audience. Name it by purpose, e.g. “Drive view” or “Drive agents”. You can also add one while connecting an account.
+1. As an admin of the place, choose **+ New → Google app registration**. Use Global to share it across Pi, or a project or private workspace for a smaller audience. Name it by purpose, e.g. “Drive view” or “Drive agents”. The site admin normally sets these up once at Global. Users choose existing registrations when they connect their accounts; the sign-in form never asks them to configure an app.
 2. In [Google Cloud](https://console.cloud.google.com/auth/clients/create), configure the consent screen and create a client. For an External app in Testing, add test users; their Drive sign-ins expire after seven days. Settings links to the APIs to enable.
    - **Drive view**: enable the Drive API. Leave **Use this client for an AI-powered agent** off.
    - **Drive agents**: enable the Drive, Docs, Sheets and Slides APIs and their MCP services. Turn the agent option on. For one account on a local Pi, [Personal setup](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true) creates a marked Desktop client instead of the manual setup.

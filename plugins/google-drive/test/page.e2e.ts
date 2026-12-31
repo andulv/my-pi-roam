@@ -113,15 +113,24 @@ async function choose(item: string, opener = "New") {
 	await hit(row);
 }
 
+const registrationSettings = async (name: string) => {
+	const id = await ann.makeRegistration(name);
+	await page.open(`/w/${ann.pi}/t/${id}/settings`);
+	await shows("Marked for AI agents");
+};
+
+async function accountInstructions() {
+	await shows("Your site admin must register separate Google apps in Pi Roam for users and AI agents.");
+	await page.browser.wait(
+		`!${button("Add a Google app registration")} && !${button("Refresh registrations")} && !document.querySelector("[data-google-client]")`,
+	);
+}
+
 const agents = `document.querySelector('select[aria-label="Agent registration"]')`;
 const viewClientPicker = `document.querySelector('select[aria-label="Drive view registration"]')`;
 
 it("edits Web redirects in Settings without another JSON file", async () => {
-	const thing = await ann.account();
-	await view(thing);
-	await press("Add a Google app registration");
-	await press("Make");
-	await shows("Marked for AI agents");
+	await registrationSettings("Drive view");
 	const file = join(page.server.home, "view.json");
 	await writeFile(file, viewClient());
 	await pick([file], "input[data-google-client]");
@@ -141,15 +150,30 @@ it("edits Web redirects in Settings without another JSON file", async () => {
 	await page.browser.wait(`document.querySelector(${js(field)})?.value === ${js(address)}`);
 });
 
-it("makes a marked registration in place and selects it only for agents", async () => {
+it("explains missing registrations without offering app setup even to an admin", async () => {
+	await view(await ann.account());
+	await accountInstructions();
+	await shows("Ask your site admin to set it up");
+	await page.browser.wait(`!${agents} && !${viewClientPicker} && !${button("Continue to Google")}`);
+});
+
+it("preselects both shared registrations and offers sign-in, not setup", async () => {
+	const shared = await ann.setUpBoth();
+	await view(await ann.account());
+	await accountInstructions();
+	await page.browser.wait(
+		`${agents}.value === ${js(shared.agents)} && ${viewClientPicker}.value === ${js(shared.view)}`,
+	);
+	await shows("Choose the same Google account both times.");
+	await page.browser.wait(
+		`!!${button("Continue to Google")} && !document.body.innerText.includes("Missing a registration?")`,
+	);
+	await still("2-shared-registrations");
+});
+
+it("uses a marked registration from Settings only for agents", async () => {
 	const thing = await ann.account();
-	await view(thing);
-	await shows("Choose a registration for the Drive view");
-	await page.browser.wait(`${agents}.disabled && ${viewClientPicker}.disabled`);
-	await press("Add a Google app registration");
-	await shows("Name this client above");
-	await press("Make");
-	await shows("Marked for AI agents");
+	await registrationSettings("Drive agents");
 	await page.browser.click("[data-agent-marked]");
 	await shows("Personal setup");
 	await shot("1-setup");
@@ -165,8 +189,8 @@ it("makes a marked registration in place and selects it only for agents", async 
 	await shows("pi.apps.googleusercontent.com");
 	await shows("Connected accounts stay signed in.");
 	await shot("1-ready");
-	await press("Done");
-	await shows("Choose a registration for the Drive view");
+	await view(thing);
+	await accountInstructions();
 	await page.browser.wait(`!!${agents}.value && ${viewClientPicker}.disabled`);
 	const ticked = `[...document.querySelectorAll("input[type=checkbox]")].map((box) => box.checked).join()`;
 	await page.browser.wait(`${ticked} === "true,true,true,true,false"`);
@@ -265,7 +289,7 @@ it("creates folders and files where one is, under the name given, and opens them
 	await press("Disconnect");
 	await shows("Pi forgets this sign-in");
 	await press("Disconnect");
-	await shows("Choose a registration for the Drive view");
+	await accountInstructions();
 	assert.ok(!google.log.includes("revoke"));
 });
 
@@ -518,6 +542,7 @@ it("offers a newly available view registration under Add access, without interru
 	await shows("Contracts");
 	await press("Google account");
 	await press("Add access…");
+	await accountInstructions();
 	await shows("See and organize all your files");
 	await page.browser.wait(`${agents}.value === ${js(saved)} && ${viewClientPicker}.value === ${js(available)}`);
 	await still("25-view-connect");
