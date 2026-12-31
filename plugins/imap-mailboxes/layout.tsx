@@ -1,17 +1,7 @@
-import { bool, int, type ThingId } from "@earendil-works/pi-roam/v1";
-import {
-	DescriptionIcon,
-	FolderIcon,
-	KeepIcon,
-	MenuIcon,
-	Popover,
-	plugin,
-	usePageSlot,
-	usePopup,
-	ViewColumn2Icon,
-} from "@earendil-works/pi-roam/v1/web";
+import { int, type ThingId } from "@earendil-works/pi-roam/v1";
+import { DescriptionIcon, MenuIcon, plugin, usePageSlot, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
-import type { Folder } from "./contract.ts";
+import { pageSize } from "./contract.ts";
 import s from "./mail.module.css";
 
 export type Layout = "list" | "split" | "reader";
@@ -49,102 +39,126 @@ export function LayoutButtons({
 	);
 }
 
-type Folders = { folders: Folder[]; folder: string | undefined; choose: (name: string) => void };
-export function FolderList({ folders, folder, choose }: Folders) {
-	return (
-		<nav aria-label="Folders" className={s.folders}>
-			{[{ name: "", unread: 0, total: 0 }, ...folders].map((f) => (
-				<button
-					key={f.name}
-					type="button"
-					aria-pressed={folder === f.name}
-					onClick={() => choose(f.name)}
-					title={f.name ? `${f.name} · ${f.total} messages` : ""}
+export function lastPageOffset(total: number) {
+	return Math.floor(Math.max(0, total - 1) / pageSize) * pageSize;
+}
+export function Pager({
+	offset,
+	length,
+	total,
+	go,
+}: {
+	offset: number;
+	length: number | undefined;
+	total: number;
+	go: (offset: number) => void;
+}) {
+	const last = lastPageOffset(total);
+	function button(label: string, target: number, path: string) {
+		return (
+			<button
+				type="button"
+				title={label}
+				aria-label={label}
+				disabled={length === undefined || target === offset || target < 0 || target > last}
+				onClick={() => go(target)}
+			>
+				<svg
+					viewBox="0 0 20 20"
+					width="18"
+					height="18"
+					aria-hidden="true"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.7"
+					strokeLinecap="round"
+					strokeLinejoin="round"
 				>
-					<span>{f.name || "All mail"}</span>
-					{f.unread > 0 && <b>{f.unread}</b>}
-				</button>
-			))}
+					<path d={path} />
+				</svg>
+			</button>
+		);
+	}
+	return (
+		<nav className={s.pager} aria-label="Mail pages">
+			{button("First page", 0, "M5 5v10 M14 5l-5 5 5 5")}
+			{button("Previous page", offset - pageSize, "M12 5l-5 5 5 5")}
+			<span aria-live="polite">
+				{length === undefined ? "" : length ? `${offset + 1}–${offset + length} of ${total}` : "0 of 0"}
+			</span>
+			{button("Next page", offset + pageSize, "M8 5l5 5-5 5")}
+			{button("Last page", last, "M15 5v10 M6 5l5 5-5 5")}
 		</nav>
 	);
 }
-// A narrow pane temporarily uses the overlay without changing the wide-pane preference.
-const dockFolders = plugin("catherder.imap-mailboxes").pageSlot("dock-folders", {
-	initial: true,
-	stored: { version: 1, schema: bool() },
-});
-export function useFolderSidebar(thing: ThingId) {
-	const ref = useRef<HTMLDivElement>(null);
-	const [wide, setWide] = useState(false);
-	const [pinned, pin] = usePageSlot(dockFolders, thing);
-	useLayoutEffect(() => {
-		const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 950));
-		observer.observe(ref.current!);
-		return () => observer.disconnect();
-	}, []);
-	return { ref, wide, docked: wide && pinned, pin };
-}
-export function FolderPopup({
-	folders,
-	folder,
-	choose,
-	sidebar,
-}: Folders & { sidebar: ReturnType<typeof useFolderSidebar> }) {
-	const popup = usePopup();
-	const current = folder || "All mail";
-	const { wide, docked, pin } = sidebar;
-	const { open, onOpenChange } = popup;
-	useLayoutEffect(() => {
-		if (docked && open) onOpenChange(false);
-	}, [docked, open, onOpenChange]);
-	return (
-		<Popover.Root popup={popup}>
-			<Popover.Trigger
-				onClick={() => {
-					if (docked) pin(false);
-				}}
-				render={
-					<button
-						className={s.folderButton}
-						type="button"
-						title={docked ? `Use folder overlay · ${current}` : `Folders · ${current}`}
-						data-docked={docked}
-						aria-label={`Folders · ${current}`}
-					>
-						<FolderIcon />
-						<span>{current}</span>
-					</button>
-				}
-			/>
-			<Popover.Portal>
-				<Popover.Positioner align="start" sideOffset={4}>
-					<Popover.Popup className={s.folderPopup} aria-label="Mail folders">
-						{wide && (
-							<button
-								type="button"
-								className={s.pinFolders}
-								onClick={() => {
-									onOpenChange(false);
-									pin(true);
-								}}
-							>
-								<KeepIcon />
-								Pin folders to sidebar
-							</button>
-						)}
-						<FolderList
-							folders={folders}
-							folder={folder}
-							choose={(name) => {
-								popup.onOpenChange(false);
-								choose(name);
-							}}
-						/>
-					</Popover.Popup>
-				</Popover.Positioner>
-			</Popover.Portal>
-		</Popover.Root>
+
+// Same pointer capture, keyboard sizing and reset behavior for both splitters.
+export function useDivider({
+	label,
+	controls,
+	stacked = false,
+	min,
+	max,
+	preferred,
+	save,
+	reset,
+}: {
+	label: string;
+	controls: string;
+	stacked?: boolean;
+	min: number;
+	max: number;
+	preferred: number;
+	save: (px: number) => void;
+	reset: () => void;
+}) {
+	const [drag, setDrag] = useState<number>();
+	const grab = useRef(0);
+	const position = (e: PointerEvent) => (stacked ? e.clientY : e.clientX) - grab.current;
+	const clamp = (px: number) => Math.max(min, Math.min(max, px));
+	const actual = clamp(drag ?? preferred);
+	const commit = (px: number) => save(clamp(px));
+	const divider = (
+		<hr
+			className={s.divider}
+			tabIndex={0}
+			aria-label={label}
+			aria-controls={controls}
+			aria-orientation={stacked ? "horizontal" : "vertical"}
+			aria-valuemin={Math.round(min)}
+			aria-valuemax={Math.round(max)}
+			aria-valuenow={Math.round(actual)}
+			aria-valuetext={`${Math.round(actual)} pixels`}
+			title="Drag to resize · Double-click to reset"
+			onDoubleClick={reset}
+			onKeyDown={(e) => {
+				const direction = stacked ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+				if (e.key === direction[0]) commit(actual - 16);
+				else if (e.key === direction[1]) commit(actual + 16);
+				else if (e.key === "Home") commit(min);
+				else if (e.key === "End") commit(max);
+				else return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+			onPointerDown={(e) => {
+				if (e.button !== 0 || !e.isPrimary) return;
+				grab.current = (stacked ? e.clientY : e.clientX) - actual;
+				e.currentTarget.setPointerCapture(e.pointerId);
+				setDrag(actual);
+			}}
+			onPointerMove={(e) => {
+				if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+				setDrag(position(e));
+			}}
+			onPointerUp={(e) => {
+				// A final move may still be batched when the pointer is released.
+				if (e.currentTarget.hasPointerCapture(e.pointerId)) commit(position(e));
+			}}
+			onLostPointerCapture={() => setDrag(undefined)}
+		/>
 	);
+	return { actual, divider, dragging: drag !== undefined };
 }
 
 // Store the two proportions separately, not the selected message or temporary focus mode.
@@ -178,16 +192,20 @@ export function MailSplit({
 	}, []);
 	const stacked = width > 0 && width < 510;
 	const [saved, save] = usePageSlot(ratio, `${thing}:${stacked ? "rows" : "columns"}`);
-	const [drag, setDrag] = useState<number>();
-	const grab = useRef(0);
-	const position = (e: PointerEvent) => (stacked ? e.clientY : e.clientX) - grab.current;
 	const size = Math.max(1, (stacked ? height : width) - 1);
 	const min = Math.min(stacked ? 100 : 195, size * 0.4);
 	const max = size - Math.min(stacked ? 125 : 225, size * 0.45);
-	const clamp = (px: number) => Math.max(min, Math.min(max, px));
-	const initial = stacked ? size * 0.42 : Math.min(490, size * 0.365);
-	const actual = clamp(drag ?? (saved ? (size * saved) / 1000 : initial));
-	const commit = (px: number) => save(Math.round((clamp(px) * 1000) / size));
+	const initial = stacked ? size * 0.42 : Math.min(490, size * 0.39);
+	const { actual, divider, dragging } = useDivider({
+		label: "Resize message list",
+		controls: listId,
+		stacked,
+		min,
+		max,
+		preferred: saved ? (size * saved) / 1000 : initial,
+		save: (px) => save(Math.round((px * 1000) / size)),
+		reset: () => save(0),
+	});
 	const mode = stacked && !selected ? "list" : layout;
 	const split = mode === "split";
 	const tracks = split ? `${actual}px 1px minmax(0,1fr)` : "minmax(0,1fr)";
@@ -196,7 +214,7 @@ export function MailSplit({
 			ref={ref}
 			className={s.split}
 			data-mode={mode}
-			data-dragging={drag !== undefined}
+			data-dragging={dragging}
 			style={{
 				gridTemplateColumns: stacked ? "minmax(0,1fr)" : tracks,
 				gridTemplateRows: stacked ? tracks : "minmax(0,1fr)",
@@ -205,46 +223,7 @@ export function MailSplit({
 			<div className={s.list} id={listId}>
 				{list}
 			</div>
-			{split && (
-				<hr
-					className={s.divider}
-					tabIndex={0}
-					aria-label="Resize message list"
-					aria-controls={listId}
-					aria-orientation={stacked ? "horizontal" : "vertical"}
-					aria-valuemin={Math.round(min)}
-					aria-valuemax={Math.round(max)}
-					aria-valuenow={Math.round(actual)}
-					aria-valuetext={`${Math.round(actual)} pixels`}
-					title="Drag to resize · Double-click to reset"
-					onDoubleClick={() => save(0)}
-					onKeyDown={(e) => {
-						const direction = stacked ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-						if (e.key === direction[0]) commit(actual - 16);
-						else if (e.key === direction[1]) commit(actual + 16);
-						else if (e.key === "Home") commit(min);
-						else if (e.key === "End") commit(max);
-						else return;
-						e.preventDefault();
-						e.stopPropagation();
-					}}
-					onPointerDown={(e) => {
-						if (e.button !== 0 || !e.isPrimary) return;
-						grab.current = (stacked ? e.clientY : e.clientX) - actual;
-						e.currentTarget.setPointerCapture(e.pointerId);
-						setDrag(actual);
-					}}
-					onPointerMove={(e) => {
-						if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-						setDrag(position(e));
-					}}
-					onPointerUp={(e) => {
-						// A final move may still be batched when the pointer is released.
-						if (e.currentTarget.hasPointerCapture(e.pointerId)) commit(position(e));
-					}}
-					onLostPointerCapture={() => setDrag(undefined)}
-				/>
-			)}
+			{split && divider}
 			{reader}
 		</div>
 	);

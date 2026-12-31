@@ -161,7 +161,10 @@ function Index({ target, history, close }: { target: SessionPartProps; history: 
 					{outline.count} {outline.count === 1 ? "message" : "messages"}
 				</span>
 			</header>
-			<ol className={styles.list}>
+			<ol
+				className={styles.list}
+				data-density={outline.count >= 20 ? "dense" : outline.count >= 8 ? "compact" : "normal"}
+			>
 				{error ? (
 					<li role="alert">
 						{error}{" "}

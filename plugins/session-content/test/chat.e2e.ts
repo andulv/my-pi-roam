@@ -27,18 +27,29 @@ it("jumps from the end of a long conversation to the first message", async () =>
 		);
 		await page.open(`/w/${pi}?app=pi.coding.app`);
 		await b.wait('!!document.querySelector("[contenteditable=true]")');
+		const trigger = 'section[data-transcript] button[aria-label="Table of contents"]';
+		const sizes: number[] = [];
 		for (let n = 1; n <= count; n++) {
 			await b.type("[contenteditable=true]", `Question ${n}`);
 			await b.enter();
 			await b.wait(`document.body.innerText.includes('Answer ${n}.')`);
-			if (n === 1) await b.wait(`document.querySelector('${status}')?.textContent.includes('Turns 1')`);
+			if ([1, 8, 20].includes(n)) {
+				await b.wait(`document.querySelector('${status}')?.textContent.includes('Turns ${n}')`);
+				await b.click(trigger);
+				await b.wait(`document.querySelectorAll('ol a').length === ${n}`);
+				sizes.push(
+					await b.evaluate<number>(`parseFloat(getComputedStyle(document.querySelector('ol a strong')).fontSize)`),
+				);
+				await b.escape();
+				await b.wait(`!document.querySelector('ol a')`);
+			}
 		}
 
 		await b.wait(`document.querySelector('${status}')?.textContent.includes('Turns ${count}')`);
 
 		await b.wait(`document.querySelector('${status}')?.textContent.includes('↓ ${count}Tools')`);
 		assert.match(await b.text(status), /Tokens ↑ [1-9].*% cached.*Messages ↑ 55 .*Compactions 0/);
-		const trigger = 'section[data-transcript] button[aria-label="Table of contents"]';
+		assert.ok(sizes[0] > sizes[1] && sizes[1] > sizes[2], `Expected decreasing title sizes: ${sizes}`);
 		await b.wait(`!!document.querySelector('${trigger}')`);
 		assert.ok(
 			await b.evaluate(`(() => {

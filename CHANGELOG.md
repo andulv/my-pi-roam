@@ -1,5 +1,10 @@
 # Customization log
 
+## 2026-12-31
+- The table of contents uses smaller type and tighter spacing at 8 and 20 messages.
+- Made the Session Content header shorter, with lighter text and quieter statistics.
+- Added Compact Layout with a personal Pane inset preference for desktop panes. The default is 4 px per side.
+
 ## 2026-12-30
 - Added first-run instructions and install/enable/verify for the non-bundled plugins. Replaced the full inventory and instance-specific settings snapshot with a README plugin list and setup checklist.
 - Standardized ten in-house plugins on `catherder.<feature>` and added Chat Bylines. The Browser fork retains its upstream identity. These are new plugin IDs: reconnect accounts and review tool settings; old data is not imported.

@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Command, Letter, Row } from "./contract.ts";
+import { type Command, type Letter, pageSize, type Row } from "./contract.ts";
 import { execute, MailError } from "./process.ts";
 
 const help =
@@ -51,7 +51,7 @@ export async function run(root: string, command: Command, args: string[]) {
 }
 const text = async (root: string, args: string[], input?: string) =>
 	(await execute(root, "notmuch", args, { input, limit: 8 * 1024 * 1024 })).toString();
-export async function folders(root: string) {
+export async function folderNames(root: string) {
 	const names: string[] = [];
 	async function walk(dir: string, prefix: string) {
 		const entries = await readdir(dir, { withFileTypes: true });
@@ -63,6 +63,10 @@ export async function folders(root: string) {
 	}
 	await walk(join(root, "Maildir"), "");
 	names.sort((a, b) => Number(/^inbox$/i.test(b)) - Number(/^inbox$/i.test(a)) || a.localeCompare(b));
+	return names;
+}
+export async function folders(root: string) {
+	const names = await folderNames(root);
 	if (!names.length) return [];
 	const queries = names.flatMap((n) => [`folder:${quote(n)}`, `folder:${quote(n)} and tag:unread`]);
 	const counts = (await text(root, ["count", "--batch"], `${queries.join("\n")}\n`)).trim().split("\n").map(Number);
@@ -134,18 +138,20 @@ export async function list(
 		);
 	const q = query.trim();
 	const term = folder ? `folder:${quote(folder)}${q ? ` and (${q})` : ""}` : q || "*";
-	const raw = await text(root, [
-		"search",
-		"--format=json",
-		`--output=${threads ? "summary" : "messages"}`,
-		`--offset=${offset}`,
-		"--limit=41",
-		"--",
-		term,
+	const [raw, count] = await Promise.all([
+		text(root, [
+			"search",
+			"--format=json",
+			`--output=${threads ? "summary" : "messages"}`,
+			`--offset=${offset}`,
+			`--limit=${pageSize}`,
+			"--",
+			term,
+		]),
+		text(root, ["count", `--output=${threads ? "threads" : "messages"}`, "--", term]),
 	]);
+	const total = Number(count);
 	const hits = JSON.parse(raw);
-	const more = hits.length > 40;
-	hits.length = Math.min(hits.length, 40);
 	const flags = (tags: string[]) => ({ unread: tags.includes("unread"), attachment: tags.includes("attachment") });
 	let rows: Row[];
 	if (threads) {
@@ -175,7 +181,7 @@ export async function list(
 				});
 		rows = ids.flatMap((id) => byId.get(id) ?? []);
 	}
-	return { rows, more };
+	return { rows, total, more: offset + pageSize < total };
 }
 function letter(m: Message): Letter {
 	const plain: string[] = [],
@@ -195,6 +201,7 @@ function letter(m: Message): Letter {
 	for (const p of m.body ?? []) visit(p);
 	return {
 		id: m.id,
+		unread: m.tags.includes("unread"),
 		subject: m.headers.Subject ?? "",
 		from: m.headers.From ?? "",
 		to: m.headers.To ?? "",
@@ -221,4 +228,19 @@ export async function download(root: string, id: string, part: number) {
 			{ limit: 12 * 1024 * 1024 },
 		),
 	);
+}
+
+// Notmuch owns the unread tag for a Message-ID, across all indexed copies.
+// Its Maildir flag synchronization renames the files in place, retaining UIDs.
+export async function markRead(root: string, ids: string[]) {
+	const seen = [...new Set(ids)];
+	if (!seen.length || seen.length > 100 || seen.some((id) => !id.trim() || !id.isWellFormed()))
+		throw new MailError("Invalid message selection.");
+	const term = `tag:unread and (${seen.map((id) => `id:${quote(id)}`).join(" or ")})`;
+	if (Buffer.byteLength(term) > 120000) throw new MailError("Message selection is too large.");
+	const found = JSON.parse(await text(root, ["search", "--format=json", "--output=messages", "--", term])) as string[];
+	if (!found.length) return 0;
+	if (found.some((id) => !seen.includes(id))) throw new MailError("Unexpected message match.");
+	await execute(root, "notmuch", ["tag", "-unread", "--", term]);
+	return found.length;
 }

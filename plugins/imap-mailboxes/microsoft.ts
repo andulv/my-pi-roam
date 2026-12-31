@@ -2,11 +2,12 @@
 import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import type { CredentialInteraction } from "@earendil-works/pi-roam/v1/server/auth";
 import { MailError } from "./process.ts";
+import { guid } from "./validation.ts";
 
 const authority = "https://login.microsoftonline.com";
 const endpoint = `${authority}/common/oauth2/v2.0`;
 const scope = "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All";
-export const guid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 export type Client = { id: string; secret: string };
 export type Target = { user: string; email: string; minutes: number };
 export type Access = { token: string; until: number };
@@ -16,6 +17,52 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 type Json = Record<string, unknown>;
 const record = (value: unknown): Json => (value && typeof value === "object" ? (value as Json) : {});
 
+// Token errors can echo credentials. Only display our own text and recognized Microsoft codes.
+function appFailure(body: Json): string | undefined {
+	const codes = Array.isArray(body.error_codes) ? body.error_codes : [];
+	const code = codes[0] ?? /^AADSTS(\d+):/.exec(text(body.error_description))?.[1];
+	switch (code) {
+		case 7000215:
+		case "7000215":
+			return "Microsoft rejected the client secret (AADSTS7000215). In Microsoft Mail sign-in, save the full secret Value for this app, not its Secret ID.";
+		case 7000222:
+		case "7000222":
+			return "The Microsoft client secret has expired (AADSTS7000222). Create a new secret and update Microsoft Mail sign-in.";
+		case 7000218:
+		case "7000218":
+			return "Microsoft did not receive the required app credential (AADSTS7000218). Check the Web app and client secret in Microsoft Mail sign-in.";
+		case 700025:
+		case "700025":
+			return "Microsoft treated this as a public client (AADSTS700025). Register Pi’s callback under Web, not Mobile or Desktop.";
+		case 700016:
+		case "700016":
+			return "Microsoft could not find the application in this directory (AADSTS700016). Check the application ID and supported account types.";
+		case 65001:
+		case "65001":
+			return "Microsoft requires consent (AADSTS65001). Check the delegated permissions and your organization’s consent policy.";
+		case 65004:
+		case "65004":
+			return "Microsoft consent was declined (AADSTS65004). Nothing was changed.";
+		case 53003:
+		case "53003":
+			return "Your organization’s access policy blocked sign-in (AADSTS53003). Contact your Microsoft administrator.";
+		case 70011:
+		case "70011":
+			return "Microsoft rejected the requested permissions (AADSTS70011). Check the app’s delegated permissions.";
+		case 50020:
+		case "50020":
+			return "This account cannot use this directory (AADSTS50020). Check supported account types or choose a different Microsoft account.";
+		case 50011:
+		case "50011":
+			return "Microsoft rejected the redirect URI (AADSTS50011). Open Pi at the exact host registered for the Web callback.";
+	}
+	if (body.error === "unauthorized_client")
+		return "Microsoft did not authorize this app (unauthorized_client). Check the registration’s supported account types and Web platform.";
+	if (body.error === "invalid_client")
+		return "Microsoft rejected the app credentials (invalid_client). Check the application ID and full client secret Value in Microsoft Mail sign-in.";
+	return undefined;
+}
+
 async function request(url: string, signal: AbortSignal, form?: Record<string, string>) {
 	try {
 		const response = await fetch(url, {
@@ -23,19 +70,31 @@ async function request(url: string, signal: AbortSignal, form?: Record<string, s
 			redirect: "error",
 			signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
 		});
+		if (response.status === 429)
+			throw new MailError("Microsoft is limiting requests. Wait a few minutes before trying again.");
+		if (response.status >= 500) throw new MailError("Microsoft sign-in is temporarily unavailable. Try again later.");
 		const body = record(await response.json());
 		if (response.ok) return body;
-		// Never forward Microsoft's error_description, a URL, a request, or an underlying exception.
-		if (body.error === "invalid_client" || body.error === "unauthorized_client")
+		const reason = appFailure(body);
+		if (reason) throw new MailError(reason);
+		if (body.error === "invalid_grant" && form?.grant_type === "authorization_code")
 			throw new MailError(
-				"Microsoft rejected the app. Check Microsoft Mail sign-in in Global settings and the client secret expiry.",
+				"Microsoft did not accept this sign-in code. Start sign-in again and finish it in the same browser.",
 			);
 		if (body.error === "invalid_grant" || body.error === "interaction_required" || body.error === "consent_required")
 			throw new MailError("Microsoft requires a new sign-in. Reconnect this mailbox in Settings.");
 	} catch (e) {
 		if (e instanceof MailError) throw e;
+		if (signal.aborted) throw new MailError("Microsoft sign-in was stopped. Try again.");
+		if (e instanceof Error && e.name === "TimeoutError")
+			throw new MailError("Microsoft did not respond within 30 seconds. Try again.");
+		throw new MailError(
+			"Pi could not reach Microsoft or read its response. Check HTTPS access to login.microsoftonline.com and try again.",
+		);
 	}
-	throw new MailError("Could not complete the Microsoft request. Try again later.");
+	throw new MailError(
+		"Microsoft refused the request. Check the app’s Web redirect URI and delegated permissions, then retry.",
+	);
 }
 async function exchange(client: Client, fields: Record<string, string>, signal: AbortSignal) {
 	const body = await request(`${endpoint}/token`, signal, {
@@ -66,7 +125,7 @@ async function exchange(client: Client, fields: Record<string, string>, signal: 
 }
 
 // Bind reconnects to an immutable tenant and user, never to a mutable display address.
-async function identityOf(jwt: string, client: string, nonce: string, user: string, signal: AbortSignal) {
+async function identityOf(jwt: string, client: string, nonce: string, user: string | undefined, signal: AbortSignal) {
 	const invalid = new MailError("Could not verify the Microsoft account. Sign in again.");
 	try {
 		const parts = jwt.split(".");
@@ -81,7 +140,7 @@ async function identityOf(jwt: string, client: string, nonce: string, user: stri
 			header.alg !== "RS256" ||
 			!text(header.kid) ||
 			!guid.test(tid) ||
-			!guid.test(oid) ||
+			(user !== undefined && !guid.test(oid)) ||
 			claims.iss !== issuer ||
 			claims.aud !== client ||
 			claims.nonce !== nonce ||
@@ -113,6 +172,7 @@ async function identityOf(jwt: string, client: string, nonce: string, user: stri
 		)
 			throw invalid;
 		if (
+			user !== undefined &&
 			![claims.preferred_username, claims.email].some(
 				(address) => text(address).toLowerCase() === user.toLowerCase(),
 			)
@@ -126,11 +186,11 @@ async function identityOf(jwt: string, client: string, nonce: string, user: stri
 	}
 }
 
-export async function signIn(
-	client: Client,
-	target: Target,
+export async function authorize(
+	clientId: string,
+	user: string | undefined,
 	{ signal, catchRedirect, notify }: CredentialInteraction,
-): Promise<Grant> {
+) {
 	const state = random(),
 		verifier = random(),
 		nonce = random();
@@ -138,32 +198,57 @@ export async function signIn(
 	if (!redirect) throw new MailError("Open Pi at its registered localhost or HTTPS address to sign in.");
 	const page = new URL(`${endpoint}/authorize`);
 	page.search = new URLSearchParams({
-		client_id: client.id,
+		client_id: clientId,
 		redirect_uri: redirect.uri,
 		response_type: "code",
 		response_mode: "query",
-		scope,
+		scope: user ? scope : "openid",
 		state,
 		nonce,
-		login_hint: target.user,
+		...(user ? { login_hint: user } : {}),
 		code_challenge: createHash("sha256").update(verifier).digest("base64url"),
 		code_challenge_method: "S256",
 	}).toString();
 	notify({ type: "auth_url", url: page.href });
 	const back = new URL(await redirect.wait());
 	const code = back.searchParams.get("code");
-	if (
-		back.origin + back.pathname !== redirect.uri ||
-		back.searchParams.get("state") !== state ||
-		!code ||
-		back.searchParams.has("error")
-	)
+	if (back.origin + back.pathname !== redirect.uri || back.searchParams.get("state") !== state)
+		throw new MailError("Microsoft returned to a different sign-in session. Start again in the same browser tab.");
+	const error = back.searchParams.get("error");
+	if (error || !code) {
+		const reason = appFailure({ error, error_description: back.searchParams.get("error_description") });
+		if (reason) throw new MailError(reason);
+		if (error === "invalid_request")
+			throw new MailError(
+				"Microsoft rejected the sign-in request. Check the Web redirect URI, including localhost versus 127.0.0.1, and supported account types.",
+			);
+		if (error === "access_denied")
+			throw new MailError(
+				"Microsoft access was declined or blocked. Check your organization’s consent policy. Nothing was changed.",
+			);
 		throw new MailError("Microsoft sign-in was refused or cancelled. No changes were made.");
-	const { access, refresh, idToken } = await exchange(
-		client,
-		{ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect.uri },
-		signal,
-	);
+	}
+	return {
+		nonce,
+		fields: { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect.uri },
+	};
+}
+export type Approval = Awaited<ReturnType<typeof authorize>>;
+// A separate OpenID-only exchange verifies the candidate before any vault write.
+// Never request offline or IMAP access for the person configuring the app.
+export async function verifyApp(client: Client, approval: Approval, signal: AbortSignal) {
+	const body = await request(`${endpoint}/token`, signal, {
+		client_id: client.id,
+		client_secret: client.secret,
+		scope: "openid",
+		...approval.fields,
+	});
+	await identityOf(text(body.id_token), client.id, approval.nonce, undefined, signal);
+}
+export async function signIn(client: Client, target: Target, interaction: CredentialInteraction): Promise<Grant> {
+	const { signal } = interaction;
+	const { nonce, fields } = await authorize(client.id, target.user, interaction);
+	const { access, refresh, idToken } = await exchange(client, fields, signal);
 	if (!refresh) throw new MailError("Microsoft did not grant offline access. Check consent and try again.");
 	const identity = await identityOf(idToken, client.id, nonce, target.user, signal);
 	return { target, client: client.id, identity, access, refresh };

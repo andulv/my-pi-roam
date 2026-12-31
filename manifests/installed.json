@@ -12,6 +12,16 @@
       }
     },
     {
+      "name": "catherder.compact-layout",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/compact-layout",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.document-typography",
       "enabled": true,
       "source": {

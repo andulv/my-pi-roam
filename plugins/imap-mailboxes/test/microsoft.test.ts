@@ -12,6 +12,37 @@ import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { owner, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { Mailbox, MicrosoftApp } from "../contract.ts";
+import { renew } from "../microsoft.ts";
+
+it("explains Microsoft app failures without returning provider text or request data", async (t) => {
+	const real = globalThis.fetch;
+	t.after(() => {
+		globalThis.fetch = real;
+	});
+	const cases: [Record<string, unknown>, RegExp][] = [
+		[{ error_codes: [7000215] }, /AADSTS7000215.*Value/],
+		[{ error_description: "AADSTS7000222: private-details" }, /expired.*AADSTS7000222/],
+		[{ error_codes: [700025] }, /public client.*Web/],
+		[{ error_codes: [50011] }, /redirect URI/],
+		[{ error_codes: [65004] }, /declined/],
+		[{ error_codes: [53003] }, /policy blocked/],
+		[{ error_codes: [65001] }, /consent/],
+		[{ error: "unauthorized_client" }, /unauthorized_client/],
+		[{ error_codes: [987654321] }, /invalid_client/],
+	];
+	for (const [details, expected] of cases) {
+		globalThis.fetch = async () =>
+			Response.json({ error: "invalid_client", error_description: "private-details", ...details }, { status: 401 });
+		await assert.rejects(
+			renew({ id: randomUUID(), secret: "private-secret" }, "private-token", new AbortController().signal),
+			(e: Error) => {
+				assert.match(e.message, expected);
+				assert.doesNotMatch(e.message, /private-|987654321/);
+				return true;
+			},
+		);
+	}
+});
 
 // Actual Pi, vault, callback, scheduler and index. Stand in only for Microsoft and the IMAP executable.
 it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates grants and keeps mail after revocation", async (t) => {
@@ -57,7 +88,15 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		assert.equal(url.pathname, "/common/oauth2/v2.0/token");
 		const body = init?.body as URLSearchParams;
 		assert.equal(body.get("client_id"), id);
-		assert.equal(body.get("client_secret"), "fixture-secret");
+		if (body.get("scope") === "openid") {
+			assert.equal(page.get("scope"), "openid");
+			if (body.get("client_secret") === "fixture-wrong")
+				return Response.json(
+					{ error: "invalid_client", error_codes: [7000215], error_description: "fixture-wrong" },
+					{ status: 401 },
+				);
+			assert.match(body.get("client_secret") ?? "", /^fixture-(previous|secret)$/);
+		} else assert.equal(body.get("client_secret"), "fixture-secret");
 		const result = {
 			access_token: "fixture-access",
 			expires_in: 60,
@@ -101,11 +140,6 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 	}, ctx);
 	const registration = client.hold(MicrosoftApp.contract, { workspace, thing: app }, ctx);
 	await until(registration.state, () => !!registration.setClient, within("registration", ctx));
-	for (const value of ["previous", "secret"])
-		assert.equal(
-			(await registration.setClient!({ id, secret: new TextEncoder().encode(`fixture-${value}`) }, ctx)).error,
-			"",
-		);
 	const make = async () => {
 		const { thing } = await place.makeThing!({ kind: Mailbox.name, name: "Outlook", input: {} }, ctx);
 		const ref = client.hold(Mailbox.contract, { workspace, thing }, ctx);
@@ -115,8 +149,10 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 	const { thing, ref } = await make(),
 		other = await make();
 	const auth = client.hold(CredentialSignIn, {}, ctx);
-	const start = async () => {
-		const attempt = await ref.startSignIn!({ method: "oauth", user, minutes: 0 }, ctx);
+	const start = async (check = false) => {
+		const attempt = check
+			? await registration.startCheck!({ id }, ctx)
+			: await ref.startSignIn!({ method: "oauth", user, minutes: 0 }, ctx);
 		const asking = await until(
 			auth.attempt,
 			(a) => a?.attempt === attempt && (a.status === "ended" || (a.status === "working" && !!a.notices.length)),
@@ -130,7 +166,7 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		assert.equal(url.origin + url.pathname, `${origin}/common/oauth2/v2.0/authorize`);
 		assert.equal(
 			page.get("scope"),
-			"openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All",
+			check ? "openid" : "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All",
 		);
 		assert.equal(page.get("code_challenge_method"), "S256");
 		assert.ok(page.get("nonce"));
@@ -149,6 +185,18 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		assert.doesNotMatch(JSON.stringify(ended), /fixture-|test-code/);
 		return { attempt };
 	};
+	const save = async (value: string, proof: Awaited<ReturnType<typeof start>>) =>
+		registration.setClient!({ ...proof, id, secret: new TextEncoder().encode(value) }, ctx);
+	for (const value of ["previous", "secret"]) {
+		const proof = await start(true);
+		assert.equal((await save(`fixture-${value}`, proof)).error, "");
+		assert.match((await save("fixture-wrong", proof)).error, /expired/);
+	}
+	const refused = await save("fixture-wrong", await start(true));
+	assert.match(refused.error, /AADSTS7000215/);
+	assert.doesNotMatch(refused.error, /fixture/);
+	const proof = await start(true);
+	for (const bad of [randomUUID(), "abc••••••"]) assert.match((await save(bad, proof)).error, /Value/);
 	const wait = async () => {
 		for (let n = 0; n < 200; n++) {
 			const status = await ref.status!({}, ctx);
@@ -158,6 +206,7 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		throw new Error("sync did not finish");
 	};
 	const attempt = await start();
+	assert.ok((await save("fixture-wrong", attempt)).error);
 	assert.ok((await other.ref.finishSignIn!(attempt, ctx)).error);
 	assert.equal((await ref.finishSignIn!(attempt, ctx)).error, "");
 	const first = await wait();

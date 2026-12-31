@@ -3,6 +3,7 @@ import {
 	arr,
 	bool,
 	bytes,
+	editor,
 	type IdOf,
 	int,
 	method,
@@ -17,6 +18,7 @@ import {
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
+export const pageSize = 40;
 export const Reader = mailPlugin.view("reader");
 export const Commands = ["search", "show", "address", "count", "help"] as const;
 export type Command = (typeof Commands)[number];
@@ -29,7 +31,59 @@ const Account = {
 	port: int({ min: 1, max: 65535 }),
 	minutes: int({ min: 0, max: 1440 }),
 };
+const Transfer = obj({
+	uploaded: int(),
+	flags: int(),
+	received: int(),
+	boxes: int(),
+	stage: oneOf("Checking folders", "Updating flags", "Uploading", "Downloading", "Finishing sync"),
+});
+export type Transfer = Static<typeof Transfer>;
+const Progress = obj({
+	transfer: opt(Transfer),
+	seconds: int(),
+	quiet: int(),
+	downloaded: int(),
+	folders: int(),
+	measured: bool(),
+	processed: int(),
+	total: int(),
+});
+export type Progress = Static<typeof Progress>;
+export const Change = obj({
+	action: oneOf("move", "trash", "create_folder", "read"),
+	from: str(),
+	to: str(),
+	count: int(),
+});
+export type Change = Static<typeof Change>;
+const folderName = str({ min: 1, max: 1024 });
+export const CreateArgs = { folder: folderName };
+export const TrashArgs = { from: folderName, messages: arr(str({ min: 1, max: 4096 }), { min: 1, max: 100 }) };
+export const MoveArgs = { ...TrashArgs, to: folderName };
+export const EditResult = obj({
+	changed: int(),
+	failed: arr(obj({ id: str(), error: str() })),
+	pending: int(),
+	error: str(),
+});
+export type EditResult = Static<typeof EditResult>;
+export const Summary = obj({
+	progress: opt(Progress),
+	organizing: bool(),
+	trashFolder: str(),
+	pending: int(),
+	phase: str(),
+	last: str(),
+	error: str(),
+});
 const Status = obj({
+	syncSoon: opt(bool()),
+	organizing: bool(),
+	trashFolder: str(),
+	changes: arr(Change),
+	revision: int(),
+	progress: opt(Progress),
 	...Account,
 	microsoft: bool(),
 	clientReady: bool(),
@@ -43,6 +97,7 @@ const Status = obj({
 export type Status = Static<typeof Status>;
 const Folder = obj({ name: str(), total: int(), unread: int() });
 export type Folder = Static<typeof Folder>;
+export const Folders = obj({ folders: arr(Folder), error: str() });
 const Row = obj({
 	id: str(),
 	subject: str(),
@@ -55,6 +110,7 @@ const Row = obj({
 });
 export type Row = Static<typeof Row>;
 const Letter = obj({
+	unread: opt(bool()),
 	id: str(),
 	subject: str(),
 	from: str(),
@@ -70,10 +126,21 @@ export const MicrosoftApp = mailPlugin.thing("microsoft", {
 	version: 1,
 	seed: { name: "Microsoft Mail sign-in", input: {} },
 	state: { client: str() },
-	methods: { setClient: method(obj({ id: str({ max: 64 }), secret: bytes({ max: 4096 }) }), obj({ error: str() })) },
+	methods: {
+		startCheck: method(obj({ id: str({ max: 64 }) }), AttemptId),
+		setClient: method(
+			obj({ attempt: AttemptId, id: str({ max: 64 }), secret: bytes({ max: 4096 }) }),
+			obj({ error: str() }),
+		),
+	},
 	ticks: {
 		read: { label: messages.message("clientRead"), atLeast: viewer, gives: ["client"] },
-		manage: { label: messages.message("clientManage"), atLeast: admin, for: "people", gives: ["read", "setClient"] },
+		manage: {
+			label: messages.message("clientManage"),
+			atLeast: admin,
+			for: "people",
+			gives: ["read", "startCheck", "setClient"],
+		},
 	},
 });
 export const Mailbox = mailPlugin.thing("mailbox", {
@@ -90,7 +157,13 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		finishSignIn: method(obj({ attempt: AttemptId }), obj({ error: str() })),
 		refresh: method(obj({}), obj({ error: str() })),
 		run: method(obj({ command: oneOf(...Commands), args: Args }), Output),
-		folders: method(obj({}), obj({ folders: arr(Folder), error: str() })),
+		folders: method(obj({}), Folders),
+		setOrganizing: method(obj({ enabled: bool(), trashFolder: str({ max: 1024 }) }), obj({ error: str() })),
+		create_folder: method(obj(CreateArgs), EditResult),
+		mark_read: method(obj({ messages: TrashArgs.messages }), EditResult),
+		move_folder: method(obj({ from: folderName, parent: str({ max: 1024 }) }), obj({ to: str(), error: str() })),
+		move: method(obj(MoveArgs), EditResult),
+		trash: method(obj(TrashArgs), EditResult),
 		list: method(
 			obj({
 				folder: str({ max: 1024 }),
@@ -98,7 +171,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 				threads: bool(),
 				offset: int({ min: 0, max: 10000000 }),
 			}),
-			obj({ rows: arr(Row), more: bool(), error: str() }),
+			obj({ rows: arr(Row), total: int({ min: 0 }), more: bool(), error: str() }),
 		),
 		openMail: method(obj({ id: str({ max: 4096 }), thread: bool() }), obj({ letters: arr(Letter), error: str() })),
 		download: method(
@@ -112,11 +185,16 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			atLeast: viewer,
 			gives: ["ready", "status", "run", "folders", "list", "openMail", "download"],
 		},
+		organize: {
+			label: messages.message("organize"),
+			atLeast: editor,
+			gives: ["read", "create_folder", "move", "trash", "mark_read", "move_folder"],
+		},
 		manage: {
 			label: messages.message("manage"),
 			atLeast: admin,
 			for: "people",
-			gives: ["read", "configure", "refresh", "startSignIn", "finishSignIn"],
+			gives: ["organize", "setOrganizing", "configure", "refresh", "startSignIn", "finishSignIn"],
 		},
 	},
 });

@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+Open a message or thread in its own draggable session tab using double-click, the context menu, Ctrl/⌘+Enter or the reader header. The tab stays open when Mail closes. Standalone mailboxes open a message-only browser tab instead.
+
+Align sibling folder names with or without a chevron and increase the indent between levels in the sidebar and dropdown.
+
+Explain unavailable folder deletion in the context menu: **Already in Trash** or **Trash not configured**.
+
+Start folders collapsed, tighten indentation and align the folder selector with a smaller rotating pin. Keyboard navigation now selects the folder it opens. Add right-click folder properties and, with organizing enabled, subfolder creation, drag-and-drop or menu moves, and confirmed moves to Trash. Folder moves use IMAP RENAME with an interruption journal.
+
+Prefer sanitized formatted mail when available. With Organize access and mailbox opt-in, mark unread messages read after three visible seconds in the viewer. Use an icon-only Trash button for messages.
+
+Drag individual messages or checked batches to folders, including nested and unpinned destinations. Add range and page selection, keyboard selection and a shortcut guide. Keep the list in place during refreshes and retain failed selections after partial moves.
+
+Add a resizable folder sidebar, individual and global collapse controls, and keyboard navigation shared with the dropdown. Align selection controls with the list, distinguish unread senders, and replace the emoji attachment marker with a paperclip icon.
+
+Show live mbsync counters during pending edits, an estimated upload percentage, and elapsed and idle time in the sync panel. Include progress in the mailbox status tool.
+
+Move New folder to the top of the folder list. Give the sidebar its own toolbar pushpin in panes wider than 720 px. Opening the folder dropdown no longer unpins the sidebar.
+
+Show the filtered message or thread total in the list footer and add first and last page buttons.
+
+Show unread and total counts together in the sidebar and folder popup, with only the muted total for fully read folders.
+
+Sync automatically after a short pause in organizing, unless the account is manual-only. Show **syncing** instead of **pending** on the change count during a refresh.
+
+Add per-mailbox, opt-in organizing for Editors and Admins. Create folders, move selected messages or move to a configured Trash through the reader or agent tools. Show pending local edits until refresh and indexing succeed. Detect rejected IMAP commands even when mbsync exits successfully. Existing connections remain pull-only until enabled.
+
+Show live first-sync message and folder counts, elapsed time, slow activity and separate search indexing progress. Report the failed stage and recovery steps without showing private server output.
+
+Check new Microsoft app credentials with an OpenID-only sign-in before saving, flag pasted IDs and masked values as you type, and explain redirect, consent and sign-in errors. Check new IMAP passwords with a folder listing before storing them. Failed validation keeps the previous credential.
+
 Show recipients in Sent instead of the sender, including the latest matching outgoing message in Threads mode.
 
 Style formatted messages and HTML previews with compact sans-serif typography, light/dark colors and scrollable data tables. Permit the fixed reader stylesheet by hash in Pi’s page policy. Reload open browser tabs once after updating.

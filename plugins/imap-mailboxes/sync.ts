@@ -1,6 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Change } from "./contract.ts";
 import { execute, MailError } from "./process.ts";
+import { indexCounter } from "./progress.ts";
 export type Account = {
 	host: string;
 	port: number;
@@ -8,9 +10,10 @@ export type Account = {
 	email?: string;
 	minutes: number;
 	token: string;
+	organize?: { trashFolder: string };
 	microsoft?: { client: string; identity: string };
 };
-export type History = { last: string; attempt: string; error: string };
+export type History = { last: string; attempt: string; error: string; revision?: number; changes?: Change[] };
 export async function load<T>(root: string, file: string, otherwise: T): Promise<T> {
 	try {
 		return JSON.parse(await readFile(join(root, file), "utf8"));
@@ -24,7 +27,7 @@ export async function store(root: string, file: string, value: unknown) {
 	await writeFile(`${dest}.tmp`, JSON.stringify(value), { mode: 0o600 });
 	await rename(`${dest}.tmp`, dest);
 }
-export function syncConfig({ host, port, user, microsoft }: Omit<Account, "token">) {
+export function syncConfig({ host, port, user, microsoft, organize }: Omit<Account, "token">) {
 	if (microsoft && (host !== "outlook.office365.com" || port !== 993))
 		throw new MailError("Microsoft Mail requires Outlook IMAPS.");
 	if (
@@ -35,6 +38,7 @@ export function syncConfig({ host, port, user, microsoft }: Omit<Account, "token
 	)
 		throw new MailError("Enter a valid IMAP hostname and username.");
 	// Password or access token is supplied once via an inherited pipe, not argv, a file, or an environment variable.
+	// Keep ExpungeSolo local. Missing files never mean delete; only explicit T flags propagate.
 	return `IMAPAccount mail
 Host ${host}
 Port ${port}
@@ -55,14 +59,13 @@ Channel pull
 Far :remote:
 Near :local:
 Patterns INBOX *
-Sync Pull
-Create Near
+${organize ? "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes" : "Sync Pull\nCreate Near"}
 Remove None
 ExpungeSolo Near
 SyncState *
 `;
 }
-export async function prepare(root: string) {
+export async function prepare(root: string, organizing = false) {
 	await mkdir(join(root, "Maildir"), { recursive: true, mode: 0o700 });
 	await writeFile(
 		join(root, ".notmuch-config"),
@@ -73,7 +76,7 @@ mail_root=Maildir
 name=Mail
 primary_email=local@example.invalid
 [new]
-tags=unread
+tags=unread${organizing ? "\nignore=/.*:2,[a-zA-Z]*T[a-zA-Z]*$/" : ""}
 [maildir]
 synchronize_flags=true
 [search]
@@ -82,15 +85,35 @@ exclude_tags=
 		{ mode: 0o600 },
 	);
 }
-export async function pull(root: string, account: Account, secret: Uint8Array, signal: AbortSignal) {
+// Authenticate and list folders only; never fetch mail or change either side during credential validation.
+export async function checkLogin(root: string, secret: Uint8Array, signal?: AbortSignal) {
+	await execute(root, "mbsync", ["-q", "-l", "-c", ".mbsyncrc", "pull"], {
+		secret,
+		signal,
+		timeout: 30000,
+		stream: () => {},
+	});
+}
+export async function synchronize(
+	root: string,
+	account: Account,
+	secret: Uint8Array,
+	signal: AbortSignal,
+	counters?: (chunk: Buffer) => void,
+) {
 	await writeFile(join(root, ".mbsyncrc"), syncConfig(account), { mode: 0o600 });
-	await execute(root, "mbsync", ["-q", "-c", ".mbsyncrc", "pull"], {
+	await execute(root, "mbsync", [...(counters ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
+		...(counters && { terminal: true, stream: counters }),
 		secret,
 		signal,
 		microsoft: !!account.microsoft,
 		timeout: 3600000,
 	});
 }
-export async function index(root: string, signal?: AbortSignal) {
-	await execute(root, "notmuch", ["new", "--no-hooks", "--quiet"], { signal, timeout: 1800000 });
+export async function index(root: string, signal?: AbortSignal, report?: (done: number, total: number) => void) {
+	await execute(root, "notmuch", ["new", "--no-hooks", report ? "--verbose" : "--quiet"], {
+		signal,
+		timeout: 1800000,
+		...(report ? { stream: indexCounter(report) } : {}),
+	});
 }

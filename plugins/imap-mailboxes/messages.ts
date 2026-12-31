@@ -6,9 +6,11 @@ export const messages = mailPlugin.messages({
 		clientRead: "View app registration",
 		clientManage: "Manage app registration",
 		attachment: "Attachment",
+		message: "Message",
 		title: "Mailbox",
 		view: "Mail",
 		read: "Read mail",
+		organize: "Organize mail",
 		manage: "Manage account",
 	},
 	de: {
@@ -17,9 +19,11 @@ export const messages = mailPlugin.messages({
 		clientRead: "App-Registrierung ansehen",
 		clientManage: "App-Registrierung verwalten",
 		attachment: "Anhang",
+		message: "Nachricht",
 		title: "Postfach",
 		view: "Mail",
 		read: "E-Mails lesen",
+		organize: "E-Mails organisieren",
 		manage: "Konto verwalten",
 	},
 });

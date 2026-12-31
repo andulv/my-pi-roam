@@ -24,6 +24,7 @@ import * as ms from "./microsoft.ts";
 import { mailPlugin } from "./plugin.ts";
 import { MailError } from "./process.ts";
 import { type Account, syncConfig } from "./sync.ts";
+import { guid, secretProblem } from "./validation.ts";
 
 const flow = flowOf(Mailbox);
 type Ctx = Parameters<CredentialFlow["run"]>[2];
@@ -35,6 +36,11 @@ const Store = mailPlugin.local("microsoft-store", {
 	members: { client: obj(columns), keep: method(obj(columns)) },
 });
 
+const appFlow = flowOf(MicrosoftApp);
+function checkSecret(value: string) {
+	const issue = secretProblem(value);
+	if (issue) throw new MailError(issue);
+}
 // The registration belongs to the seeded Global thing, not to any mailbox.
 async function clientNow(ctx: Ctx) {
 	const { id, token } = (await ctx.get(Store, {})).client.value;
@@ -46,6 +52,7 @@ async function clientNow(ctx: Ctx) {
 		(bytes) => new TextDecoder().decode(bytes),
 		ctx,
 	);
+	checkSecret(secret);
 	return { id, secret };
 }
 export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
@@ -71,25 +78,63 @@ export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
 		};
 	});
 	let saving = false;
+	let revision = 0;
 	thingServer(host, MicrosoftApp, {
-		implement: ({ thing, self }) => {
+		implement: ({ thing, self, caller }) => {
 			const store = self.get(Store, {});
 			return {
 				client: () => self.derive([store.client], ([{ id }]) => id),
-				setClient: async ({ id, secret }, ctx) => {
-					if (saving) return { error: "Another administrator is saving the app. Try again." };
+				startCheck: async ({ id }, ctx) => {
+					if (!guid.test(id)) throw invalid("args", "Enter the Application (client) ID from Microsoft Entra.");
+					const auth = await ctx.get(CredentialSignIns, { person: personOf(caller) });
+					return auth.start(
+						{
+							flow: appFlow,
+							method: "oauth",
+							thing,
+							target: { key: "registration", value: { id, revision } },
+							...(ctx.admittedOrigin === undefined ? {} : { browserOrigin: ctx.admittedOrigin }),
+						},
+						ctx,
+					);
+				},
+				setClient: async ({ attempt, id, secret }, ctx) => {
+					if (saving) {
+						secret.fill(0);
+						return { error: "Another administrator is saving the app. Try again." };
+					}
 					saving = true;
 					try {
-						if (!ms.guid.test(id) || !secret.length || /\s/.test(new TextDecoder().decode(secret)))
+						const value = new TextDecoder().decode(secret);
+						if (!guid.test(id))
 							throw new MailError("Enter the application ID and client secret Value from Microsoft Entra.");
+						checkSecret(value);
+						const auth = await ctx.get(CredentialSignIns, { person: personOf(caller) });
+						const signed = await auth.adopt({ attempt, flow: appFlow, thing }, ctx).catch(() => {
+							throw new MailError("Verification expired or was already used. Verify the app again.");
+						});
+						const proof = signed.credential as { id: string; revision: number; approval: ms.Approval };
+						if (proof.id !== id || proof.revision !== revision)
+							throw new MailError("The application changed during verification. Review the ID and try again.");
+						await ms.verifyApp(
+							{ id, secret: value },
+							proof.approval,
+							ctx.abortSignal ?? new AbortController().signal,
+						);
 						const secrets = await ctx.get(Secrets, {});
 						const before = store.client.value;
 						if (before.id === id) await secrets.replace({ thing, token: before.token, value: secret }, ctx);
 						else {
 							const token = await secrets.put({ thing, value: secret }, ctx);
-							await store.keep({ id, token }, ctx);
-							if (before.token) await secrets.remove({ thing, token: before.token }, ctx);
+							try {
+								await store.keep({ id, token }, ctx);
+							} catch (e) {
+								await secrets.remove({ thing, token }, ctx);
+								throw e;
+							}
 						}
+						revision++;
+						if (before.id !== id && before.token) await secrets.remove({ thing, token: before.token }, ctx);
 						return { error: "" };
 					} catch (e) {
 						return {
@@ -116,7 +161,23 @@ export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
 			}
 		},
 	};
-	contribute(host, mailPlugin.id("microsoft-flow"), (self) => self.contribute(CredentialFlows, [signIn]));
+	const check: CredentialFlow = {
+		flow: appFlow,
+		methods: signIn.methods,
+		failures: "own",
+		run: async (interaction, { thing, target }) => {
+			if (!thing || !target) throw new MailError("Start verification from Microsoft Mail sign-in.");
+			const { id, revision } = target as { id: string; revision: number };
+			try {
+				return { id, revision, approval: await ms.authorize(id, undefined, interaction) };
+			} catch (e) {
+				throw new MailError(
+					e instanceof MailError ? e.message : "Microsoft verification could not finish. Try again.",
+				);
+			}
+		},
+	};
+	contribute(host, mailPlugin.id("microsoft-flow"), (self) => self.contribute(CredentialFlows, [signIn, check]));
 }
 export async function clientId(ctx: Ctx) {
 	return (await ctx.get(Store, {})).client.value.id;

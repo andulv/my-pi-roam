@@ -1,0 +1,7 @@
+{
+	"name": "catherder.compact-layout",
+	"version": "0.1.0",
+	"title": "Compact Layout",
+	"description": "Choose the horizontal space inside desktop panes in Appearance preferences.",
+	"requires": ["pi.preferences", "pi.layout"]
+}

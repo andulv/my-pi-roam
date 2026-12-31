@@ -1,0 +1,7 @@
+/* Override the desktop grid's shared inset, not the theme spacing used by unrelated controls. */
+:root [data-pane-group] {
+	--pane-inset: var(
+		--catherder-pane-inset,
+		var(--semantic-dimension-space-padding-x-large)
+	);
+}

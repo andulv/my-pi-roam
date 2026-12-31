@@ -8,7 +8,8 @@ import { it } from "node:test";
 import { createServer } from "node:tls";
 import { download, folders, list, openMail, run } from "../index.ts";
 import { execute } from "../process.ts";
-import { index, prepare, syncConfig } from "../sync.ts";
+import { ImportProgress } from "../progress.ts";
+import { checkLogin, index, prepare, syncConfig } from "../sync.ts";
 
 const message = `From: Trial <trial@example.org>
 To: Test <test@example.org>
@@ -154,14 +155,25 @@ for (const oauth of [false, true])
 					.replace("Host outlook.office365.com\nPort 993", `Host localhost\nPort ${addr.port}`)
 					.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
 				await writeFile(join(root, ".mbsyncrc"), config);
-				const refresh = async () => {
-					await execute(root, "mbsync", ["-q", "-c", ".mbsyncrc", "pull"], {
+				if (!oauth) {
+					await assert.rejects(checkLogin(root, Buffer.from("incorrect")), /IMAP authentication failed/);
+					await checkLogin(root, Buffer.from(password));
+					assert.equal(authenticated, 2);
+					assert.ok(commands.some((c) => c.startsWith("LIST ")));
+					assert.ok(!commands.some((c) => /^(?:UID |SELECT )/.test(c)));
+					authenticated = 0;
+				}
+				const refresh = async (progress?: ImportProgress) => {
+					await execute(root, "mbsync", [...(progress ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
+						...(progress && { terminal: true, stream: progress.counters }),
 						secret: Buffer.from(password),
 						timeout: 7000,
 					});
 					await index(root);
 				};
-				await refresh();
+				const progress = new ImportProgress();
+				await refresh(progress);
+				assert.equal(progress.snapshot().transfer?.received, 1);
 				assert.deepEqual(await folders(root), [{ name: "Inbox", total: 1, unread: 1 }]);
 				const result = await list(root, {
 					folder: "Inbox",
@@ -248,6 +260,9 @@ it("isolates indexes and paginates a nested folder with spaces and non-ASCII tex
 		const q = { folder, query: "from:trial", threads: false, offset: 0 };
 		const first = await list(box, q);
 		const second = await list(box, { ...q, offset: 40 });
+		assert.equal(first.total, 43);
+		assert.equal(second.total, 43);
+		assert.equal((await list(box, { ...q, query: "id:msg2@example.org" })).total, 1);
 		assert.ok(first.more);
 		assert.equal(first.rows.length, 40);
 		assert.ok(!second.more);
@@ -293,6 +308,7 @@ Test`,
 		assert.equal(rows[2].recipients?.to, "Ann <ann@example.org>");
 		const threads = await get("Sent", true);
 		assert.equal(threads.length, 2);
+		assert.equal((await list(root, { folder: "Sent", query: "", threads: true, offset: 0 })).total, 2);
 		assert.equal(threads[1].count, 3);
 		assert.deepEqual(threads[0].recipients, { to: "", cc: "Sam <sam@example.org>" });
 		assert.deepEqual(threads[1].recipients, rows[1].recipients);

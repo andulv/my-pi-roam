@@ -28,5 +28,13 @@
 	},
 	"overrides": {
 		"semver": "7.8.6"
+	},
+	"dependencies": {
+		"imapflow": "2.16.0"
+	},
+	"chord": {
+		"external": [
+			"imapflow"
+		]
 	}
 }

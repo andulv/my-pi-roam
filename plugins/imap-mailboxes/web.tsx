@@ -1,6 +1,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
+	InboxIcon,
 	KeyIcon,
 	pageHold,
 	RefreshIcon,
@@ -11,16 +12,24 @@ import {
 	useAction,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AttachmentHost, attachmentPart } from "./attachment-pane.tsx";
-import { Attachments } from "./attachments.tsx";
-import { MicrosoftConnection, Registration } from "./connect.tsx";
-import { type Folder, type Letter, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
-import { FolderList, FolderPopup, type Layout, LayoutButtons, MailSplit, useFolderSidebar } from "./layout.tsx";
+import { MicrosoftConnection, OrganizingSettings } from "./connect.tsx";
+import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
+import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
+import { inside } from "./folder-rules.ts";
+import { FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
+import { ImportView, syncActivity } from "./import-view.tsx";
+import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager } from "./layout.tsx";
 import s from "./mail.module.css";
+import { useMailDrag } from "./mail-drag.ts";
 import { MailIcon, MailTabIcons, useMailTab } from "./mail-icon.tsx";
-import { safeMarkup } from "./markup.ts";
+import { MessageList, useSelection } from "./message-list.tsx";
+import { MessagePane, mailRoute, messagePart, useOpenMessage } from "./message-pane.tsx";
 import { messages } from "./messages.ts";
+import { NewFolder, Organize, useOrganize } from "./organize-view.tsx";
+import { Detail } from "./reader.tsx";
+import { Registration } from "./registration.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, MicrosoftApp, {
 		title: messages.message("microsoft"),
@@ -32,57 +41,115 @@ export default defineFacet((_host, self) => {
 	thingPage(self, Mailbox, {
 		title: messages.message("title"),
 		icon: MailIcon,
-		views: [{ id: Reader, title: messages.message("view"), area: "main", component: MailPage, read: ["ready"] }],
+		views: [
+			{
+				id: Reader,
+				title: messages.message("view"),
+				area: "main",
+				component: MailPage,
+				route: mailRoute,
+				read: ["ready"],
+			},
+		],
 	});
 	pageHold(self, MailTabIcons);
-	self.contribute(SessionParts, [attachmentPart]);
+	self.contribute(SessionParts, [attachmentPart, messagePart]);
 	self.contribute(Translations, messages.translations);
 });
-type Props = ThingViewProps<typeof Mailbox, ["ready"]>;
+type Props = ThingViewProps<typeof Mailbox, ["ready"], string | undefined>;
 export type Held = Props["held"];
-function MailPage({ held, thing, workspace }: Props) {
+function MailPage({ held, thing, workspace, route }: Props) {
 	useMailTab(thing);
 	if (!held.data.ready) return null;
+	if (route.value) return <MessagePane token={route.value} account={{ thing, workspace }} />;
 	return (
 		<AttachmentHost key={thing} {...{ held, thing, workspace }}>
-			<Client held={held} thing={thing} />
+			<Client held={held} thing={thing} workspace={workspace} />
 		</AttachmentHost>
 	);
 }
 function syncLabel(status?: Status) {
 	if (status?.phase) return `${status.phase}…`;
-	if (!status?.last) return status?.host ? "Not yet synced" : "Read-only IMAP";
+	if (status?.error) return "Sync failed";
+	if (!status?.last) return status?.host ? "Not yet synced" : "IMAP";
 	const last = new Date(status.last);
 	const today = last.toDateString() === new Date().toDateString();
 	const time = last.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 	if (!today) return `Synced ${last.toLocaleDateString()} · ${time}`;
 	return `Synced ${time} · ${status.minutes ? `Every ${status.minutes} min` : "Manual"}`;
 }
-function Client({ held, thing }: Pick<Props, "held" | "thing">) {
+function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "workspace">) {
 	const [provider, setProvider] = useState("password");
 	const read = held.can.read,
 		manage = held.can.manage;
 	const [status, setStatus] = useState<Status>();
 	const [settings, setSettings] = useState(false);
+	const [expanded, expand] = useState(false);
+	const [folders, setFolders] = useState<Folder[]>();
+	const [folderError, setFolderError] = useState("");
 	const [error, setError] = useState("");
+	const [pollError, setPollError] = useState("");
+	const latest = useRef(0);
 	const { overlap } = useAction(held);
 	const action = useAction(held);
 	const poll = useCallback(async () => {
 		if (!read) return;
+		const sequence = ++latest.current;
 		const r = await overlap((ctx) => read.status({}, ctx));
-		if (r.kind === "done") setStatus(r.value);
-		else setError(r.error);
+		if (sequence !== latest.current) return;
+		if (r.kind === "done") {
+			const { organizing = false, trashFolder = "", changes = [], revision = 0 } = r.value;
+			setStatus({ ...r.value, organizing, trashFolder, changes, revision });
+			if (!changes.length) expand(false);
+			setPollError("");
+		} else setPollError("Could not update mailbox status. Retrying automatically.");
 	}, [read, overlap]);
+	const syncing = !!status?.phase && status.phase !== "Updating";
+	const changeLabel = syncing ? "Syncing local changes" : "Local changes pending sync";
+	const pollInterval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : 15000;
 	useEffect(() => {
 		void poll();
-		const timer = setInterval(() => void poll(), status?.phase ? 1800 : 15000);
+		let running = false;
+		const timer = setInterval(async () => {
+			if (running) return;
+			running = true;
+			try {
+				await poll();
+			} finally {
+				running = false;
+			}
+		}, pollInterval);
 		return () => clearInterval(timer);
-	}, [poll, status?.phase]);
+	}, [poll, pollInterval]);
+	const stamp = status?.available
+		? `${status.last}:${status.revision}:${status.organizing}:${status.phase === "Updating"}`
+		: "";
+	useEffect(() => {
+		if (!stamp || !read) return;
+		let active = true;
+		void overlap((ctx) => read.folders({}, ctx)).then((r) => {
+			if (!active) return;
+			if (r.kind === "failed") {
+				setFolderError(r.error);
+				setFolders([]);
+				return;
+			}
+			setFolderError(r.value.error);
+			setFolders(r.value.folders);
+		});
+		return () => {
+			active = false;
+		};
+	}, [read, overlap, stamp]);
+	const pending = status?.changes.reduce((total, change) => total + change.count, 0) ?? 0;
 	const configured = !!status?.host;
-	const setup = !!status && (!configured || settings);
-	const fail = error || action.error || (!status?.phase && status?.error);
+	const setup = !!status && (!configured || (settings && !!manage));
+	const fail = error || action.error || pollError || folderError || (!status?.phase && status?.error);
 	const address = status?.email || (status?.user.includes("@") ? status.user : "Mail");
-	const sync = syncLabel(status);
+	const activity = syncing && pending ? syncActivity(status) : undefined;
+	const sync = activity ? `${activity.stage}…` : syncLabel(status);
+	const badge = activity?.badge ?? `${pending} ${syncing ? "syncing" : "pending"}`;
+	const changeCount = `${pending} ${pending === 1 ? "change" : "changes"}`;
 	const details = status?.last
 		? `Last synced ${new Date(status.last).toLocaleString()} · ${status.minutes ? `Every ${status.minutes} min` : "Manual"}`
 		: sync;
@@ -93,7 +160,9 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 				<div className={s.account}>
 					<div className={s.identity}>
 						<strong title={address}>{address}</strong>
-						<small title={details}>{sync}</small>
+						<small title={status?.error && !status.phase ? `${status.error} · ${details}` : details}>
+							{sync}
+						</small>
 					</div>
 					{manage && configured && (
 						<button
@@ -110,6 +179,29 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 							}}
 						>
 							<RefreshIcon />
+						</button>
+					)}
+					{pending > 0 && (
+						<button
+							type="button"
+							className={s.pending}
+							aria-expanded={expanded}
+							aria-label={
+								syncing
+									? `Syncing ${changeCount}${activity?.badge ? ` · ${activity.badge}` : ""}`
+									: `${pending} pending ${pending === 1 ? "change" : "changes"}`
+							}
+							title={activity ? `${activity.stage} · ${activity.timing}` : changeLabel}
+							onClick={() => expand(!expanded)}
+						>
+							{activity?.percent !== undefined ? (
+								<>
+									<span>{badge} · </span>
+									{activity.percent}%
+								</>
+							) : (
+								badge
+							)}
 						</button>
 					)}
 				</div>
@@ -129,6 +221,36 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 					</button>
 				)}
 			</header>
+			{expanded && status && (
+				<section aria-label={syncing ? "Syncing changes" : "Pending changes"} className={s.changes}>
+					<strong>{changeLabel}</strong>
+					{activity?.details}
+					<small>{details}</small>
+					<ul>
+						{status.changes.map(({ action, from, to, count }) => (
+							<li key={JSON.stringify([action, from, to])}>
+								{action === "read"
+									? "Marked read"
+									: action === "create_folder"
+										? `Created folder: ${to}`
+										: `${action === "trash" ? "Trash" : "Move"}: ${from} → ${to}`}{" "}
+								× {count}
+							</li>
+						))}
+					</ul>
+					{!syncing && (
+						<small>
+							{status.syncSoon
+								? "Sync starts automatically in a moment."
+								: status.minutes
+									? "These changes will sync with the mail server on the next refresh."
+									: manage
+										? "Use Refresh to sync these changes with the mail server."
+										: "Only an administrator can refresh this mailbox to sync these changes."}
+						</small>
+					)}
+				</section>
+			)}
 			{fail && (
 				<div className={s.failure} role="alert">
 					{fail}
@@ -139,7 +261,7 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 	return (
 		<section className={s.shell}>
 			{status && !setup && status.available && read ? (
-				<Browser thing={thing} held={held} stamp={status.last} toolbar={toolbar} />
+				<Browser {...{ thing, workspace, held, stamp, toolbar, status, folders, poll }} />
 			) : (
 				toolbar()
 			)}
@@ -179,11 +301,15 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 					) : (
 						<form
 							className={s.fields}
+							onChange={() => setError("")}
 							onSubmit={async (e) => {
 								e.preventDefault();
 								const form = e.currentTarget;
 								const data = new window.FormData(form);
 								const field = (name: string) => String(data.get(name) ?? "").trim();
+								const pw = form.elements.namedItem("password") as HTMLInputElement;
+								const checking = !!pw.value;
+								pw.value = "";
 								setError("");
 								const r = await action.run((ctx) =>
 									manage.configure(
@@ -199,7 +325,11 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 									),
 								);
 								if (r.kind === "done") {
-									setError(r.value.error);
+									setError(
+										r.value.error && checking
+											? `${r.value.error} Enter the password again to retry.`
+											: r.value.error,
+									);
 									if (!r.value.error) {
 										form.reset();
 										setSettings(false);
@@ -208,72 +338,95 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 								}
 							}}
 						>
-							<div className={s.inline}>
+							<fieldset className={s.accountFields} disabled={action.pending}>
+								<div className={s.inline}>
+									<label>
+										IMAP server
+										<input
+											required
+											readOnly={configured}
+											maxLength={253}
+											name="host"
+											defaultValue={status.host}
+											placeholder="imap.example.com"
+										/>
+									</label>
+									<label>
+										TLS port
+										<input
+											required
+											readOnly={configured}
+											type="number"
+											min="1"
+											max="65535"
+											name="port"
+											defaultValue={status.port}
+										/>
+									</label>
+								</div>
 								<label>
-									IMAP server
+									Username
 									<input
 										required
 										readOnly={configured}
-										name="host"
-										defaultValue={status.host}
-										placeholder="imap.example.com"
+										maxLength={320}
+										name="user"
+										autoComplete="username"
+										defaultValue={status.user}
+										placeholder="you@example.com"
 									/>
 								</label>
 								<label>
-									TLS port
+									Email address
 									<input
+										maxLength={320}
+										name="email"
+										type="email"
+										autoComplete="email"
+										defaultValue={status.email ?? ""}
+										placeholder={
+											status.user.includes("@") ? status.user : "Display address, if different from username"
+										}
+									/>
+								</label>
+								<label>
+									Password or app password
+									<input
+										type="password"
+										maxLength={1024}
+										required={!configured}
+										autoComplete="current-password"
+										name="password"
+										placeholder={configured ? "Leave blank to keep current password" : ""}
+									/>
+								</label>
+								<label>
+									Refresh interval in minutes (0 for manual only)
+									<input
+										name="minutes"
 										required
-										readOnly={configured}
 										type="number"
-										min="1"
-										max="65535"
-										name="port"
-										defaultValue={status.port}
+										min="0"
+										max="1440"
+										defaultValue={status.minutes}
 									/>
 								</label>
-							</div>
-							<label>
-								Username
-								<input
-									required
-									readOnly={configured}
-									name="user"
-									autoComplete="username"
-									defaultValue={status.user}
-									placeholder="you@example.com"
-								/>
-							</label>
-							<label>
-								Email address
-								<input
-									name="email"
-									type="email"
-									maxLength={320}
-									autoComplete="email"
-									defaultValue={status.email ?? ""}
-									placeholder={
-										status.user.includes("@") ? status.user : "Display address, if different from username"
-									}
-								/>
-							</label>
-							<label>
-								Password or app password
-								<input
-									type="password"
-									required={!configured}
-									autoComplete="current-password"
-									name="password"
-									placeholder={configured ? "Leave blank to keep current password" : ""}
-								/>
-							</label>
-							<label>
-								Refresh interval in minutes (0 for manual only)
-								<input name="minutes" required type="number" min="0" max="1440" defaultValue={status.minutes} />
-							</label>
+							</fieldset>
 							<button type="submit" className={s.primary} disabled={action.pending || !!status.phase}>
-								{configured ? "Save changes" : "Connect and sync"}
+								{action.pending ? "Checking account…" : configured ? "Save changes" : "Connect and sync"}
 							</button>
 						</form>
+					)}
+					{status.available && (
+						<OrganizingSettings
+							key={JSON.stringify([status.organizing, status.trashFolder])}
+							{...{ held, status, folders }}
+							onDone={() => {
+								setError("");
+								setSettings(false);
+								void poll();
+							}}
+						/>
 					)}
 				</div>
 			)}
@@ -281,125 +434,172 @@ function Client({ held, thing }: Pick<Props, "held" | "thing">) {
 			{status && !configured && !manage && (
 				<div className={s.hint}>An administrator needs to connect this mailbox.</div>
 			)}
-			{status && configured && !settings && !status.available && (
-				<div className={s.hint}>
-					{status.phase
-						? "Retrieving and indexing your mail. You can close this tab."
-						: "Refresh to retrieve messages."}
-				</div>
-			)}
+			{status &&
+				configured &&
+				!setup &&
+				!status.available &&
+				(status.phase ? (
+					<ImportView status={status} />
+				) : (
+					<div className={s.hint}>
+						{status.error
+							? "The first sync did not finish. Use Refresh to retry. Mail already downloaded stays on Pi."
+							: "Refresh to retrieve messages."}
+					</div>
+				))}
 		</section>
 	);
 }
-const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const dated = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-function Timestamp({ seconds }: { seconds: number }) {
-	const date = new Date(seconds * 1000);
-	if (!Number.isFinite(date.getTime())) return null;
-	const format = date.getFullYear() === new Date().getFullYear() ? day : dated;
-	return (
-		<time className={s.timestamp} dateTime={date.toISOString()} title={date.toLocaleString()}>
-			{format.format(date)}
-			<br />
-			{clock.format(date)}
-		</time>
-	);
-}
-function correspondents(row: Row) {
-	if (!row.recipients) return row.from || "Unknown sender";
-	const { to, cc } = row.recipients;
-	return [to && `To: ${to}`, cc && `Cc: ${cc}`].filter(Boolean).join(" · ") || "Undisclosed recipients";
-}
 function Browser({
 	thing,
+	workspace,
 	held,
 	stamp,
+	status,
+	folders: items,
+	poll,
 	toolbar,
-}: Pick<Props, "thing" | "held"> & {
+}: Pick<Props, "thing" | "held" | "workspace"> & {
 	stamp: string;
+	status: Status;
+	folders: Folder[] | undefined;
+	poll: () => Promise<void>;
 	toolbar: (folderControl: ReactNode, search: ReactNode) => ReactNode;
 }) {
-	const [layout, change] = useState<Layout>("split");
-	const selectedRow = useRef<HTMLButtonElement>(null);
+	const [{ layout, id }, setReader] = useState<{ layout: Layout; id: string; key: string }>({
+		layout: "split",
+		id: "",
+		key: "",
+	});
+	const reader = useRef<HTMLElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const previous = useRef<Layout>("split");
+	const lastLayout = useRef<Layout>("split");
+	function change(next: Layout) {
+		if (next === "reader" && layout !== "reader") previous.current = layout;
+		setReader((old) => ({ ...old, layout: next }));
+	}
+	const focusRow = useCallback(() => {
+		list.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+	}, []);
+	useLayoutEffect(() => {
+		if (layout === "reader") reader.current?.focus();
+		else if (lastLayout.current === "reader" && id) focusRow();
+		lastLayout.current = layout;
+	}, [layout, id, focusRow]);
+	const destination = useRef<HTMLSelectElement>(null);
 	const sidebar = useFolderSidebar(thing);
+	const openMessage = useOpenMessage({ thing, workspace });
 
 	const read = held.can.read!;
 	const { overlap } = useAction(held);
-	const [folders, setFolders] = useState<Folder[]>([]),
-		[folder, pick] = useState<string>(),
+	const folders = items ?? [];
+	const [chosen, pick] = useState<string>(),
 		[query, search] = useState(""),
 		[input, type] = useState("");
 	const [threads, toggle] = useState(false),
 		[offset, page] = useState(0),
-		[rows, setRows] = useState<Row[]>(),
-		[more, setMore] = useState(false);
-	const [id, select] = useState(""),
-		[error, setError] = useState(""),
-		[folderError, setFolderError] = useState("");
-	useEffect(() => {
-		if (!stamp) return;
-		let active = true;
-		void overlap((ctx) => read.folders({}, ctx)).then((r) => {
-			if (!active) return;
-			if (r.kind === "failed") {
-				setFolderError(r.error);
-				return;
-			}
-			const items = r.value.folders;
-			setFolderError(r.value.error);
-			setFolders(items);
-			pick((old) => old ?? items.find((f) => /^inbox$/i.test(f.name))?.name ?? "");
-		});
-		return () => {
-			active = false;
-		};
-	}, [read, overlap, stamp]);
+		[listing, setListing] = useState<{ key: string; rows: Row[] }>(),
+		[total, setTotal] = useState(0);
+	const [error, setError] = useState("");
+	const folder = chosen ?? (items && (items.find((f) => /^inbox$/i.test(f.name))?.name ?? ""));
+	const organize = status.organizing && held.can.organize;
+	const from = organize && folder && !threads ? folder : "";
+	// Keep the list mounted on background refreshes (scroll, focus, checks),
+	// but never offer the previous page's messages as targets on navigation.
+	const key = JSON.stringify([folder, query, threads, offset]);
+	const rows = listing?.key === key ? listing.rows : undefined;
+	const selection = useSelection(rows, !!from);
+	const { clear, checked } = selection;
+	function select(id: string) {
+		setReader((old) => ({ ...old, id, key }));
+	}
+	const readerOnly = layout === "reader";
+	const targets = readerOnly ? (rows?.some((row) => row.id === id) ? [id] : []) : checked;
+	const go = useCallback(
+		(target: number) => {
+			setReader(({ layout }) => ({ layout: layout === "reader" ? "list" : layout, id: "", key: "" }));
+			clear();
+			page(target);
+		},
+		[clear],
+	);
+	const edits = useOrganize({
+		held,
+		status,
+		folders,
+		from,
+		poll,
+		onMoved: (moved) => {
+			// Don't disturb another folder or unchecked messages if the user
+			// continued browsing while the local write was pending.
+			setListing((current) =>
+				current?.key === key ? { key, rows: current.rows.filter((row) => !moved.includes(row.id)) } : current,
+			);
+			setReader((current) =>
+				current.key === key && moved.includes(current.id)
+					? { key, id: "", layout: current.layout === "reader" ? "list" : current.layout }
+					: current,
+			);
+		},
+	});
+	const drag = useMailDrag(edits.busy || readerOnly ? "" : from, rows, edits.move);
 	useEffect(() => {
 		if (!stamp || folder === undefined) return;
 		let active = true;
-		setRows(undefined);
 		setError("");
 		void overlap((ctx) => read.list({ folder, query, threads, offset }, ctx)).then((r) => {
 			if (!active) return;
 			if (r.kind === "failed") {
 				setError(r.error);
+				setListing(undefined);
+				return;
+			}
+			// Moving the last few messages off a page can remove that page entirely.
+			if (!r.value.error && offset > lastPageOffset(r.value.total)) {
+				go(lastPageOffset(r.value.total));
 				return;
 			}
 			setError(r.value.error);
-			setRows(r.value.rows);
-			setMore(r.value.more);
+			setTotal(r.value.total);
+			setListing({ key, rows: r.value.rows });
 		});
 		return () => {
 			active = false;
 		};
-	}, [folder, query, threads, offset, read, overlap, stamp]);
-	// On a phone the first selection makes room for the reader below the list.
-	useLayoutEffect(() => {
-		if (id && selectedRow.current?.offsetHeight) selectedRow.current.scrollIntoView({ block: "nearest" });
-	}, [id]);
-	function clearSelection() {
-		select("");
-		if (layout === "reader") change("list");
-	}
-	function reset() {
-		clearSelection();
-		page(0);
-	}
+	}, [folder, query, threads, offset, read, overlap, stamp, go, key]);
 	const choose = (name: string) => {
 		pick(name);
-		reset();
+		go(0);
+	};
+	const actions = useFolderActions({
+		held,
+		status,
+		thing,
+		folders,
+		poll,
+		relocated: (from, to) => {
+			pick((current) => (current && inside(current, from) ? to + current.slice(from.length) : current));
+		},
+	});
+	const folderList = {
+		actions,
+		drag,
+		folder,
+		folders,
+		choose,
+		newFolder: organize ? <NewFolder {...{ held, status, poll }} reveal={actions.reveal} /> : null,
 	};
 	return (
 		<>
 			{toolbar(
-				<FolderPopup {...{ folder, folders, choose, sidebar }} />,
+				<FolderControls {...folderList} sidebar={sidebar} />,
 				<form
 					className={s.search}
 					onSubmit={(e) => {
 						e.preventDefault();
 						search(input.trim());
-						reset();
+						go(0);
 					}}
 				>
 					<LayoutButtons layout={layout} change={change} selected={!!id} />
@@ -413,7 +613,7 @@ function Browser({
 								type(e.target.value);
 								if (!e.target.value) {
 									search("");
-									reset();
+									go(0);
 								}
 							}}
 						/>
@@ -432,7 +632,7 @@ function Browser({
 									onClick={() => {
 										if (threads === grouped) return;
 										toggle(grouped);
-										reset();
+										go(0);
 									}}
 								>
 									{label}
@@ -442,163 +642,130 @@ function Browser({
 					</fieldset>
 				</form>,
 			)}
-			{(folderError || error) && (
+			{actions.dialog && <FolderDialog key={actions.dialog.mode} dialog={actions.dialog} actions={actions} />}
+			{!actions.dialog && actions.error && (
 				<div role="alert" className={s.failure}>
-					{folderError || error}
+					{actions.error}{" "}
+					<button type="button" onClick={() => actions.fail("")}>
+						Dismiss
+					</button>
 				</div>
 			)}
-			<div className={s.panes} ref={sidebar.ref} data-docked={sidebar.docked}>
-				{sidebar.docked && <FolderList {...{ folder, folders, choose }} />}
+			<div ref={actions.drag.badge} className={s.dragBadge} aria-hidden="true" />
+			{openMessage.error && (
+				<div role="alert" className={s.failure}>
+					{openMessage.error}
+				</div>
+			)}
+			<div ref={drag.badge} className={s.dragBadge} aria-hidden="true" />
+			{error && (
+				<div role="alert" className={s.failure}>
+					{error}
+				</div>
+			)}
+			<div
+				className={s.panes}
+				ref={sidebar.ref}
+				data-docked={sidebar.docked}
+				style={sidebar.style}
+				data-dragging={sidebar.dragging}
+			>
+				{sidebar.docked && (
+					<>
+						<FolderList {...folderList} id={sidebar.id} />
+						{sidebar.divider}
+					</>
+				)}
+				{organize && (
+					<div className={s.actions}>
+						<Organize
+							{...{ edits, readerOnly, selection, destination }}
+							manage={!!held.can.manage}
+							messages={rows ? targets : []}
+							count={rows?.length ?? 0}
+							dragHint={actions.pending ? "Updating folders…" : actions.hint || drag.hint}
+							onBack={focusRow}
+						/>
+					</div>
+				)}
 				<MailSplit
 					thing={thing}
 					layout={layout}
 					selected={!!id}
 					list={
 						<>
-							<div className={s.results} key={`${folder}:${query}:${offset}:${threads}`}>
+							<div className={s.results} ref={list} key={key}>
 								{!rows && !error && <div className={s.hint}>Searching…</div>}
 								{rows?.length === 0 && !error && (
 									<div className={s.hint}>No messages {query ? "match this search" : "here"}.</div>
 								)}
-								{rows?.map((row, i) => (
-									<button
-										key={row.id}
-										ref={id === row.id ? selectedRow : undefined}
-										type="button"
-										aria-pressed={id === row.id}
-										className={s.row}
-										title={`${correspondents(row)} — ${row.subject}`}
-										onClick={() => {
-											select(row.id);
+								{rows && (
+									<MessageList
+										{...{ rows, id, drag, openMessage, threads }}
+										listOnly={layout === "list"}
+										selection={from ? selection : undefined}
+										preview={select}
+										open={(id) => {
+											select(id);
 											if (layout === "list") change("reader");
 										}}
-										onKeyDown={(e) => {
-											const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-											if (!step) return;
-											e.preventDefault();
-											const next = rows[i + step];
-											if (next) {
-												select(next.id);
-												(step > 0
-													? e.currentTarget.nextElementSibling
-													: (e.currentTarget.previousElementSibling as HTMLElement)
-												)
-													?.closest("button")
-													?.focus();
-											}
-										}}
-									>
-										<span className={s.sender}>
-											{row.unread && <i role="img" aria-label="Unread" />}
-											<strong>{correspondents(row)}</strong>
-										</span>
-										<Timestamp seconds={row.date} />
-										<span className={s.subject}>
-											{row.attachment ? "📎 " : ""}
-											{row.subject || "(No subject)"}
-											{row.count > 1 ? ` (${row.count})` : ""}
-										</span>
-									</button>
-								))}
+										focusMove={() => destination.current?.focus()}
+									/>
+								)}
 							</div>
-							<div className={s.pager}>
-								<button
-									type="button"
-									disabled={!offset}
-									onClick={() => {
-										page(offset - 40);
-										clearSelection();
-									}}
-								>
-									Previous
-								</button>
-								<small>{rows?.length ? `${offset + 1}–${offset + rows.length}` : ""}</small>
-								<button
-									type="button"
-									disabled={!more || !rows}
-									onClick={() => {
-										page(offset + 40);
-										clearSelection();
-									}}
-								>
-									Next
-								</button>
-							</div>
+							<Pager offset={offset} length={error ? undefined : rows?.length} total={total} go={go} />
 						</>
 					}
 					reader={
-						<article className={s.reader} key={id}>
+						<article
+							className={s.reader}
+							key={id}
+							ref={reader}
+							tabIndex={-1}
+							onKeyDown={(e) => {
+								if (
+									readerOnly &&
+									e.key === "Escape" &&
+									!e.defaultPrevented &&
+									e.currentTarget.contains(e.target as Node)
+								) {
+									e.preventDefault();
+									e.stopPropagation();
+									change(previous.current);
+								}
+							}}
+						>
 							{id ? (
-								<Detail {...{ held, id, threads }} />
+								<Detail
+									{...{ held, id, threads, poll, openMessage }}
+									autoRead={
+										!!organize && layout !== "list" && !status.phase && !actions.busy && !actions.dialog
+									}
+								/>
 							) : (
-								<div className={s.hint}>Choose a message to read</div>
+								<div className={s.emptyReader}>
+									<InboxIcon />
+									{checked.length ? (
+										<>
+											<strong>
+												{checked.length} {checked.length === 1 ? "message" : "messages"} selected
+											</strong>
+											<small>Drag to a folder or choose a destination above.</small>
+										</>
+									) : (
+										<>
+											<strong>Choose a message to read</strong>
+											{rows?.length ? (
+												<small>Use ↑ and ↓ to browse{from && " · Space to select"}</small>
+											) : null}
+										</>
+									)}
+								</div>
 							)}
 						</article>
 					}
 				/>
 			</div>
-		</>
-	);
-}
-function Detail({ held, id, threads }: { held: Held; id: string; threads: boolean }) {
-	const read = held.can.read!;
-	const { overlap } = useAction(held);
-	const [letters, setLetters] = useState<Letter[]>(),
-		[error, setError] = useState("");
-	useEffect(() => {
-		let active = true;
-		void overlap((ctx) => read.openMail({ id, thread: threads }, ctx)).then((r) => {
-			if (!active) return;
-			if (r.kind === "failed") setError(r.error);
-			else {
-				setError(r.value.error);
-				setLetters(r.value.letters);
-			}
-		});
-		return () => {
-			active = false;
-		};
-	}, [id, threads, overlap, read]);
-	return (
-		<>
-			{error && (
-				<div className={s.failure} role="alert">
-					{error}
-				</div>
-			)}
-			{!letters && !error && <p>Opening…</p>}
-			{letters?.length === 0 && !error && <p>Message no longer available.</p>}
-			{letters?.map((m, i) => (
-				<section className={s.letter} key={m.id}>
-					{!i && <h2>{m.subject || "(No subject)"}</h2>}
-					<div className={s.meta}>
-						<strong>{m.from}</strong>
-						<small>{new Date(m.date * 1000).toLocaleString()}</small>
-					</div>
-					<small>To: {m.to}</small>
-					{m.cc && <small>Cc: {m.cc}</small>}
-					<Body m={m} />
-					{m.files.length > 0 && <Attachments held={held} message={m} />}
-				</section>
-			))}
-		</>
-	);
-}
-function Body({ m }: { m: Letter }) {
-	const [html, toggle] = useState(!m.plain);
-	const markup = useMemo(() => (html && m.html ? safeMarkup(m.html) : ""), [html, m.html]);
-	return (
-		<>
-			{m.html && m.plain && (
-				<button type="button" onClick={() => toggle(!html)}>
-					{html ? "Plain text" : "Formatted text"}
-				</button>
-			)}
-			{markup ? (
-				<iframe title="Formatted message · remote content blocked" sandbox="" srcDoc={markup} />
-			) : (
-				<p className={s.body}>{m.plain || "No text body."}</p>
-			)}
 		</>
 	);
 }

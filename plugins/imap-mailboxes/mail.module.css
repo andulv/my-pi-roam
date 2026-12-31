@@ -1,4 +1,6 @@
+.folderDialog,
 .folderPopup,
+.help,
 .shell {
 	--line: var(--semantic-color-border-secondary, #8884);
 	--muted: var(--semantic-color-text-secondary, #888);
@@ -23,7 +25,8 @@
 .shell * {
 	box-sizing: border-box;
 }
-.folderPopup button,
+.folderDialog :is(button, input, select),
+.folderPopup :is(button, input),
 .shell button,
 .shell input,
 .shell select {
@@ -46,13 +49,14 @@
 	cursor: pointer;
 	font-weight: 500;
 }
-.folderPopup button:hover,
+.folderPopup button:hover:not(:disabled),
 .folderPopup button[aria-pressed="true"],
 .shell button:hover:not(:disabled),
 .shell button[aria-pressed="true"] {
 	background: var(--wash);
 	color: var(--accent);
 }
+.folderPopup button:disabled,
 .shell button:disabled {
 	cursor: default;
 	opacity: 0.5;
@@ -87,7 +91,7 @@
 .bar {
 	display: grid;
 	grid-template-areas: "folder account query grouping views settings";
-	grid-template-columns: clamp(48px, 7cqw, 80px) fit-content(34%) minmax(0, 1fr) auto auto auto;
+	grid-template-columns: clamp(78px, 10cqw, 106px) fit-content(34%) minmax(0, 1fr) auto auto auto;
 	gap: 3px 5px;
 	align-items: center;
 	padding: 2px 5px;
@@ -143,27 +147,216 @@
 .account .icon {
 	color: var(--accent);
 }
+.account .pending {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--accent);
+	background: var(--wash);
+	padding: 2px 6px;
+	border-radius: 12px;
+}
+.changes {
+	flex: none;
+	max-height: 32cqh;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	padding: 6px 10px;
+	background: var(--wash);
+	border-bottom: 1px solid var(--line);
+	font-size: 13px;
+}
+.changes > small {
+	display: block;
+}
+.syncActivity {
+	margin: 3px 0;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.55;
+}
+.syncActivity progress {
+	display: block;
+	width: min(100%, 460px);
+	height: 6px;
+	accent-color: var(--accent);
+	margin: 4px 0;
+}
+.changes ul {
+	padding-left: 18px;
+	margin: 5px 0;
+}
+.organize {
+	min-height: 36px;
+	display: flex;
+	flex-wrap: wrap;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 6px;
+	border-bottom: 1px solid var(--line);
+}
+.organize[data-active="true"] {
+	background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.organize :is(button, select) {
+	font-size: 12px;
+	padding: 3px 7px;
+	height: 27px;
+}
+.organize select {
+	width: clamp(105px, 25cqw, 240px);
+	text-overflow: ellipsis;
+}
+.organize select:disabled {
+	opacity: 0.65;
+}
+.selection,
+.organize button {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+.selection {
+	margin-left: -6px;
+	gap: 0;
+	min-width: 124px;
+	font-variant-numeric: tabular-nums;
+}
+.selection small {
+	margin-inline: 3px;
+}
+.selection > small:first-child {
+	margin-inline-start: 9px;
+}
+.organize[data-active="true"] .selection small {
+	color: var(--accent);
+	font-weight: 600;
+}
+.organize svg {
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+.organize .shortcuts,
+.selection button {
+	border: none;
+	color: var(--muted);
+	padding: 0;
+	width: 26px;
+	justify-content: center;
+}
+.organize .shortcuts {
+	margin-inline-start: auto;
+}
+.shortcuts svg {
+	width: 19px;
+	height: 19px;
+}
+.selection button {
+	width: 21px;
+}
+.organize .move:enabled {
+	background: var(--accent);
+	color: light-dark(white, #082d27);
+	outline-color: currentColor;
+}
+.organize .move:enabled:hover {
+	background: color-mix(in srgb, var(--accent) 90%, black);
+	color: light-dark(white, #082d27);
+}
+.organize .trash:hover:enabled {
+	color: light-dark(#ad3328, #ffaca2);
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.notice {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	color: var(--accent);
+}
+.notice svg {
+	vertical-align: -4px;
+	margin: 0 4px;
+}
+.help {
+	font: var(--semantic-typography-ui-primary, 14px / 1.45 system-ui);
+	font-size: 13px;
+	color: var(--muted);
+	width: min(308px, 85vw);
+	padding: 8px 10px;
+	max-height: min(75dvh, var(--available-height, 75dvh) - 16px);
+	overflow: auto;
+}
+.help strong,
+.help dt {
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+.help dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 5px 14px;
+	margin: 7px 0 12px;
+}
+.help dd {
+	margin: 0;
+}
 .search {
 	display: contents;
 }
-.bar .folderButton {
+.folderControls {
 	grid-area: folder;
 	display: flex;
+	position: relative;
+	min-width: 0;
+}
+.bar .pin {
+	position: absolute;
+	inset-block-start: -1px;
+	inset-inline-start: 24px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	width: 21px;
+	height: 20px;
+	min-height: 0;
+	border: 0;
+	color: var(--muted);
+}
+.pin svg {
+	width: 14px;
+	height: 14px;
+	transform: rotate(42deg);
+}
+.bar .pin[aria-pressed="true"] {
+	color: var(--accent);
+	background: transparent;
+}
+.pin[aria-pressed="true"] svg {
+	transform: none;
+}
+.bar .folderButton {
+	flex: 1;
+	display: flex;
 	flex-direction: column;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: center;
 	gap: 1px;
 	padding: 0 2px;
 	border: 0;
 	color: var(--muted);
 }
-.folderButton[data-docked="true"],
+.bar .folderButton[data-dragging="true"],
 .folderButton[aria-expanded="true"] {
 	background: var(--wash);
 	color: var(--accent);
 }
 .folderButton svg,
-.pinFolders svg {
+.newFolder svg {
 	flex: none;
 	width: 17px;
 	height: 17px;
@@ -177,16 +370,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.folderPopup .pinFolders {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	border: 0;
-	padding: 5px 6px;
-	width: 100%;
-	margin-bottom: 3px;
-}
-.folderPopup button {
+.folderPopup :is(input, button) {
 	box-sizing: border-box;
 }
 .views {
@@ -313,12 +497,18 @@
 	min-height: 150px;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
 }
-.panes[data-docked="true"] {
-	grid-template-columns: clamp(128px, 13%, 184px) minmax(0, 1fr);
+.actions {
+	grid-column: -2;
+	grid-row: 1;
+	container-type: inline-size;
+	max-height: max(90px, 36cqh);
+	overflow: auto;
 }
 .split {
+	grid-column: -2;
+	grid-row: 2;
 	display: grid;
 	min-width: 0;
 	min-height: 0;
@@ -357,6 +547,7 @@
 .divider:hover,
 .divider:hover::after,
 .divider:focus-visible,
+.panes[data-dragging="true"] > .divider,
 .split[data-dragging="true"] .divider {
 	background: var(--accent);
 }
@@ -370,7 +561,7 @@
 	overscroll-behavior: contain;
 }
 .folders {
-	padding: 2px;
+	padding: 2px 2px 2px 1px;
 }
 .folders button,
 .row {
@@ -384,6 +575,126 @@
 	border: 0;
 	padding: 4px 5px;
 }
+.folderRow {
+	display: flex;
+	align-items: stretch;
+	border-radius: 5px;
+	--gutter: 15px;
+}
+.folderRow:hover {
+	background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.folderRow[data-current="true"] {
+	background: var(--wash);
+	color: var(--accent);
+}
+.folderRow[data-ancestor="true"] {
+	box-shadow: inset 2px 0 var(--accent);
+	color: var(--accent);
+}
+.folders .folderName {
+	align-items: center;
+	padding-inline: 0 6px;
+	flex: 1 1 0;
+}
+/* Leaves reserve the same space as the disclosure button on sibling branches. */
+.folders .folderName:first-child {
+	padding-inline-start: var(--gutter);
+}
+.folders .folderName[aria-pressed="true"],
+.folders .folderName:hover:not(:disabled) {
+	background: transparent;
+}
+.folders .folderName[aria-pressed="true"] {
+	font-weight: 600;
+}
+.folders .disclosure {
+	align-items: center;
+	justify-content: center;
+	color: var(--muted);
+	padding: 0;
+	flex: none;
+	width: var(--gutter);
+}
+.disclosure svg {
+	width: 16px;
+	height: 16px;
+}
+.disclosure[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+.folderRow[data-drop] > button {
+	pointer-events: none;
+}
+.folderRow[data-drop="true"] {
+	box-shadow: inset 0 0 0 2px var(--accent);
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
+	color: var(--accent);
+}
+.dragBadge {
+	position: fixed;
+	top: -80px;
+	left: -300px;
+	pointer-events: none;
+	padding: 6px 10px;
+	border-radius: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: light-dark(white, #082d27);
+	background: var(--accent);
+}
+.folderHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 5px;
+	margin: -2px -2px 3px -1px;
+	border-bottom: 1px solid var(--line);
+}
+.folderHeader strong {
+	font-size: 12px;
+	padding-inline-start: 6px;
+}
+.folders .foldAll {
+	align-items: center;
+	justify-content: center;
+	color: var(--muted);
+	flex: none;
+	width: 25px;
+	padding: 0;
+	min-height: 27px;
+}
+.folderHeader:has(form) .foldAll {
+	display: none;
+}
+.newFolder {
+	min-width: 0;
+	flex: 1;
+}
+.newFolder > button {
+	white-space: nowrap;
+	align-items: center;
+	justify-content: flex-start;
+}
+.newFolder form {
+	padding: 3px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 3px;
+}
+.newFolder input {
+	grid-column: 1 / -1;
+	padding: 4px;
+}
+.newFolder form button {
+	padding: 3px 0;
+	justify-content: center;
+	background: var(--wash);
+	font-size: 12px;
+}
+.newFolder button[type="submit"] {
+	color: var(--accent);
+}
 .folders span,
 .subject,
 .sender strong {
@@ -391,9 +702,16 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.folders b {
+.folderCounts {
+	flex: none;
+	font-size: 11px;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted);
+}
+.folderCounts b {
 	color: var(--accent);
-	font-size: 12px;
+	font-weight: inherit;
 }
 .list {
 	display: flex;
@@ -403,6 +721,48 @@
 .results {
 	flex: 1;
 }
+.entry {
+	display: flex;
+	align-items: center;
+	border-bottom: 1px solid var(--line);
+}
+.pick {
+	cursor: pointer;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	min-height: 26px;
+	align-self: stretch;
+	flex: none;
+}
+.shell .pick input {
+	padding: 0;
+	width: 14px;
+	height: 14px;
+	min-height: 0;
+	margin: 0;
+	cursor: pointer;
+	accent-color: var(--accent);
+}
+.pick input:focus-visible {
+	outline-offset: 2px;
+}
+.entry:hover {
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.entry:has([aria-pressed="true"]) {
+	box-shadow: inset 3px 0 var(--accent);
+	background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.entry:has(:checked) {
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.entry:has(:checked):hover {
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.entry[data-dragging="true"] {
+	opacity: 0.55;
+}
 .results .row {
 	border: none;
 	border-radius: 0;
@@ -411,11 +771,19 @@
 	padding: 4px 6px;
 	line-height: 17px;
 	grid-template-columns: minmax(0, 1fr) auto;
-	border-bottom: 1px solid var(--line);
 }
-.row[aria-pressed="true"] {
-	box-shadow: inset 3px 0 var(--accent);
+.pick + .row {
+	padding-inline-start: 1px;
 }
+.results .row[aria-pressed="true"],
+.results .row:hover:not(:disabled) {
+	background: transparent;
+	color: inherit;
+}
+.results .row[aria-pressed="true"] strong {
+	color: var(--accent);
+}
+
 .timestamp {
 	grid-column: 2;
 	grid-row: 1 / 3;
@@ -436,20 +804,64 @@
 .sender strong {
 	flex: 1;
 	font-size: 14px;
+	font-weight: 500;
+}
+.address {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--muted);
+	margin-inline-start: 2px;
+}
+.entry[data-unread="true"] strong {
+	font-weight: 700;
+}
+.subject svg {
+	margin-inline-end: 3px;
+	vertical-align: -2px;
+	color: var(--muted);
 }
 .subject {
 	font-size: 13px;
 	font-weight: 400;
 }
-.pager button {
-	font-size: 12px;
-	padding: 3px 7px;
-}
 .pager {
-	padding: 4px 5px;
-	justify-content: space-between;
+	flex: none;
+	gap: 2px;
+	padding: 3px 4px;
 	border-top: 1px solid var(--line);
 	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.pager button {
+	display: grid;
+	place-items: center;
+	width: 30px;
+	min-width: 24px;
+	padding: 5px 0;
+	border: 0;
+}
+.pager span {
+	flex: 1 0 auto;
+	max-width: calc(100% - 104px);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.emptyReader {
+	margin: auto;
+	padding-bottom: min(8cqh, 68px);
+	text-align: center;
+}
+.emptyReader > svg {
+	color: var(--accent);
+	width: 32px;
+	height: 32px;
+	margin-bottom: 5px;
+}
+.emptyReader strong {
+	display: block;
+	font-size: 15px;
+	font-weight: 550;
+	margin-bottom: 4px;
 }
 .hint {
 	color: var(--muted);
@@ -514,13 +926,29 @@
 	max-height: min(65dvh, var(--available-height, 65dvh) - 16px);
 	font: var(--semantic-typography-ui-primary, 14px / 1.45 system-ui);
 }
+.panes .folderHeader {
+	position: sticky;
+	top: -2px;
+	background: var(--semantic-color-background-canvas, Canvas);
+}
+.panes .newFolder > button {
+	min-height: 27px;
+	font-size: 12px;
+}
 .panes > .folders {
-	border-right: 1px solid var(--line);
+	grid-column: 1;
+	grid-row: 1 / -1;
+	scroll-padding-top: 40px;
+}
+.panes > .divider {
+	grid-column: 2;
+	grid-row: 1 / -1;
 }
 .split[data-mode="list"] .reader,
 .split[data-mode="reader"] .list {
 	display: none;
 }
+.panes[data-dragging="true"] iframe,
 .split[data-dragging="true"] iframe {
 	pointer-events: none;
 }
@@ -536,7 +964,35 @@
 		padding-block: 3px;
 	}
 }
+@container (max-width: 630px) {
+	.notice:not(:empty) {
+		order: 1;
+		flex-basis: 100%;
+	}
+	.notice[data-dragging="true"],
+	.notice:empty {
+		display: none;
+	}
+}
+@container (max-width: 480px) {
+	.organize select {
+		flex: 1;
+		width: 0;
+	}
+	.organize {
+		gap: 3px;
+	}
+	.selection {
+		min-width: 0;
+	}
+	.organize .trash {
+		padding-inline: 5px;
+	}
+}
 @container (max-width: 550px) {
+	.pending span {
+		display: none;
+	}
 	.bar {
 		grid-template-areas: "folder account views settings" "query query grouping grouping";
 		grid-template-columns: 48px minmax(0, 1fr) auto auto;
@@ -567,6 +1023,20 @@
 	}
 }
 @media (pointer: coarse) {
+	.folderRow {
+		--gutter: 22px;
+	}
+	.pick {
+		width: 34px;
+	}
+	.shell .pick input {
+		width: 17px;
+		height: 17px;
+	}
+	.emptyReader small {
+		display: none;
+	}
+
 	.divider[aria-orientation="horizontal"]::before {
 		inset: -9px 0;
 	}
@@ -581,6 +1051,8 @@
 		padding-right: 35px;
 	}
 
+	.panes .newFolder > button,
+	.folders .foldAll,
 	.folderPopup button,
 	.shell :is(button, input, select) {
 		min-height: 36px;
@@ -588,4 +1060,144 @@
 	.results .row {
 		padding-block: 7px;
 	}
+}
+.registration {
+	--muted: var(--semantic-color-text-secondary, inherit);
+}
+.form details {
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+.form summary {
+	cursor: pointer;
+	font-weight: 500;
+}
+.form code {
+	display: block;
+	padding: 8px 0;
+	user-select: all;
+	overflow-wrap: anywhere;
+}
+.form input[type="checkbox"] {
+	accent-color: var(--accent);
+	padding: 0;
+	min-height: 0;
+}
+.form label.confirm {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.registration button:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.importView {
+	display: grid;
+	gap: 12px;
+	width: min(100%, 460px);
+	padding: 24px;
+	margin: auto;
+	font-variant-numeric: tabular-nums;
+}
+.importView h2,
+.importView p {
+	margin: 0;
+}
+.importView progress {
+	width: 100%;
+	height: 7px;
+	accent-color: var(--accent);
+}
+.importView p {
+	line-height: 1.55;
+	color: var(--muted);
+}
+.figures {
+	color: var(--accent);
+	line-height: 1.6;
+	font-weight: 500;
+}
+.accountFields {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+}
+
+.folderDialog {
+	width: min(350px, 90vw);
+	padding: 16px;
+	overflow-wrap: anywhere;
+}
+.folderDialog form,
+.folderDialog label {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+	font-size: 13px;
+}
+.folderDialog form {
+	margin-top: 12px;
+}
+.folderDialog :is(dl, p, dd) {
+	margin: 0;
+}
+.folderDialog dl > div {
+	display: flex;
+	justify-content: space-between;
+	padding-block: 4px;
+}
+.folderDialog :is(small, dt) {
+	color: var(--muted);
+}
+.folderDialog footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 6px;
+}
+.folderDialog button:enabled {
+	cursor: pointer;
+}
+.folderDialog button[type="submit"]:enabled {
+	background: var(--accent);
+	color: light-dark(white, #082d27);
+}
+.folderDialog button:disabled {
+	opacity: 0.5;
+}
+.folderDialog :is(input, select) {
+	width: 100%;
+	box-sizing: border-box;
+}
+.folderDialog :focus-visible {
+	outline: 2px solid var(--accent);
+}
+.letterHeading {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.letterHeading h2 {
+	flex: 1;
+	min-width: 0;
+}
+.letter .detach {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	color: var(--muted);
+}
+.reader.detached {
+	flex: 1;
+	min-height: 0;
+	padding: 12px;
 }

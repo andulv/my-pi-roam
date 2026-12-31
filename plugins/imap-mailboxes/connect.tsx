@@ -1,76 +1,13 @@
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { type ThingSettingsProps, useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
 import { useState } from "react";
-import { Mailbox, type MicrosoftApp, type Status } from "./contract.ts";
+import { type Folder, Mailbox, type Status } from "./contract.ts";
 import s from "./mail.module.css";
+import { Callback } from "./registration.tsx";
 import type { Held } from "./web.tsx";
 
-export function Registration({ held, readOnly }: ThingSettingsProps<typeof MicrosoftApp, readonly ["client"]>) {
-	const action = useAction(held);
-	const manage = !readOnly && held.can.manage;
-	const [result, setResult] = useState("");
-	const id = held.data.client;
-	return (
-		<section className={s.registration}>
-			<h2>Microsoft Mail sign-in</h2>
-			<p>{id ? `Configured for application ${id}.` : "No Microsoft application configured yet."}</p>
-			{manage && (
-				<form
-					className={s.form}
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const form = event.currentTarget;
-						const data = new window.FormData(form);
-						const id = String(data.get("id")).trim().toLowerCase();
-						const secret = new TextEncoder().encode(String(data.get("secret")).trim());
-						form.reset();
-						setResult("");
-						try {
-							const r = await action.run((ctx) => manage.setClient({ id, secret }, ctx));
-							if (r.kind === "done")
-								setResult(r.value.error || "Saved in Pi Secrets. Open a Mailbox to sign in.");
-						} finally {
-							secret.fill(0);
-						}
-					}}
-				>
-					<p>Use one Microsoft Entra Web app for this Pi. Register this redirect URI:</p>
-					<code>{location.origin}/x/pi.auth/callback</code>
-					<p>
-						Delegated permissions: openid, profile, email, offline_access and IMAP.AccessAsUser.All. No SMTP or
-						Graph mail access is needed.
-					</p>
-					<label>
-						Application (client) ID
-						<input
-							key={id}
-							name="id"
-							autoComplete="off"
-							required
-							defaultValue={id}
-							minLength={36}
-							maxLength={36}
-						/>
-					</label>
-					<label>
-						Client secret Value
-						<input name="secret" type="password" required maxLength={1024} autoComplete="off" />
-					</label>
-					<small>
-						Paste the secret Value, not its ID. Pi will not show it again. Changing the app ID requires
-						reconnecting Microsoft mailboxes.
-					</small>
-					<button type="submit" disabled={action.pending}>
-						{id ? "Update application" : "Save application"}
-					</button>
-					<output>{result || action.error}</output>
-				</form>
-			)}
-		</section>
-	);
-}
 function OpenRegistration({ app }: { app: ThingId }) {
 	const links = useLinks();
 	const place = useWorkspace(PI_WORKSPACE, ["info"]);
@@ -109,13 +46,10 @@ export function MicrosoftConnection({
 	const [email, setEmail] = useState(status.email ?? "");
 	const [interval, changeInterval] = useState(String(status.minutes));
 	const minutes = Number(interval);
+	const signInValid = /^[^\s@"\\]+@[^\s@"\\]+$/.test(user.trim());
+	const displayValid = !email.trim() || /^[^\s@]+@[^\s@]+$/.test(email.trim());
 	const valid =
-		!!interval &&
-		Number.isInteger(minutes) &&
-		minutes >= 0 &&
-		minutes <= 1440 &&
-		/^[^\s@]+@[^\s@]+$/.test(user.trim()) &&
-		(!email.trim() || /^[^\s@]+@[^\s@]+$/.test(email.trim()));
+		signInValid && displayValid && !!interval && Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440;
 	if (!manage) return null;
 	if (!status.clientReady) return <OpenRegistration app={status.app} />;
 	const fields = { user: user.trim(), email: email.trim(), minutes };
@@ -125,6 +59,12 @@ export function MicrosoftConnection({
 	};
 	return (
 		<>
+			{!status.microsoft && (
+				<p>
+					Use the account that owns the mailbox, not necessarily the administrator who registered the app. Keep
+					this page open until sign-in finishes.
+				</p>
+			)}
 			<label>
 				Microsoft sign-in address
 				<input
@@ -135,7 +75,10 @@ export function MicrosoftConnection({
 					maxLength={320}
 					value={user}
 					placeholder="you@outlook.com"
-					onChange={(e) => setUser(e.target.value)}
+					onChange={(e) => {
+						setUser(e.target.value);
+						setError("");
+					}}
 				/>
 			</label>
 			<label>
@@ -145,7 +88,10 @@ export function MicrosoftConnection({
 					value={email}
 					maxLength={320}
 					placeholder="If different from your sign-in address"
-					onChange={(e) => setEmail(e.target.value)}
+					onChange={(e) => {
+						setEmail(e.target.value);
+						setError("");
+					}}
 				/>
 			</label>
 			<label>
@@ -156,7 +102,10 @@ export function MicrosoftConnection({
 					min="0"
 					max="1440"
 					value={interval}
-					onChange={(e) => changeInterval(e.target.value)}
+					onChange={(e) => {
+						changeInterval(e.target.value);
+						setError("");
+					}}
 				/>
 			</label>
 			{status.microsoft && (
@@ -174,12 +123,22 @@ export function MicrosoftConnection({
 				</button>
 			)}
 			<p>
-				Microsoft grants full IMAP access. Mail uses it only to download messages and flags. It never sends mail or
-				changes the server.
+				Microsoft grants full IMAP access. Mail only downloads messages and flags unless an administrator enables
+				organizing. It never sends mail.
 			</p>
+			<details open={location.hostname === "127.0.0.1"}>
+				<summary>Check the Web redirect URI</summary>
+				<Callback />
+				<small>
+					The address must exactly match the Web redirect in Microsoft Entra. localhost and 127.0.0.1 are
+					different.
+				</small>
+			</details>
+			{status.phase && <small>Wait for the current sync to finish before saving account changes.</small>}
 			{valid ? (
 				<SignInResume value="started-here">
 					<SignInForm
+						key={JSON.stringify(fields)}
 						name="Microsoft"
 						label={status.microsoft ? "Reconnect with Microsoft" : "Sign in with Microsoft"}
 						flow={flowOf(Mailbox)}
@@ -195,13 +154,99 @@ export function MicrosoftConnection({
 					/>
 				</SignInResume>
 			) : (
-				<small>Enter a valid address and refresh interval to sign in.</small>
+				<small>
+					{!user.trim()
+						? "Enter your Microsoft sign-in address to continue."
+						: !signInValid
+							? "Check the Microsoft sign-in address."
+							: !displayValid
+								? "Correct the display address or leave it blank."
+								: "Enter a whole number from 0 to 1440 minutes."}
+				</small>
 			)}
+			{action.pending && <small>Saving the mailbox and preparing to sync…</small>}
 			{(error || action.error) && (
 				<div className={s.failure} role="alert">
 					{error || action.error}
 				</div>
 			)}
 		</>
+	);
+}
+
+export function OrganizingSettings({
+	held,
+	status,
+	folders,
+	onDone,
+}: {
+	held: Held;
+	status: Status;
+	folders: Folder[] | undefined;
+	onDone: () => void;
+}) {
+	const manage = held.can.manage;
+	const action = useAction(held);
+	const [error, setError] = useState("");
+	const [enabled, enable] = useState(status.organizing);
+	const [trashFolder, setTrash] = useState(status.trashFolder);
+	const pending = status.changes.length > 0;
+	if (!manage) return null;
+	return (
+		<form
+			className={s.fields}
+			onChange={() => setError("")}
+			onSubmit={async (e) => {
+				e.preventDefault();
+				const r = await action.run((ctx) => manage.setOrganizing({ enabled, trashFolder }, ctx));
+				if (r.kind === "done") {
+					if (r.value.error) setError(r.value.error);
+					else onDone();
+				}
+			}}
+		>
+			<h2>Organizing</h2>
+			<p>
+				People and agents with Organize access, including anyone with Editor access or higher, can organize messages
+				and folders. The reader marks messages read after three seconds in view. Folder moves, including deletions
+				to Trash, rename folders directly on the server. Each refresh uploads local mail and flags. Moving a message
+				can mark the original for deletion before the new copy finishes uploading.
+			</p>
+			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
+				<label className={s.confirm}>
+					<input type="checkbox" checked={enabled} disabled={pending} onChange={(e) => enable(e.target.checked)} />
+					Enable organizing
+				</label>
+				{pending && <small>Sync pending changes before disabling organizing.</small>}
+				<label>
+					Trash folder
+					<select value={trashFolder} disabled={!enabled || !folders} onChange={(e) => setTrash(e.target.value)}>
+						<option value="">Not set</option>
+						{trashFolder && !folders?.some(({ name }) => name === trashFolder) && (
+							<option disabled value={trashFolder}>
+								{trashFolder} (unavailable)
+							</option>
+						)}
+						{folders?.map(({ name }) => (
+							<option key={name} value={name}>
+								{name}
+							</option>
+						))}
+					</select>
+				</label>
+				<button
+					type="submit"
+					className={s.primary}
+					disabled={(pending && !enabled) || (enabled === status.organizing && trashFolder === status.trashFolder)}
+				>
+					Save organizing settings
+				</button>
+			</fieldset>
+			{(error || action.error) && (
+				<div className={s.failure} role="alert">
+					{error || action.error}
+				</div>
+			)}
+		</form>
 	);
 }
