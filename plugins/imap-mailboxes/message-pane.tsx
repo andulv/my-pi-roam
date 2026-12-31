@@ -12,6 +12,7 @@ import {
 import { type SideTabNameProps, sidePart, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useState } from "react";
 import { AttachmentHost } from "./attachment-pane.tsx";
+import { ComposeHost } from "./compose-pane.tsx";
 import { Mailbox, MailboxId, Reader } from "./contract.ts";
 import s from "./mail.module.css";
 import { MailIcon } from "./mail-icon.tsx";
@@ -127,13 +128,15 @@ function MailboxReader({ token, source }: { token: string; source: Reference }) 
 	if (hold.kind === "loading") return <p className={s.hint}>Opening…</p>;
 	if (!held) return <p className={s.hint}>Mailbox unavailable.</p>;
 	return (
-		<AttachmentHost {...{ workspace, thing, held }}>
-			<section className={s.shell}>
-				<article className={`${s.reader} ${s.detached}`}>
-					<IndependentDetail held={held} source={source} title={title} />
-				</article>
-			</section>
-		</AttachmentHost>
+		<ComposeHost detached={token} {...{ workspace, thing, held }}>
+			<AttachmentHost {...{ workspace, thing, held }}>
+				<section className={s.shell}>
+					<article className={`${s.reader} ${s.detached}`}>
+						<IndependentDetail held={held} source={source} title={title} />
+					</article>
+				</section>
+			</AttachmentHost>
+		</ComposeHost>
 	);
 }
 function IndependentDetail({

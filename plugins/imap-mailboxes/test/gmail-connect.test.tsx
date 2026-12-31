@@ -80,6 +80,7 @@ async function mailbox(t: TestContext, choices: (typeof work)[], origin = "") {
 					refresh: unexpected,
 					run: unexpected,
 					openMail: unexpected,
+					replyReferences: unexpected,
 					download: unexpected,
 				})),
 			],

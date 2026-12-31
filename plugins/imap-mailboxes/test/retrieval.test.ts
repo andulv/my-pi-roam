@@ -8,7 +8,7 @@ import { it, type TestContext } from "node:test";
 import { createServer, getCACertificates, setDefaultCACertificates } from "node:tls";
 import type { Binding } from "catherder-google-auth/server";
 import { moveOnServer } from "../folder-server.ts";
-import { download, folders, list, markRead, openMail, run } from "../index.ts";
+import { download, folders, list, markRead, openMail, replyReferences, run } from "../index.ts";
 import { createFolder } from "../organize.ts";
 import { execute, MailError } from "../process.ts";
 import { ImportProgress } from "../progress.ts";
@@ -16,6 +16,8 @@ import { type Account, checkLogin, imapProvider, index, prepare, syncConfig } fr
 
 const message = `From: Trial <trial@example.org>
 To: Test <test@example.org>
+Reply-To: Sales <sales@example.org>
+References: <start@example.org> <next@example.org>
 Subject: Synthetic invoice
 Message-ID: <fixture@example.org>
 Date: Fri, 20 Feb 2026 00:05:17 +0000
@@ -32,6 +34,13 @@ Content-Disposition: attachment; filename="bill.txt"
 Content-Transfer-Encoding: base64
 
 YWJj
+--fixture
+Content-Type: image/png
+Content-Disposition: inline
+Content-ID: <logo@example.org>
+Content-Transfer-Encoding: base64
+
+aW1n
 --fixture--
 `.replaceAll("\n", "\r\n");
 const gmail = { host: "imap.gmail.com", user: "ann@gmail.com", port: 993, minutes: 5 };
@@ -336,8 +345,12 @@ for (const [name, mechanism, account] of [
 			const id = result.rows[0].id;
 			const [letter] = await openMail(root, id, false);
 			assert.match(letter.plain, /blue invoice/);
+			assert.equal(letter.replyTo, "Sales <sales@example.org>");
+			assert.deepEqual(await replyReferences(root, id), ["start@example.org", "next@example.org"]);
 			assert.equal(letter.files[0].name, "bill.txt");
 			assert.equal(letter.files[0].mime, "application/octet-stream");
+			assert.equal(letter.files[1].cid, "logo@example.org");
+			assert.equal(Buffer.from(await download(root, id, letter.files[1].part)).toString(), "img");
 			await assert.rejects(download(root, id, 1), /Attachment not found/);
 			assert.equal(Buffer.from(await download(root, id, letter.files[0].part)).toString(), "abc");
 			const threads = await list(root, { folder: "", query: "invoice", threads: true, offset: 0 });

@@ -1,6 +1,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
+	EditSquareIcon,
 	InboxIcon,
 	KeyIcon,
 	pageHold,
@@ -14,6 +15,7 @@ import {
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AttachmentHost, attachmentPart } from "./attachment-pane.tsx";
+import { ComposeHost, composePart, useCompose } from "./compose-pane.tsx";
 import { MicrosoftConnection, OrganizingSettings } from "./connect.tsx";
 import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
@@ -54,7 +56,7 @@ export default defineFacet((_host, self) => {
 		],
 	});
 	pageHold(self, MailTabIcons);
-	self.contribute(SessionParts, [attachmentPart, messagePart]);
+	self.contribute(SessionParts, [attachmentPart, messagePart, composePart]);
 	self.contribute(Translations, messages.translations);
 });
 type Props = ThingViewProps<typeof Mailbox, ["ready"], string | undefined>;
@@ -64,9 +66,11 @@ function MailPage({ held, thing, workspace, route }: Props) {
 	if (!held.data.ready) return null;
 	if (route.value) return <MessagePane token={route.value} account={{ thing, workspace }} />;
 	return (
-		<AttachmentHost key={thing} {...{ held, thing, workspace }}>
-			<Client held={held} thing={thing} workspace={workspace} />
-		</AttachmentHost>
+		<ComposeHost key={thing} {...{ held, thing, workspace }}>
+			<AttachmentHost {...{ held, thing, workspace }}>
+				<Client held={held} thing={thing} workspace={workspace} />
+			</AttachmentHost>
+		</ComposeHost>
 	);
 }
 function syncLabel(status?: Status) {
@@ -487,6 +491,7 @@ function Browser({
 	const destination = useRef<HTMLSelectElement>(null);
 	const sidebar = useFolderSidebar(thing);
 	const openMessage = useOpenMessage({ thing, workspace });
+	const compose = useCompose();
 
 	const read = held.can.read!;
 	const { overlap } = useAction(held);
@@ -600,23 +605,35 @@ function Browser({
 					}}
 				>
 					<LayoutButtons layout={layout} change={change} selected={!!id} />
-					<div className={s.query}>
-						<input
-							aria-label="Notmuch search"
-							type="search"
-							value={input}
-							placeholder="Search mail · from:alice subject:invoice"
-							onChange={(e) => {
-								type(e.target.value);
-								if (!e.target.value) {
-									search("");
-									go(0);
-								}
-							}}
-						/>
-						<button type="submit" title="Search" aria-label="Search" className={s.icon}>
-							<SearchIcon />
+					<div className={s.mailSearch}>
+						<button
+							type="button"
+							className={s.newMail}
+							title="New mail"
+							aria-label="New mail"
+							onClick={() => compose?.("new")}
+						>
+							<EditSquareIcon />
+							<span>New mail</span>
 						</button>
+						<div className={s.query}>
+							<input
+								aria-label="Notmuch search"
+								type="search"
+								value={input}
+								placeholder="Search mail · from:alice subject:invoice"
+								onChange={(e) => {
+									type(e.target.value);
+									if (!e.target.value) {
+										search("");
+										go(0);
+									}
+								}}
+							/>
+							<button type="submit" title="Search" aria-label="Search" className={s.icon}>
+								<SearchIcon />
+							</button>
+						</div>
 					</div>
 					<fieldset className={s.grouping} aria-label="Group by">
 						{["Messages", "Threads"].map((label) => {
@@ -724,7 +741,8 @@ function Browser({
 									readerOnly &&
 									e.key === "Escape" &&
 									!e.defaultPrevented &&
-									e.currentTarget.contains(e.target as Node)
+									e.currentTarget.contains(e.target as Node) &&
+									!(e.target as Element).closest("[contenteditable],input")
 								) {
 									e.preventDefault();
 									e.stopPropagation();

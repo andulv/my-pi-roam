@@ -9,9 +9,12 @@ import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
+import { composePart } from "../compose-pane.tsx";
 import { type Change, Mailbox, MicrosoftApp, type Progress, Reader } from "../contract.ts";
+import { displayHtml } from "../display-html.ts";
 import { ImportView } from "../import-view.tsx";
-import { safeMarkup } from "../markup.ts";
+import { emptyFrame, framePath, sandbox } from "../mail-frame.ts";
+import { cleanBody, safeMarkup } from "../markup.ts";
 import { mailRoute, messagePart } from "../message-pane.tsx";
 import { readerStyle } from "../reader-style.ts";
 import web from "../web.tsx";
@@ -46,6 +49,58 @@ it("uses only the built-in stylesheet and keeps pasted spreadsheets separate fro
 	assert.equal(doc.querySelectorAll("table").length, 2);
 	assert.equal(doc.querySelector(".sheet .number")?.textContent, "7,5");
 	assert.match(doc.querySelector("tr:last-child td.prose")?.textContent ?? "", /wrap/);
+});
+it("removes nested newsletter layout and spacer cells from quotes and pastes, without losing a data grid", () => {
+	const html = `<table><tr><td>&nbsp;</td><td>
+        <table role="presentation"><tr><th><p>Reminder</p></th><td><img src="https://evil.invalid"></td></tr>
+        <tr><td>First</td><td>Second</td></tr></table>
+        <table><tr><td><br></td></tr></table>
+        <table><tr><th>Date</th><th>Amount</th></tr><tr><td>Monday</td><td>15</td></tr></table>
+        </td></tr></table>`;
+	for (const mode of ["quote", "paste"] as const) {
+		const body = cleanBody(html, mode);
+		assert.equal(body.querySelectorAll("table").length, 1);
+		assert.equal(body.querySelector("td")?.textContent, "Monday");
+		assert.equal(body.querySelector("p")?.textContent, "Reminder");
+		assert.ok(!body.querySelector("strong"));
+		assert.match(body.textContent, /FirstSecond/);
+		assert.ok(!body.querySelector("br,img"));
+	}
+});
+it("keeps a one-row pair of paragraphs together across a layout table without flattening the emphasis", () => {
+	const body = cleanBody(
+		`<table><tr><td><p>Quantity</p></td><td><table><tr><td><p><b>3</b></p></td></tr></table></td></tr></table>`,
+		"quote",
+	);
+	assert.equal(body.innerHTML, "<p>Quantity — <b>3</b></p>");
+});
+it("keeps design in a scriptless frame, with external requests gated separately from links and CID", () => {
+	const html = `<html><head><style>p{color:green}</style><link rel="stylesheet" href="https://example.org/font.css"><meta http-equiv="refresh" content="0;url=https://example.org/"></head><body onload="bad()"><form><input></form><script>bad()</script><iframe></iframe><p style="padding:10px">hello</p><a href="javascript:bad()">bad</a><a href="https://example.org">ok</a><img src="https://example.org/pic" srcset="https://example.org/big 2x" onerror="bad()"><img src="cid:logo"></body></html>`;
+	for (const remote of [false, true]) {
+		const { root, external } = displayHtml(html, remote);
+		assert.ok(external);
+		assert.match(root.querySelector("head")?.textContent ?? "", /color:green/);
+		assert.equal(root.querySelector("p")?.style.padding, "10px");
+		assert.equal(root.querySelectorAll("img[src],link").length, remote ? 2 : 0);
+		assert.equal(root.querySelector("img[data-cid]")?.getAttribute("data-cid"), "logo");
+		assert.equal(root.querySelectorAll("a[href]").length, 1);
+		assert.equal(root.querySelector("a[href]")?.getAttribute("rel"), "noopener noreferrer");
+		assert.ok(!root.querySelector("iframe,form,meta,input,script,[srcset],[onerror],[onload]"));
+		const csp = emptyFrame(remote).headers["Content-Security-Policy"];
+		assert.equal(csp.includes("https:"), remote);
+		assert.doesNotMatch(csp, /allow-scripts|allow-forms/);
+	}
+});
+it("cleans the same editable subset for paste and replies, excluding hidden previews and preserving image labels", () => {
+	const html = `<title>Duplicate</title><div style="display:none">Preheader</div><p hidden>Hidden</p><p style="font-weight:700">Label</p><hr><a href="https://example.org/"><img alt="View order" src="https://example.org/image"></a>`;
+	for (const mode of ["quote", "paste"] as const) {
+		const body = cleanBody(html, mode);
+		assert.equal(body.textContent, "LabelView order");
+		assert.equal(body.querySelector("strong")?.textContent, "Label");
+		assert.equal(body.querySelector("a")?.getAttribute("href"), "https://example.org/");
+		assert.ok(body.querySelector("hr"));
+		assert.ok(!body.querySelector("img,[style]"));
+	}
 });
 it("connects a mailbox, hides settings for readers and previews only selected attachments", async () => {
 	const ready = standInValue(true);
@@ -148,6 +203,7 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 							error: "",
 						};
 					},
+					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async () => ({
 						letters: [
 							{
@@ -311,8 +367,8 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 		assert.ok(screen.getByLabelText("Resize message list"));
 		assert.equal(screen.getByTitle("Formatted message · remote content blocked"), contents);
 		const frame = await screen.findByTitle("Formatted message · remote content blocked");
-		assert.equal(frame.getAttribute("sandbox"), "");
-		assert.match(frame.getAttribute("srcdoc") ?? "", /<p>Formatted contents<\/p>/);
+		assert.equal(frame.getAttribute("sandbox"), sandbox);
+		assert.equal(frame.getAttribute("src"), `${framePath}/local`);
 		await page.user.click(screen.getByText("Plain text"));
 		assert.equal(frame.isConnected, false);
 		page.behavior.setTicks(id, ["read"]);
@@ -543,6 +599,7 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 					startSignIn: unexpected,
 					finishSignIn: unexpected,
 					run: unexpected,
+					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async ({ id }) => ({
 						error: "",
 						letters: [
@@ -827,6 +884,7 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 					},
 					setOrganizing: unexpected,
 					refresh: unexpected,
+					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async ({ id }) => ({
 						error: "",
 						letters: [
@@ -839,7 +897,11 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 								to: "Me",
 								cc: "",
 								plain: `Body ${id}`,
-								html: "",
+								html:
+									id === "Item 4"
+										? `<table><tr><td><table><tr><td>&nbsp;</td></tr></table>
+                                        <h2>Header</h2><p><strong>Bold</strong><span style="font-style:italic">Styled</span></p><ul><li>One</li></ul><table><tr><th>Qty</th><td>12</td></tr></table><a href="https://example.org/">Link</a><a href="javascript:alert(1)">Bad</a><script>ignore()</script><img src="https://evil.invalid/"></td></tr></table>`
+										: "",
 								files: [],
 							},
 						],
@@ -1178,6 +1240,10 @@ it("opens independent Pi message panes by double click, menu and reader button w
 		assert.doesNotMatch(opened.join(""), /Item/);
 		await user.click(screen.getByText("Close mailbox"));
 		assert.ok(first.getByText("Body Item 1"));
+		await user.click(first.getByText("Forward"));
+		const edit = await first.findByLabelText("Locked forwarded message");
+		assert.match(edit.textContent || "", /Body Item 1/);
+		assert.equal(opened.length, 3);
 		assert.ok(second.getByText("Body Item 2"));
 		assert.ok(!screen.queryByLabelText("Notmuch search"));
 		page.behavior.setTicks(id, []);
@@ -1223,5 +1289,196 @@ it("opens a standalone message tab from list-only mode and reloads from a local 
 		assert.deepEqual(tab.errors, []);
 	} finally {
 		await tab.close(context);
+	}
+});
+
+it("composes an inline reply, edits the recipients and confirms leaving without saving", async () => {
+	const { page } = await editablePage();
+	try {
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByText("Item 1"));
+		await user.click(await screen.findByText("Reply all"));
+		const form = within(await screen.findByLabelText("Compose mail"));
+		assert.equal((form.getByLabelText("Subject") as HTMLInputElement).value, "Re: Reading");
+		assert.ok(form.getByLabelText("Message body"));
+		assert.ok(form.getByText(/Unsaved/));
+		assert.ok(!form.queryByText("Send"));
+		assert.ok(form.getByText("mail@example.invalid"));
+		const body = form.getByLabelText("Message body");
+		assert.ok(!body.closest("details"));
+		assert.match(body.querySelector("blockquote")?.textContent || "", /Body Item 1/);
+		assert.ok(screen.getByLabelText("Notmuch search"));
+		await user.type(form.getByLabelText("To"), "a@example.org,b@example.org{Enter}");
+		await user.click(form.getByLabelText("Remove a@example.org"));
+		assert.ok(form.getByText("b@example.org"));
+		await user.click(form.getByText("Bcc"));
+		await user.type(form.getByLabelText("Bcc"), "unfinished");
+		await user.click(form.getByLabelText("Back to mail"));
+		await user.click(form.getByText("Keep editing"));
+		assert.ok(form.getByText("unfinished"));
+		await user.click(form.getByLabelText("Back to mail"));
+		await user.click(form.getByText("Discard"));
+		assert.ok(!screen.queryByLabelText("Compose mail"));
+		await user.click(screen.getByText("Forward"));
+		const forward = within(await screen.findByLabelText("Compose mail"));
+		assert.equal((forward.getByLabelText("Subject") as HTMLInputElement).value, "Fwd: Reading");
+		assert.ok(!forward.getByLabelText("Message body").textContent);
+		assert.ok(forward.getByLabelText("Locked forwarded message").textContent?.includes("Body Item 1"));
+		await user.click(forward.getByText("Edit forwarded message"));
+		assert.ok(!forward.queryByLabelText("Locked forwarded message"));
+		assert.ok(forward.getByLabelText("Message body").textContent?.includes("Forwarded message"));
+		assert.ok(!forward.getByText("Forwarded message").closest("details"));
+		assert.ok(!forward.queryByText("b@example.org"));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("keeps independent unsaved compose tabs across remounts without storing subject or recipients", async () => {
+	const { page } = await editablePage();
+	function Area() {
+		const [tabs, setTabs] = useState<string[]>([]);
+		const [visible, show] = useState(true);
+		if (composePart.slot !== "side") throw new Error("missing compose pane");
+		const Part = composePart.component;
+		const side: SessionSide = {
+			area: "test",
+			open(entry: unknown, value?: unknown) {
+				assert.deepEqual(entry, { part: composePart.part });
+				assert.match(String(value), /^[a-f0-9-]{36}$/);
+				setTabs((old) => [...old, String(value)]);
+			},
+		};
+		return (
+			<SessionSideProvider value={side}>
+				<Page />
+				<button type="button" onClick={() => show(!visible)}>
+					Toggle editors
+				</button>
+				{visible &&
+					tabs.map((key) => (
+						<Part
+							key={key}
+							session={ids.session("test")}
+							conversation={ids.conversation("main")}
+							piece={[key]}
+							onPiece={() => {}}
+						/>
+					))}
+			</SessionSideProvider>
+		);
+	}
+	try {
+		page.render(<Area />);
+		const { screen, user } = page;
+		const button = await screen.findByLabelText("New mail");
+		await user.click(button);
+		await user.type(await screen.findByLabelText("Subject"), "secret subject");
+		await user.type(screen.getByLabelText("To"), "private@example.org{Enter}");
+		await user.click(button);
+		await waitFor(() => assert.equal(screen.getAllByLabelText("Compose mail").length, 2));
+		const toggle = screen.getByText("Toggle editors");
+		await user.click(toggle);
+		await user.click(toggle);
+		assert.deepEqual(
+			screen.getAllByLabelText("Subject").map((el) => (el as HTMLInputElement).value),
+			["secret subject", ""],
+		);
+		assert.equal(screen.getAllByText("private@example.org").length, 1);
+		assert.doesNotMatch(JSON.stringify(window.localStorage), /secret subject|private@example/);
+		page.behavior.setTicks(id, []);
+		await waitFor(() => assert.ok(!screen.queryByText("private@example.org")));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("switches only the reader to edit and composes separately for a right-clicked row with safe original formatting", async () => {
+	const { page } = await editablePage();
+	const opened: string[] = [];
+	function Area() {
+		const [tab, show] = useState<string>();
+		if (composePart.slot !== "side") throw new Error("missing compose pane");
+		const Part = composePart.component;
+		const side: SessionSide = {
+			area: "inline",
+			open(entry: unknown, value?: unknown) {
+				assert.deepEqual(entry, { part: composePart.part });
+				opened.push(String(value));
+				show(String(value));
+			},
+		};
+		return (
+			<SessionSideProvider value={side}>
+				<Page />
+				{tab && (
+					<div data-testid="extra">
+						<Part
+							session={ids.session("test")}
+							conversation={ids.conversation("main")}
+							piece={[tab]}
+							onPiece={() => {}}
+						/>
+					</div>
+				)}
+			</SessionSideProvider>
+		);
+	}
+	try {
+		page.render(<Area />);
+		const { screen, user } = page;
+		await user.click(await screen.findByText("Item 1"));
+		await user.click(await screen.findByText("Reply"));
+		const body = await screen.findByLabelText("Message body");
+		assert.equal(opened.length, 0);
+		assert.ok(body.closest("article"));
+		assert.match(body.querySelector("blockquote")?.textContent || "", /Body Item 1/);
+		await user.type(screen.getByLabelText("Subject"), " draft");
+		await user.click(screen.getByText("Item 2"));
+		await screen.findByText("Body Item 2");
+		await user.click(screen.getByText("Item 1"));
+		assert.equal(((await screen.findByLabelText("Subject")) as HTMLInputElement).value, "Re: Reading draft");
+		fireEvent.contextMenu(screen.getByText("Item 4"), { button: 2, clientX: 40, clientY: 30 });
+		await screen.findByRole("menuitem", { name: "Reply" });
+		assert.ok(screen.getByRole("menuitem", { name: "Reply all" }));
+		await user.click(screen.getByRole("menuitem", { name: "Forward" }));
+		const pane = within(await screen.findByTestId("extra"));
+		assert.equal(opened.length, 1);
+		const forwarded = await pane.findByLabelText("Message body");
+		assert.equal((pane.getByLabelText("Subject") as HTMLInputElement).value, "Fwd: Reading");
+		assert.ok(pane.getByLabelText("Locked forwarded message").querySelector("iframe"));
+		assert.ok(!forwarded.querySelector("blockquote"));
+		assert.equal(pane.queryByLabelText("External content"), null);
+		assert.equal(
+			pane.getByTitle("Formatted message · remote content blocked").getAttribute("src"),
+			`${framePath}/local`,
+		);
+		await user.click(pane.getByText("Load external content"));
+		assert.equal(
+			pane.getByTitle("Formatted message · external content enabled").getAttribute("src"),
+			`${framePath}/external`,
+		);
+		await user.click(pane.getByText("Plain text"));
+		assert.equal(pane.queryByText("Load external content"), null);
+		await user.click(pane.getByText("Formatted text"));
+		assert.equal(
+			pane.getByTitle("Formatted message · remote content blocked").getAttribute("src"),
+			`${framePath}/local`,
+		);
+		await user.click(pane.getByText("Edit forwarded message"));
+		assert.equal(forwarded.querySelector("blockquote strong")?.textContent, "Bold");
+		assert.equal(forwarded.querySelector("em")?.textContent, "Styled");
+		assert.equal(forwarded.querySelector("li")?.textContent, "One");
+		assert.equal(forwarded.querySelectorAll("table").length, 1);
+		assert.equal(forwarded.querySelector("td")?.textContent, "12");
+		assert.equal(forwarded.querySelector("a")?.getAttribute("href"), "https://example.org/");
+		assert.doesNotMatch(forwarded.innerHTML, /javascript:|evil.invalid|ignore|<script|<img|Body Item 4/);
+		assert.ok(screen.getByText(/Body Item 1/));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
 	}
 });

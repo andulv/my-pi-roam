@@ -1,5 +1,6 @@
 import { ContextMenu, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, type ReactElement, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCompose } from "./compose-pane.tsx";
 import type { Row } from "./contract.ts";
 import s from "./mail.module.css";
 import type { MailDrag } from "./mail-drag.ts";
@@ -77,7 +78,21 @@ export function useSelection(rows: Row[] | undefined, enabled: boolean) {
 }
 export type Selection = ReturnType<typeof useSelection>;
 
-function MessageMenu({ children, action, label }: { children: ReactElement; action: () => void; label: string }) {
+function MessageMenu({
+	children,
+	action,
+	label,
+	id,
+	threads,
+}: {
+	children: ReactElement;
+	action: () => void;
+	label: string;
+	id: string;
+	threads: boolean;
+}) {
+	const compose = useCompose();
+	const source = { id, thread: threads };
 	const popup = usePopup();
 	return (
 		<ContextMenu.Root popup={popup}>
@@ -86,6 +101,13 @@ function MessageMenu({ children, action, label }: { children: ReactElement; acti
 				<ContextMenu.Positioner>
 					<ContextMenu.Popup aria-label="Message actions">
 						<ContextMenu.Item onClick={action}>{label}</ContextMenu.Item>
+						{compose && (
+							<>
+								<ContextMenu.Item onClick={() => compose("reply", source)}>Reply</ContextMenu.Item>
+								<ContextMenu.Item onClick={() => compose("replyAll", source)}>Reply all</ContextMenu.Item>
+								<ContextMenu.Item onClick={() => compose("forward", source)}>Forward</ContextMenu.Item>
+							</>
+						)}
 					</ContextMenu.Popup>
 				</ContextMenu.Positioner>
 			</ContextMenu.Portal>
@@ -209,7 +231,7 @@ export function MessageList({
 						/>
 					</label>
 				)}
-				<MessageMenu label={openMessage.label} action={detach}>
+				<MessageMenu id={row.id} threads={threads} label={openMessage.label} action={detach}>
 					<button
 						{...navigation}
 						ref={(el) => {

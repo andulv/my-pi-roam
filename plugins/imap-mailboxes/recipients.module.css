@@ -1,0 +1,96 @@
+.row {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	flex: none;
+	padding: 5px 12px;
+	border-bottom: 1px solid var(--line);
+	font-size: 13px;
+	line-height: 25px;
+}
+.row label {
+	flex: 0 0 58px;
+	color: var(--muted);
+	cursor: text;
+}
+.row:focus-within {
+	border-color: var(--accent);
+}
+.row:focus-within label {
+	color: var(--accent);
+}
+.entries {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	min-width: 0;
+	gap: 4px;
+}
+.row .entries input {
+	flex: 1 1 100px;
+	width: 0;
+	height: 25px;
+	padding: 0;
+	border: none;
+	outline: none;
+}
+.row .show {
+	border: none;
+	padding: 0 5px;
+	line-height: 25px;
+	color: var(--muted);
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	background: var(--wash);
+	border-radius: 6px;
+}
+.chip .edit,
+.chip .remove {
+	border: none;
+	line-height: 25px;
+}
+.chip .edit {
+	padding: 0 2px 0 7px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.chip .remove {
+	flex: none;
+	width: 24px;
+	padding: 0;
+	color: var(--muted);
+	font-size: 16px;
+}
+.options {
+	position: absolute;
+	top: 100%;
+	left: 70px;
+	right: 12px;
+	z-index: 5;
+	max-width: 440px;
+	max-height: min(210px, 30cqh);
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 3px;
+	background: var(--semantic-color-background-canvas, Canvas);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	box-shadow: 0 4px 14px #0002;
+}
+.options button[role="option"] {
+	display: block;
+	width: 100%;
+	border: none;
+	text-align: left;
+	padding: 6px 8px;
+	overflow-wrap: anywhere;
+}
+.options button[aria-selected="true"] {
+	background: var(--wash);
+	color: var(--accent);
+}

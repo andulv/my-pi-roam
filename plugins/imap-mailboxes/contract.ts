@@ -112,6 +112,8 @@ const Row = obj({
 });
 export type Row = Static<typeof Row>;
 const Letter = obj({
+	replyTo: opt(str()),
+	references: opt(arr(str())),
 	unread: opt(bool()),
 	id: str(),
 	subject: str(),
@@ -121,7 +123,7 @@ const Letter = obj({
 	date: int(),
 	plain: str(),
 	html: str(),
-	files: arr(obj({ part: int(), name: str(), size: int(), mime: opt(str()) })),
+	files: arr(obj({ part: int(), name: str(), size: int(), mime: opt(str()), cid: opt(str()) })),
 });
 export type Letter = Static<typeof Letter>;
 export const MicrosoftApp = mailPlugin.thing("microsoft", {
@@ -189,6 +191,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			}),
 			obj({ rows: arr(Row), total: int({ min: 0 }), more: bool(), error: str() }),
 		),
+		replyReferences: method(obj({ id: str({ max: 4096 }) }), obj({ references: arr(str()), error: str() })),
 		openMail: method(obj({ id: str({ max: 4096 }), thread: bool() }), obj({ letters: arr(Letter), error: str() })),
 		download: method(
 			obj({ id: str({ max: 4096 }), part: int({ min: 1 }) }),
@@ -199,7 +202,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		read: {
 			label: messages.message("read"),
 			atLeast: viewer,
-			gives: ["ready", "status", "run", "folders", "list", "openMail", "download"],
+			gives: ["ready", "status", "run", "folders", "list", "openMail", "replyReferences", "download"],
 		},
 		organize: {
 			label: messages.message("organize"),

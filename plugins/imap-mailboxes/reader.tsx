@@ -1,9 +1,10 @@
-import { OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { OpenInNewIcon, ReplyIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useState } from "react";
 import { Attachments } from "./attachments.tsx";
+import { useReaderCompose } from "./compose-pane.tsx";
 import type { Letter } from "./contract.ts";
 import s from "./mail.module.css";
-import { safeMarkup } from "./markup.ts";
+import { MessageBody } from "./message-body.tsx";
 import type { OpenMessage } from "./message-pane.tsx";
 import { useReadDelay } from "./read-delay.ts";
 import type { Held } from "./web.tsx";
@@ -26,6 +27,7 @@ export function Detail({
 	openMessage?: OpenMessage;
 }) {
 	const read = held.can.read!;
+	const { edit: compose, editor } = useReaderCompose(id, threads);
 	const { overlap } = useAction(held);
 	const [letters, setLetters] = useState<Letter[]>(),
 		[error, setError] = useState("");
@@ -44,7 +46,8 @@ export function Detail({
 			active = false;
 		};
 	}, [id, threads, overlap, read, title]);
-	const receipt = useReadDelay(held, letters, autoRead, poll);
+	const receipt = useReadDelay(held, letters, autoRead && !editor, poll);
+	if (editor) return editor;
 	return (
 		<>
 			{error && (
@@ -90,28 +93,49 @@ export function Detail({
 					</div>
 					<small>To: {m.to}</small>
 					{m.cc && <small>Cc: {m.cc}</small>}
-					<Body m={m} />
+					<MessageBody held={held} m={m}>
+						{compose && (
+							<div className={s.replyActions}>
+								<button
+									type="button"
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={(e) => compose("reply", selectedQuote(e.currentTarget, m))}
+								>
+									<ReplyIcon />
+									Reply
+								</button>
+								<button
+									type="button"
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={(e) => compose("replyAll", selectedQuote(e.currentTarget, m))}
+								>
+									Reply all
+								</button>
+								<button type="button" onClick={() => compose("forward", m)}>
+									Forward
+									<ReplyIcon />
+								</button>
+							</div>
+						)}
+					</MessageBody>
 					{m.files.length > 0 && <Attachments held={held} message={m} />}
 				</section>
 			))}
 		</>
 	);
 }
-function Body({ m }: { m: Letter }) {
-	const [html, toggle] = useState(!!m.html);
-	const markup = useMemo(() => (html && m.html ? safeMarkup(m.html) : ""), [html, m.html]);
-	return (
-		<>
-			{m.html && m.plain && (
-				<button type="button" onClick={() => toggle(!html)}>
-					{html ? "Plain text" : "Formatted text"}
-				</button>
-			)}
-			{markup ? (
-				<iframe title="Formatted message · remote content blocked" sandbox="" srcDoc={markup} />
-			) : (
-				<p className={s.body}>{m.plain || "No text body."}</p>
-			)}
-		</>
-	);
+
+// Only quote a selection *in this letter*. A selection in the thread header,
+// another letter or the message list must not replace the original.
+function selectedQuote(button: HTMLButtonElement, m: Letter) {
+	const letter = button.closest("section");
+	const doc = letter?.querySelector("iframe")?.contentDocument;
+	const body = doc?.body ?? letter?.querySelector(`.${s.body}`);
+	const selection = body?.ownerDocument.getSelection();
+	if (!body || !selection?.rangeCount || !selection.toString().trim()) return m;
+	const range = selection.getRangeAt(0);
+	if (!body.contains(range.commonAncestorContainer)) return m;
+	const wrapper = body.ownerDocument.createElement("div");
+	if (doc) wrapper.append(range.cloneContents());
+	return { ...m, plain: selection.toString(), html: wrapper.innerHTML };
 }

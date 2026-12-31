@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Read HTML with original styles, layout, links and embedded images in a scriptless sandbox. Compact viewing controls share the reply row. External HTTPS images and styles load only on request for that view. HTML attachment previews remain offline.
+
+Reply to a selection or edit the whole simplified quote. Retain emphasis, links and data tables, strip layout tables and hidden preview text, and render dividers as lines rather than editor-sized boxes. Forward keeps the original visible and locked below the note until **Edit forwarded message** is chosen.
+
+Preview **New mail**, **Reply**, **Reply all** and **Forward**. Edit directly in the reader, or right-click a message in the list to compose in a separate session tab. Includes address suggestions from Notmuch, Cc/Bcc, basic rich text and the formatted original message in the editor. Edits live only in the page; no draft saving, attachment forwarding or sending yet.
+
 Connect Gmail through a registered Google app or a Google app password. Both methods use read-only IMAP by default. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. Enable organizing after the first sync to create folders and subfolders, mark mail read, move messages, use Trash and move folders. Gmail message moves use native IMAP MOVE rather than uploading another copy and flagging the original for deletion. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
 
 Open a message or thread in its own draggable session tab using double-click, the context menu, Ctrl/⌘+Enter or the reader header. The tab stays open when Mail closes. Standalone mailboxes open a message-only browser tab instead.

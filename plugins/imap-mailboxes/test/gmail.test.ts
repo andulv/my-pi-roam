@@ -139,6 +139,7 @@ async function readOnly(
 	const query = { folder: "Inbox", query: "", threads: false, offset: 0 };
 	assert.deepEqual(await agent.list!(query, ctx), await ref.list!(query, ctx));
 	assert.deepEqual(await agent.openMail!({ id, thread: false }, ctx), await ref.openMail!({ id, thread: false }, ctx));
+	assert.deepEqual(await agent.replyReferences!({ id }, ctx), await ref.replyReferences!({ id }, ctx));
 	assert.deepEqual(await agent.download!({ id, part: 1 }, ctx), await ref.download!({ id, part: 1 }, ctx));
 	for (const [command, args, match] of [
 		["search", ["--output=messages", "subject:Gmail"], /local@example.org/],

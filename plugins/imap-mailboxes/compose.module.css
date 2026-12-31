@@ -1,0 +1,271 @@
+.compose[aria-label] {
+	font-size: 13px;
+	overflow-wrap: anywhere;
+	padding-bottom: 10px;
+}
+.compose > * {
+	flex-shrink: 0;
+}
+.header,
+.field,
+.tools,
+.link,
+.confirm {
+	display: flex;
+	align-items: center;
+	padding: 3px 12px;
+	border-bottom: 1px solid var(--line);
+	min-height: 36px;
+}
+.header,
+.confirm,
+.link {
+	gap: 6px;
+}
+.header,
+.confirm,
+.tools {
+	flex-wrap: wrap;
+}
+.header {
+	background: var(--wash);
+}
+.header span {
+	margin-inline-start: auto;
+	color: var(--muted);
+	font-size: 12px;
+}
+.forwarded > header button {
+	margin: 0;
+	padding: 3px 7px;
+}
+.compose .header button,
+.compose .tools button,
+.compose .link button {
+	display: inline-grid;
+	place-items: center;
+}
+.compose .header button,
+.compose .tools button {
+	width: 28px;
+	height: 28px;
+	border: 0;
+	padding: 0;
+	color: inherit;
+}
+.compose .tools button {
+	font-size: 15px;
+}
+.compose .tools button:nth-child(4),
+.compose .tools button:nth-child(8) {
+	margin-inline-start: 4px;
+}
+.header svg,
+.link svg,
+.tools svg {
+	width: 17px;
+	height: 17px;
+}
+.field span {
+	flex: none;
+	width: 58px;
+	color: var(--muted);
+}
+.compose .field input,
+.compose .link input {
+	flex: 1;
+}
+.compose .field input {
+	padding: 3px 0;
+	border: 0;
+	font-weight: 550;
+}
+.field:focus-within {
+	border-bottom-color: var(--accent);
+}
+.compose .field input:focus-visible,
+.editor > [contenteditable="true"]:focus-visible {
+	outline: 0;
+}
+.tools {
+	border: 0;
+	border-bottom: 1px solid var(--line);
+	margin: 0;
+	min-width: 0;
+	gap: 1px;
+	padding-inline: 6px;
+	position: sticky;
+	top: 0;
+	background: var(--semantic-color-background-canvas, Canvas);
+	z-index: 1;
+}
+.compose .editor {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+}
+/* Let the note grow with typing, not with the pane's spare height. */
+.compose .editor:has(+ .forwarded) {
+	flex-grow: 0;
+	--note-height: 96px;
+}
+.editor > [contenteditable="true"] {
+	position: relative;
+	flex: 1;
+	min-height: var(--note-height, 145px);
+	outline: none;
+	padding: 13px 12px;
+	font-size: 15px;
+	line-height: 1.55;
+	white-space: break-spaces;
+	word-wrap: break-word;
+	user-select: text;
+	font-variant-ligatures: none;
+}
+.editor > [contenteditable="true"]:focus {
+	box-shadow: inset 2px 0 var(--accent);
+}
+.editor hr {
+	height: 0;
+	border: 0;
+	border-top: 1px solid var(--line);
+	margin: 0.65em 0;
+}
+.editor p {
+	margin: 0 0 0.55em;
+}
+.editor li p {
+	margin: 0;
+}
+.editor ol,
+.editor ul {
+	padding-inline-start: 24px;
+	margin: 0.5em 0;
+}
+.editor ol {
+	list-style: decimal;
+}
+.editor ul {
+	list-style: disc;
+}
+.editor a {
+	color: var(--accent);
+	text-decoration: underline;
+}
+.editor strong {
+	font-weight: 700;
+}
+.editor em {
+	font-style: italic;
+}
+.editor u {
+	text-decoration: underline;
+}
+.omitted {
+	padding: 4px 12px;
+}
+.forwarded {
+	border-top: 1px solid var(--line);
+	padding: 10px 12px;
+	user-select: text;
+}
+.forwarded > header,
+.forwarded > header strong {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+.forwarded > header {
+	flex-wrap: wrap;
+	column-gap: 10px;
+	margin-bottom: 8px;
+}
+.forwarded > header svg {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+/* Match the reader's type scale, independent of nesting depth. */
+.editor blockquote {
+	font:
+		14px / 1.5 system-ui,
+		-apple-system,
+		"Segoe UI",
+		sans-serif;
+	border-inline-start: 3px solid var(--line);
+	padding-inline-start: 0.9em;
+	margin: 0.68em 0;
+}
+.editor blockquote p {
+	margin-block: 0.68em;
+}
+.editor blockquote strong {
+	font-weight: 650;
+}
+.editor blockquote > :first-child {
+	margin-top: 0;
+}
+.editor blockquote > :last-child {
+	margin-bottom: 0;
+}
+.editor h1,
+.editor h2,
+.editor h3,
+.editor h4,
+.editor h5,
+.editor h6 {
+	font-size: 1.05em;
+	font-weight: 650;
+	line-height: 1.35;
+	margin: 1.12em 0 0.4em;
+}
+.editor h1 {
+	font-size: 1.4em;
+}
+.editor h2 {
+	font-size: 1.2em;
+}
+.editor h3 {
+	font-size: 1.1em;
+}
+.editor s {
+	text-decoration: line-through;
+}
+.editor pre {
+	white-space: pre-wrap;
+}
+.editor table {
+	border-collapse: collapse;
+	width: 100%;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	line-height: 1.4;
+	font-variant-numeric: tabular-nums;
+	margin-block: 0.68em;
+}
+.editor th,
+.editor td {
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	text-align: start;
+	vertical-align: top;
+}
+.editor th {
+	background: var(--wash);
+	font-weight: 650;
+}
+.editor td p,
+.editor th p {
+	margin: 0;
+}
+@container (max-width: 340px) {
+	.header strong {
+		display: none;
+	}
+	.header span {
+		margin-inline-end: auto;
+	}
+	.compose .tools button {
+		width: 25px;
+	}
+}

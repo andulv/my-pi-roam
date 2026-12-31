@@ -10,6 +10,7 @@ import { changeFolder, interruptedMove, moveOnServer } from "./folder-server.ts"
 import * as gmail from "./gmail.ts";
 import * as mail from "./index.ts";
 import { connection, serveMailAuth } from "./mail-auth.ts";
+import { emptyFrame, framePath } from "./mail-frame.ts";
 import type { Access } from "./microsoft.ts";
 import { clientId, renew, serveMicrosoft } from "./microsoft-server.ts";
 import { createFolder, moveMessages, requireFolder } from "./organize.ts";
@@ -135,8 +136,16 @@ export default defineFacet((host) => {
 				// Pi's image and PDF viewers fetch the in-memory file; audio and video play it directly.
 				"connect-src": ["blob:"],
 				"media-src": ["blob:"],
-				// Sandboxed srcdoc inherits Pi's policy. Permit only our exact, static reader stylesheet.
+				"frame-src": ["'self'"],
+				// HTML attachment previews still use a locked-down srcdoc.
 				"style-src": [`'sha256-${createHash("sha256").update(readerStyle).digest("base64")}'`],
+			},
+			routes: {
+				// Public like a static asset: no credentials, mail or ids in either direction.
+				[`GET ${framePath}/:policy`]: {
+					public: true,
+					handler: async (request) => emptyFrame(request.params.policy === "external", request.framer),
+				},
 			},
 		});
 		current = googleOAuth(self);
@@ -515,6 +524,8 @@ export default defineFacet((host) => {
 					safe(async () => ({ output: await mail.run(root(), command, args) }), { output: "" }),
 				folders: () => safe(async () => ({ folders: await mail.folders(root()) }), { folders: [] }),
 				list: (args) => safe(() => mail.list(root(), args), { rows: [], total: 0, more: false }),
+				replyReferences: ({ id }) =>
+					safe(async () => ({ references: await mail.replyReferences(root(), id) }), { references: [] }),
 				openMail: ({ id, thread }) =>
 					safe(async () => ({ letters: await mail.openMail(root(), id, thread) }), { letters: [] }),
 				download: ({ id, part }) => safe(async () => ({ content: await mail.download(root(), id, part) }), {}),

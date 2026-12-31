@@ -79,6 +79,7 @@ type Part = {
 	"content-length"?: number;
 	"content-type": string;
 	"content-disposition"?: string;
+	"content-id"?: string;
 	content?: string | Part[];
 };
 async function show(root: string, query: string, body: boolean) {
@@ -189,8 +190,15 @@ function letter(m: Message): Letter {
 		files: Letter["files"] = [];
 	function visit(p: Part) {
 		const type = p["content-type"];
-		if (p.filename || p["content-disposition"] === "attachment") {
-			files.push({ part: p.id, mime: type, name: p.filename || `Part ${p.id}`, size: p["content-length"] ?? 0 });
+		const cid = type.startsWith("image/") ? p["content-id"] : undefined;
+		if (p.filename || cid || p["content-disposition"] === "attachment") {
+			files.push({
+				part: p.id,
+				mime: type,
+				...(cid && { cid }),
+				name: p.filename || `Part ${p.id}`,
+				size: p["content-length"] ?? 0,
+			});
 			return;
 		}
 		if (typeof p.content === "string") {
@@ -202,6 +210,7 @@ function letter(m: Message): Letter {
 	return {
 		id: m.id,
 		unread: m.tags.includes("unread"),
+		...(m.headers["Reply-To"] && { replyTo: m.headers["Reply-To"] }),
 		subject: m.headers.Subject ?? "",
 		from: m.headers.From ?? "",
 		to: m.headers.To ?? "",
@@ -216,6 +225,20 @@ export async function openMail(root: string, id: string, thread: boolean) {
 	if (thread && !/^[a-f\d]+$/i.test(id)) throw new MailError("Invalid conversation.");
 	const result = await show(root, thread ? `thread:${id}` : `id:${quote(id)}`, true);
 	return result.map(letter).sort((a, b) => b.date - a.date);
+}
+// `show` omits References. Ask only for the chosen reply's headers, never
+// for every member when displaying a conversation. No mail is sent or saved.
+export async function replyReferences(root: string, id: string) {
+	const raw = await text(root, [
+		"reply",
+		"--decrypt=false",
+		"--format=headers-only",
+		"--reply-to=sender",
+		"--",
+		`id:${quote(id)}`,
+	]);
+	const line = /^References:(.*)$/im.exec(raw.replace(/\r?\n[ \t]+/g, " "))?.[1] ?? "";
+	return Array.from(line.matchAll(/<([^<>\s]+)>/g), (match) => match[1]).filter((value) => value !== id);
 }
 export async function download(root: string, id: string, part: number) {
 	const [m] = await openMail(root, id, false);
