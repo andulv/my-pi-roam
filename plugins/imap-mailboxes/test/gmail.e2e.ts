@@ -58,7 +58,13 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 			`(()=>{const field=document.querySelector('option[value=gmail]').parentElement;field.value='gmail';field.dispatchEvent(new Event('change',{bubbles:true}));})()`,
 		);
 		await shows("Sign in with Google");
-		assert.match(await text(), /Google – Users/);
+		assert.match(await text(), /register the app in Google Cloud Console/);
+		assert.equal(
+			await browser.evaluate(
+				`document.querySelector('select:has(option[value="${registration.thing}"])')?.selectedOptions[0]?.text`,
+			),
+			"Google – Users",
+		);
 		assert.doesNotMatch(await text(), /Sign in with Microsoft|Create registration|Refresh registrations/);
 		assert.equal(await browser.evaluate(`!!document.querySelector('input[type=email],input[type=password]')`), false);
 		await photo("gmail-registered");

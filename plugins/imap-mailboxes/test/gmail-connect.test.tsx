@@ -126,7 +126,10 @@ async function mailbox(t: TestContext, choices: (typeof work)[], origin = "") {
 
 it("connects Gmail without a registration using a grouped app password, then saves only the interval", async (t) => {
 	const { user, screen, calls, interval, settings } = await mailbox(t, []);
-	await screen.findByText(/No Google – Users registration.*site admin.*Settings/);
+	await screen.findByText(/Ask your site admin to check Google app registrations in Settings/);
+	const app = screen.getByRole("combobox", { name: "Google application" }) as HTMLSelectElement;
+	assert.equal(app.disabled, true);
+	assert.equal(app.selectedOptions[0].text, "No applications available");
 	assert.equal(screen.queryByText("Sign in with Google"), null);
 	await user.click(screen.getByRole("radio", { name: /Google app password/ }));
 	assert.equal(screen.getByRole("link").getAttribute("href"), "https://myaccount.google.com/apppasswords");
@@ -166,7 +169,8 @@ it("asks Google for the address through the selected Users registration and keep
 	const choices = [work, desktop, home];
 	const { screen, user, calls, interval, settings } = await mailbox(t, choices);
 	const selector = "Google application";
-	const app = (await screen.findByLabelText(selector)) as HTMLSelectElement;
+	await screen.findByRole("option", { name: "Work" });
+	const app = screen.getByLabelText(selector) as HTMLSelectElement;
 	assert.deepEqual(
 		Array.from(app.options, ({ value }) => value),
 		["", "work", "home"],
@@ -205,8 +209,12 @@ it("asks Google for the address through the selected Users registration and keep
 it("preselects a sole Desktop registration on loopback and limits each provider to its own sign-in method", async (t) => {
 	const { user, screen, calls } = await mailbox(t, [desktop], "http://127.0.0.1:8799");
 	await screen.findByText("Sign in with Google");
-	assert.ok(screen.getByText("Local"));
-	assert.equal(screen.queryByLabelText("Google application"), null);
+	assert.ok(screen.getByText(/register the app in Google Cloud Console/));
+	const app = screen.getByRole("combobox", { name: "Google application" }) as HTMLSelectElement;
+	assert.equal(app.disabled, false);
+	assert.equal(app.options.length, 1);
+	assert.equal(app.value, "local");
+	assert.equal(app.selectedOptions[0].text, "Local");
 	await user.selectOptions(screen.getByLabelText("Account type"), "microsoft");
 	await user.type(screen.getByLabelText("Microsoft sign-in address"), address);
 	await screen.findByText("Sign in with Microsoft");

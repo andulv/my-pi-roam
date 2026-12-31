@@ -32,54 +32,61 @@ function GoogleSignIn({
 			active = false;
 		};
 	}, [manage, overlap]);
-	if (!list) return <small>Looking for registered applications…</small>;
 	const local = !!location.port && (location.hostname === "localhost" || location.hostname === "127.0.0.1");
-	const choices = list.available && !list.error ? list.choices.filter((choice) => choice.web || local) : [];
-	if (!choices.length) {
-		return (
-			<output>
-				{list.error ||
-					(list.available && list.choices.length
-						? "This address needs a Web application. Desktop applications only work on localhost or 127.0.0.1 with a port."
-						: "No Google – Users registration is available.")}{" "}
-				Ask your site admin to check Settings{status.gmail ? "." : ", or choose Google app password instead."}
-			</output>
-		);
-	}
+	const choices = list?.available && !list.error ? list.choices.filter((choice) => choice.web || local) : [];
 	// Never silently replace a saved registration, even if only one other choice remains.
 	const registration = selected ?? status.registration ?? (choices.length === 1 ? choices[0].id : "");
 	const current = choices.find(({ id }) => id === registration);
 	const missing = !!status.registration && !choices.some(({ id }) => id === status.registration);
+	const picker = (
+		<label>
+			Google application
+			<select disabled={!choices.length} value={current?.id ?? ""} onChange={(e) => select(e.target.value)}>
+				{!current && (
+					<option disabled value="">
+						{!list
+							? "Loading applications…"
+							: choices.length
+								? "Choose an application"
+								: "No applications available"}
+					</option>
+				)}
+				{choices.map(({ id, name, clientId }) => (
+					<option key={id} value={id}>
+						{name || clientId}
+						{name && choices.some((other) => other.id !== id && other.name === name) && ` · ${clientId}`}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+	if (!list) return picker;
+	if (!choices.length) {
+		return (
+			<>
+				{picker}
+				<output>
+					{list.error ||
+						(list.available && list.choices.length > 0
+							? "This address needs a Web application. Desktop applications only work on localhost or 127.0.0.1 with a port."
+							: "")}{" "}
+					Ask your site admin to check Google app registrations in Settings
+					{status.gmail ? "." : ", or choose Google app password instead."}
+				</output>
+			</>
+		);
+	}
 	return (
 		<>
-			{choices.length === 1 && current && !missing ? (
-				<div className={g.application}>
-					Application: <strong>{current.name || current.clientId}</strong>
-				</div>
-			) : (
-				<label>
-					Google application
-					<select value={current?.id ?? ""} onChange={(e) => select(e.target.value)}>
-						<option disabled value="">
-							Choose an application
-						</option>
-						{choices.map(({ id, name, clientId }) => (
-							<option key={id} value={id}>
-								{name || clientId}
-								{name && choices.some((other) => other.id !== id && other.name === name) && ` · ${clientId}`}
-							</option>
-						))}
-					</select>
-				</label>
-			)}
+			{picker}
 			<small>
 				{missing && "Your previous registration is unavailable. "}
 				Your site admin manages registrations in Settings. If the app is in Google’s testing mode, reconnect after
 				seven days.
 			</small>
 			<p>
-				Google asks for permission to read, compose, send and permanently delete mail.{" "}
-				{status.gmail && "Use the same Google account. "}Keep this page open until sign-in finishes.
+				Google asks to read, compose, send and permanently delete mail.{" "}
+				{status.gmail && "Use the same Google account. "}Keep this page open.
 			</p>
 			{current && minutes !== undefined && (
 				<SignInResume value="started-here">
@@ -149,7 +156,8 @@ export function GmailConnection({ held, thing, status, onDone }: Props & { onDon
 						<span>
 							Registered application (recommended)
 							<small>
-								Sign in on Google, including with a passkey. Pi gets your address, not your password.
+								Your site admin must register the app in Google Cloud Console. You sign in on Google, so Pi
+								never sees your password or passkey.
 							</small>
 						</span>
 					</label>
