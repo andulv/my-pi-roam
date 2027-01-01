@@ -1270,3 +1270,22 @@
 .reader:has(> .shell) {
 	padding: 0;
 }
+.draftState {
+	font-size: 12px;
+	font-weight: 550;
+	color: var(--accent);
+}
+.draftHeading {
+	background: var(--wash);
+	color: var(--accent);
+	font-size: 12px;
+	font-weight: 600;
+	padding: 3px 6px;
+	border-bottom: 1px solid var(--line);
+}
+.sender svg {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	color: var(--accent);
+}

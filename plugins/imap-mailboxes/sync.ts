@@ -13,6 +13,7 @@ export type Account = {
 	minutes: number;
 	token: string;
 	organize?: { trashFolder: string };
+	draftFolder?: string;
 	microsoft?: { client: string; identity: string };
 	google?: { binding: Binding; identity: string; scopes: string[]; version: string };
 };
@@ -53,7 +54,7 @@ export function appPassword(password: string) {
 	if (!normalized) throw new MailError("Use a 16-letter Google app password, not your Google account password.");
 	return normalized;
 }
-export function syncConfig(account: Omit<Account, "token">) {
+export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | "retire") {
 	let { host } = account;
 	const { port, user, microsoft, google, organize } = account;
 	const gmail = gmailHost(host);
@@ -79,7 +80,7 @@ export function syncConfig(account: Omit<Account, "token">) {
 			: "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes";
 	// Password or access token is supplied once via an inherited pipe, not argv, a file, or an environment variable.
 	// Keep ExpungeSolo local. Missing files never mean delete; only explicit T flags propagate.
-	return `IMAPAccount mail
+	const stores = `IMAPAccount mail
 Host ${host}
 Port ${port}
 User "${user}"
@@ -95,7 +96,18 @@ Path ./Maildir/
 Inbox ./Maildir/Inbox
 SubFolders Verbatim
 
-Channel pull
+`;
+	if (drafts) {
+		const name = draftBox(account);
+		return `${stores}Channel publish
+Far ":remote:${name}"
+Near ":local:${name}"
+Sync ${drafts === "upload" ? "PushNew PushOld" : "PushFlags"}
+Remove None
+SyncState *
+`;
+	}
+	return `${stores}Channel pull
 Far :remote:
 Near :local:
 Patterns INBOX *
@@ -104,6 +116,34 @@ Remove None
 ExpungeSolo Near
 SyncState *
 `;
+}
+// One explicit existing mailbox, never a pattern, implicit Inbox or new folder.
+export function draftBox(account: Omit<Account, "token">) {
+	const name = account.draftFolder;
+	if (
+		!name ||
+		isGmail(account) ||
+		/^inbox$/i.test(name) ||
+		name === account.organize?.trashFolder ||
+		/["\\*%\p{Cc}]/u.test(name)
+	)
+		throw new MailError("Choose an existing Drafts folder, different from Inbox or Trash.");
+	return name.replace(/^Inbox\//, "INBOX/");
+}
+export async function syncDraftFolder(
+	root: string,
+	account: Account,
+	secret: Uint8Array,
+	signal: AbortSignal,
+	step: "upload" | "retire",
+) {
+	await writeFile(join(root, ".draftsync"), syncConfig(account, step), { mode: 0o600 });
+	await execute(root, "mbsync", ["-q", "-c", ".draftsync", "publish"], {
+		secret,
+		signal,
+		imap: { provider: imapProvider(account), mode: account.minutes ? "automatic" : "manual" },
+		timeout: 180000,
+	});
 }
 export async function prepare(root: string, organizing = false) {
 	await mkdir(join(root, "Maildir"), { recursive: true, mode: 0o700 });

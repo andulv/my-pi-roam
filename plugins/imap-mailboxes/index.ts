@@ -132,13 +132,17 @@ async function latestSent(root: string, term: string, hits: Summary[]) {
 export async function list(
 	root: string,
 	{ folder, query, offset, threads }: { folder: string; query: string; offset: number; threads: boolean },
+	omit: string[] = [],
 ) {
 	const sent =
 		/(?:^|[/.])(?:sent(?: items| mail| messages)?|sendt(?: post| e-post)?|sendte (?:elementer|meldinger))$/i.test(
 			folder,
 		);
 	const q = query.trim();
-	const term = folder ? `folder:${quote(folder)}${q ? ` and (${q})` : ""}` : q || "*";
+	const base = folder ? `folder:${quote(folder)}${q ? ` and (${q})` : ""}` : q || "*";
+	// Filter before counting and paging, including thread summaries. Other
+	// readers and Notmuch itself still see ordinary synchronized messages.
+	const term = omit.length ? `(${base}) and not (${omit.map((id) => `id:${quote(id)}`).join(" or ")})` : base;
 	const [raw, count] = await Promise.all([
 		text(root, [
 			"search",

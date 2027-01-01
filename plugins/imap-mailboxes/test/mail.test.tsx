@@ -10,7 +10,7 @@ import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { composePart } from "../compose-pane.tsx";
-import { type Change, Mailbox, MicrosoftApp, type Progress, Reader } from "../contract.ts";
+import { type Change, type Draft, type DraftState, Mailbox, MicrosoftApp, type Progress, Reader } from "../contract.ts";
 import { displayHtml } from "../display-html.ts";
 import { ImportView } from "../import-view.tsx";
 import { emptyFrame, framePath, sandbox } from "../mail-frame.ts";
@@ -135,6 +135,7 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 						error: "",
 						available: configured,
 					}),
+					setDrafts: unexpected,
 					setOrganizing: unexpected,
 					create_folder: unexpected,
 					move: unexpected,
@@ -203,6 +204,10 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 							error: "",
 						};
 					},
+					listDrafts: async () => ({ drafts: [], error: "" }),
+					loadDraft: unexpected,
+					saveDraft: unexpected,
+					discardDraft: unexpected,
 					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async () => ({
 						letters: [
@@ -599,6 +604,10 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 					startSignIn: unexpected,
 					finishSignIn: unexpected,
 					run: unexpected,
+					listDrafts: async () => ({ drafts: [], error: "" }),
+					loadDraft: unexpected,
+					saveDraft: unexpected,
+					discardDraft: unexpected,
 					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async ({ id }) => ({
 						error: "",
@@ -632,6 +641,7 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 							attachment: false,
 						})),
 					}),
+					setDrafts: unexpected,
 					setOrganizing: async ({ enabled, trashFolder }) => {
 						status.organizing = enabled;
 						status.trashFolder = trashFolder;
@@ -822,11 +832,61 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 	}
 });
 
-async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage?: Record<string, string>) {
+function draftFixture() {
+	const drafts = new Map<string, { revision: number; draft: Draft }>();
+	const state = {
+		sync: undefined as DraftState | undefined,
+		error: "",
+		saved: 0,
+		loads: 0,
+		wait: undefined as Promise<void> | undefined,
+	};
+	const api = {
+		listDrafts: async () => ({
+			drafts: Array.from(drafts, ([id, { revision, draft }]) => ({
+				id,
+				revision,
+				updated: 1000,
+				state: state.sync,
+				subject: draft.subject,
+				to: draft.to,
+			})),
+			error: "",
+		}),
+		loadDraft: async ({ id }: { id: string }) => {
+			state.loads++;
+			return drafts.has(id)
+				? { ...drafts.get(id)!, state: state.sync, error: "" }
+				: { revision: 0, error: "Draft not found." };
+		},
+		saveDraft: async ({ id, draft, revision }: { id: string; revision: number; draft: Draft }) => {
+			state.saved++;
+			await state.wait;
+			if (state.error) return { error: state.error, revision };
+			assert.equal(revision, drafts.get(id)?.revision ?? 0);
+			drafts.set(id, { draft, revision: revision + 1 });
+			return { revision: revision + 1, state: state.sync, error: "" };
+		},
+		discardDraft: async ({ id, revision }: { id: string; revision: number }) => {
+			assert.equal(revision, drafts.get(id)?.revision);
+			drafts.delete(id);
+			return { error: "" };
+		},
+	};
+	return { api, drafts, state };
+}
+async function editablePage(
+	address = `/w/${pi}/t/${id}?view=${Reader}`,
+	storage?: Record<string, string>,
+	local = draftFixture(),
+	draftFolder?: string,
+	syncEnabled = false,
+) {
 	const ready = standInValue(true);
 	let revision = 0;
 	let inbox = Array.from({ length: 42 }, (_, i) => `Item ${i + 1}`);
 	let names = ["Inbox", "Sent", "Work", "Work/Reports", "Travel", "Trash"];
+	if (draftFolder) names.push(draftFolder);
 	const moves: { from: string; parent: string }[] = [];
 	const seen: string[] = [];
 	const calls: { from: string; to: string; messages: string[] }[] = [];
@@ -836,13 +896,14 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
-				things: [{ thing: id, kind: Mailbox.name, name: "Mail", ticks: ["read", "organize"] }],
+				things: [{ thing: id, kind: Mailbox.name, name: "Mail", ticks: ["read", "organize", "compose"] }],
 			},
 			serve: [
 				standIn(Mailbox, ({ self }) => ({
 					ready: () => ready.watch(self),
 					status: async () => ({
 						...readOnly,
+						draftFolder: syncEnabled ? draftFolder : undefined,
 						organizing: true,
 						trashFolder: "Trash",
 						revision,
@@ -882,8 +943,10 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 						revision++;
 						return { changed: 1, failed: [], pending: 1, error: "" };
 					},
+					setDrafts: unexpected,
 					setOrganizing: unexpected,
 					refresh: unexpected,
+					...local.api,
 					replyReferences: async () => ({ references: [], error: "" }),
 					openMail: async ({ id }) => ({
 						error: "",
@@ -939,7 +1002,7 @@ async function editablePage(address = `/w/${pi}/t/${id}?view=${Reader}`, storage
 		},
 		context,
 	);
-	return { page, calls, moves, seen };
+	return { page, calls, moves, seen, ...local };
 }
 it("selects by page and range and drops only this list's dragged messages", async () => {
 	const { page, calls } = await editablePage();
@@ -1078,6 +1141,7 @@ it("offers folder properties and subfolders, moves folders by drag, and confirms
 		const properties = await menu("Work", "Folder properties");
 		assert.equal(properties.getByText("Subfolders").nextElementSibling?.textContent, "1");
 		await user.click(properties.getByText("Close"));
+		await waitFor(() => assert.ok(!screen.queryByRole("dialog") && !screen.queryByRole("menu")));
 		const create = await menu("Work", "New subfolder…");
 		await user.type(create.getByLabelText("Subfolder name"), "Budget");
 		await user.click(create.getByText("Create"));
@@ -1292,8 +1356,8 @@ it("opens a standalone message tab from list-only mode and reloads from a local 
 	}
 });
 
-it("composes an inline reply, edits the recipients and confirms leaving without saving", async () => {
-	const { page } = await editablePage();
+it("saves an inline reply on Back with incomplete recipients and discards only on confirmation", async () => {
+	const { page, drafts } = await editablePage();
 	try {
 		page.render(<Page />);
 		const { screen, user } = page;
@@ -1302,7 +1366,7 @@ it("composes an inline reply, edits the recipients and confirms leaving without 
 		const form = within(await screen.findByLabelText("Compose mail"));
 		assert.equal((form.getByLabelText("Subject") as HTMLInputElement).value, "Re: Reading");
 		assert.ok(form.getByLabelText("Message body"));
-		assert.ok(form.getByText(/Unsaved/));
+		assert.equal(drafts.size, 0);
 		assert.ok(!form.queryByText("Send"));
 		assert.ok(form.getByText("mail@example.invalid"));
 		const body = form.getByLabelText("Message body");
@@ -1314,12 +1378,25 @@ it("composes an inline reply, edits the recipients and confirms leaving without 
 		assert.ok(form.getByText("b@example.org"));
 		await user.click(form.getByText("Bcc"));
 		await user.type(form.getByLabelText("Bcc"), "unfinished");
-		await user.click(form.getByLabelText("Back to mail"));
+		await user.click(form.getByLabelText("Discard draft"));
 		await user.click(form.getByText("Keep editing"));
 		assert.ok(form.getByText("unfinished"));
 		await user.click(form.getByLabelText("Back to mail"));
-		await user.click(form.getByText("Discard"));
-		assert.ok(!screen.queryByLabelText("Compose mail"));
+		await waitFor(() => assert.ok(!screen.queryByLabelText("Compose mail")));
+		const saved = [...drafts.values()][0];
+		assert.deepEqual(saved.draft.bcc, ["unfinished"]);
+		assert.ok(saved.draft.body?.includes("Body Item 1"));
+		assert.equal(saved.draft.inReplyTo, "Item 1");
+		await user.click(screen.getByLabelText("Folders · Inbox"));
+		await user.click(await screen.findByLabelText("Drafts · 1 saved on Pi"));
+		await user.click(await screen.findByRole("button", { name: /Edit draft: Re: Reading/ }));
+		const reopened = within(await screen.findByLabelText("Compose mail"));
+		assert.ok(reopened.getByText("unfinished"));
+		await user.click(reopened.getByLabelText("Discard draft"));
+		await user.click(reopened.getByText("Discard"));
+		await waitFor(() => assert.equal(drafts.size, 0));
+		await user.click(await screen.findByText("Item 1"));
+		await screen.findByText("Forward");
 		await user.click(screen.getByText("Forward"));
 		const forward = within(await screen.findByLabelText("Compose mail"));
 		assert.equal((forward.getByLabelText("Subject") as HTMLInputElement).value, "Fwd: Reading");
@@ -1336,8 +1413,8 @@ it("composes an inline reply, edits the recipients and confirms leaving without 
 	}
 });
 
-it("keeps independent unsaved compose tabs across remounts without storing subject or recipients", async () => {
-	const { page } = await editablePage();
+it("flushes on compose tab close, keeping independent tabs across remounts without storing subjects in the browser", async () => {
+	const { page, drafts, state } = await editablePage();
 	function Area() {
 		const [tabs, setTabs] = useState<string[]>([]);
 		const [visible, show] = useState(true);
@@ -1381,15 +1458,32 @@ it("keeps independent unsaved compose tabs across remounts without storing subje
 		await waitFor(() => assert.equal(screen.getAllByLabelText("Compose mail").length, 2));
 		const toggle = screen.getByText("Toggle editors");
 		await user.click(toggle);
+		await waitFor(() => assert.equal(drafts.size, 1));
 		await user.click(toggle);
+		await screen.findByText("private@example.org");
 		assert.deepEqual(
 			screen.getAllByLabelText("Subject").map((el) => (el as HTMLInputElement).value),
 			["secret subject", ""],
 		);
 		assert.equal(screen.getAllByText("private@example.org").length, 1);
 		assert.doesNotMatch(JSON.stringify(window.localStorage), /secret subject|private@example/);
+		state.error = "Draft was changed elsewhere.";
+		await user.type(screen.getAllByLabelText("Subject")[0], " changed");
+		await user.click(toggle);
+		await screen.findByText("Reopen unsaved draft");
+		await user.click(toggle);
+		assert.equal((screen.getAllByLabelText("Subject")[0] as HTMLInputElement).value, "secret subject changed");
+		assert.equal([...drafts.values()][0].draft.subject, "secret subject");
+		state.error = "";
+		await user.click(screen.getByText("Save as new draft"));
+		await waitFor(() => assert.equal(drafts.size, 2));
+		assert.deepEqual(
+			[...drafts.values()].map((row) => row.draft.subject),
+			["secret subject", "secret subject changed"],
+		);
+		assert.ok(!screen.queryByText("Reopen unsaved draft"));
 		page.behavior.setTicks(id, []);
-		await waitFor(() => assert.ok(!screen.queryByText("private@example.org")));
+		await waitFor(() => assert.ok(!screen.queryByLabelText("Compose mail")));
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
@@ -1477,6 +1571,140 @@ it("switches only the reader to edit and composes separately for a right-clicked
 		assert.equal(forwarded.querySelector("a")?.getAttribute("href"), "https://example.org/");
 		assert.doesNotMatch(forwarded.innerHTML, /javascript:|evil.invalid|ignore|<script|<img|Body Item 4/);
 		assert.ok(screen.getByText(/Body Item 1/));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("autosaves locally and reopens a locked forward alongside provider drafts after a fresh page", async () => {
+	const local = draftFixture();
+	const first = await editablePage(undefined, undefined, local, "Utkast");
+	try {
+		const { page } = first;
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByText("Item 4"));
+		await user.click(await screen.findByText("Forward"));
+		const form = within(await screen.findByLabelText("Compose mail"));
+		await user.type(form.getByLabelText("Subject"), " — local only");
+		assert.equal(local.state.saved, 0);
+		await form.findByText("Saved on Pi", {}, { timeout: 4500 });
+		const { draft, revision } = [...local.drafts.values()][0];
+		assert.equal(revision, 1);
+		assert.equal(draft.mode, "forward");
+		assert.equal(draft.subject, "Fwd: Reading — local only");
+		assert.match(draft.forwarded?.html ?? "", /evil.invalid/);
+		assert.doesNotMatch(JSON.stringify(window.localStorage), /evil.invalid|local only|Reading/);
+	} finally {
+		await first.page.close(context);
+	}
+	const { page } = await editablePage(undefined, undefined, local, "Utkast");
+	try {
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByLabelText("Folders · Inbox"));
+		await user.click(within(await screen.findByLabelText("Mail folders")).getByText("Utkast"));
+		const localRow = await screen.findByRole("button", { name: /Edit draft: Fwd: Reading/ });
+		assert.ok(await screen.findByText("Item 1"));
+		assert.equal(screen.queryByLabelText("Drafts · 1 saved on Pi"), null);
+		await user.click(localRow);
+		const form = within(await screen.findByLabelText("Compose mail"));
+		assert.ok(local.state.loads > 0);
+		assert.ok(form.getByLabelText("Locked forwarded message"));
+		assert.ok(form.getByTitle("Formatted message · remote content blocked"));
+		await user.click(form.getByText("Edit forwarded message"));
+		await user.click(form.getByLabelText("Save draft"));
+		await form.findByText("Saved on Pi");
+		const { draft, revision } = [...local.drafts.values()][0];
+		assert.equal(revision, 2);
+		assert.equal(draft.forwarded, undefined);
+		assert.match(draft.body ?? "", /Forwarded message/);
+		assert.doesNotMatch(draft.body ?? "", /evil.invalid/);
+		await user.click(form.getByLabelText("Back to mail"));
+		await waitFor(() => assert.ok(!screen.queryByLabelText("Compose mail")));
+		page.behavior.setTicks(id, ["read", "organize"]);
+		await waitFor(() => assert.ok(!screen.queryByLabelText("New mail")));
+		assert.ok(!screen.queryByLabelText("Saved on Pi"));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("skips untouched messages, serializes edits during save and keeps a failed Back available for retry", async () => {
+	const { page, state, drafts } = await editablePage();
+	try {
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByLabelText("New mail"));
+		await user.click(await screen.findByLabelText("Back to mail"));
+		await waitFor(() => assert.ok(!screen.queryByLabelText("Compose mail")));
+		assert.equal(state.saved, 0);
+		await user.click(screen.getByLabelText("New mail"));
+		const form = within(await screen.findByLabelText("Compose mail"));
+		const subject = form.getByLabelText("Subject");
+		await user.type(subject, "First");
+		const { promise, resolve } = Promise.withResolvers<void>();
+		state.wait = promise;
+		fireEvent.keyDown(subject, { ctrlKey: true, key: "s" });
+		await form.findByText("Saving…");
+		await user.type(subject, " and latest");
+		fireEvent.keyDown(subject, { metaKey: true, key: "s" });
+		assert.equal(state.saved, 1);
+		resolve();
+		await form.findByText("Saved on Pi");
+		assert.equal(state.saved, 2);
+		assert.equal(drafts.size, 1);
+		assert.equal([...drafts.values()][0].draft.subject, "First and latest");
+		state.error = "Cannot write.";
+		await user.type(subject, "!");
+		await user.click(form.getByLabelText("Back to mail"));
+		await form.findByText(/Cannot write/);
+		assert.equal((subject as HTMLInputElement).value, "First and latest!");
+		state.error = "";
+		await user.click(form.getByText("Retry"));
+		await form.findByText("Saved on Pi");
+		assert.equal([...drafts.values()][0].draft.subject, "First and latest!");
+		assert.ok(!screen.queryByText("Reopen unsaved draft"));
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("shows sync status in a custom Drafts folder and offers to keep both versions after a conflict", async () => {
+	const fixture = draftFixture();
+	const key = crypto.randomUUID();
+	fixture.drafts.set(key, {
+		revision: 1,
+		draft: { mode: "new", from: "me@example.org", subject: "Continue here", to: [], cc: [], bcc: [] },
+	});
+	fixture.state.sync = "synced";
+	const { page } = await editablePage(undefined, undefined, fixture, "My writing", true);
+	try {
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByLabelText("Folders · Inbox"));
+		await user.click(within(await screen.findByLabelText("Mail folders")).getByText("My writing"));
+		await user.click(await screen.findByRole("button", { name: /Edit draft: Continue here/ }));
+		const form = within(await screen.findByLabelText("Compose mail"));
+		await form.findByText("Synced to mailbox");
+		await user.click(form.getByLabelText("Discard draft"));
+		assert.ok(form.getByText(/remove any synced copy/));
+		await user.click(form.getByText("Keep editing"));
+		fixture.state.sync = "pending";
+		await user.type(form.getByLabelText("Subject"), "!");
+		await user.click(form.getByLabelText("Save draft"));
+		await form.findByText("Saved on Pi — pending sync");
+		fixture.state.sync = "conflict";
+		await user.type(form.getByLabelText("Subject"), "!");
+		await user.click(form.getByLabelText("Save draft"));
+		await form.findByText(/Conflict:/);
+		fixture.state.sync = "pending";
+		await user.click(form.getByText("Save as new draft"));
+		await waitFor(() => assert.equal(fixture.drafts.size, 2));
+		assert.equal(fixture.drafts.get(key)?.revision, 3);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

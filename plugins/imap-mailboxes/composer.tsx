@@ -1,8 +1,8 @@
-import { ArrowBackIcon, LockIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { ArrowBackIcon, DeleteIcon, LockIcon } from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
 import c from "./compose.module.css";
-import type { ComposeMode, prepareCompose } from "./compose-model.ts";
-import type { Letter } from "./contract.ts";
+import type { Draft, Letter, Status } from "./contract.ts";
+import type { Copy } from "./draft-edit.tsx";
 import { RichText } from "./editor.tsx";
 import s from "./mail.module.css";
 import { cleanBody } from "./markup.ts";
@@ -44,57 +44,136 @@ export function quoteMessage(message: Letter, forward: boolean) {
 	else appendText(original, message.plain.trimEnd());
 	return `<p></p>${header.outerHTML}${original.outerHTML}`;
 }
-export type Draft = ReturnType<typeof prepareCompose> & {
-	from: string;
-	mode: ComposeMode;
-	body?: string;
-	forwarded?: Letter;
-	omittedFiles?: number;
-	dirty?: boolean;
-};
-export type ComposerProps = {
+type ComposerProps = {
 	held: Held;
-	draft: Draft;
-	update: (patch: Partial<Draft>) => void;
+	item: Copy;
+	status: Status | undefined;
+	pollError: string | undefined;
+	change: (patch: Partial<Draft>) => void;
+	save: () => void;
+	discard: () => void;
+	copy: () => void;
 	back?: (() => void) | undefined;
 };
 const titles = { new: "New mail", reply: "Reply", replyAll: "Reply all", forward: "Forward" };
-export function Composer({ held, draft, update, back }: ComposerProps) {
+function saveLabel(item: Copy, status: Status | undefined) {
+	if (item.closing === "discard") return "Discarding…";
+	if (item.saving || item.closing) return "Saving…";
+	if (item.dirty) return "Unsaved";
+	if (!item.revision) return "";
+	switch (item.state) {
+		case "pending":
+			return status?.error && !status.phase ? "Saved on Pi — sync failed" : "Saved on Pi — pending sync";
+		case "synced":
+			return "Synced to mailbox";
+		case "paused":
+			return "Saved on Pi — sync paused";
+		default:
+			return "Saved on Pi";
+	}
+}
+export function Composer({ held, item, status, pollError, change, save, discard, copy, back }: ComposerProps) {
+	const { draft, dirty, saving, closing, error, revision, state } = item;
 	const { omittedFiles, mode, forwarded } = draft;
 	const [focusTo] = useState(!draft.to.length);
 	const [confirm, ask] = useState(false);
-	function change(patch: Partial<Draft>) {
-		update({ ...patch, dirty: true });
-	}
-	useEffect(() => {
-		if (!draft.dirty) return;
-		function warn(e: BeforeUnloadEvent) {
-			e.preventDefault();
-			e.returnValue = true;
-		}
-		window.addEventListener("beforeunload", warn);
-		return () => window.removeEventListener("beforeunload", warn);
-	}, [draft.dirty]);
+	const conflict = state === "conflict";
+	const copyButton = (
+		<button type="button" disabled={saving} onClick={copy}>
+			Save as new draft
+		</button>
+	);
 	return (
-		<section className={`${s.shell} ${c.compose}`} aria-label="Compose mail">
+		<section
+			className={`${s.shell} ${c.compose}`}
+			aria-label="Compose mail"
+			inert={!!closing}
+			onKeyDownCapture={(event) => {
+				if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+					event.preventDefault();
+					event.stopPropagation();
+					save();
+				}
+			}}
+		>
 			<header className={c.header}>
 				{back && (
-					<button
-						type="button"
-						aria-label="Back to mail"
-						title="Back to mail"
-						onClick={() => (draft.dirty ? ask(true) : back())}
-					>
+					<button type="button" aria-label="Back to mail" title="Save and return to mail" onClick={back}>
 						<ArrowBackIcon />
 					</button>
 				)}
 				<strong>{titles[mode]}</strong>
-				<span>Unsaved · No saving or sending yet</span>
+				<output>{saveLabel(item, status)}</output>
+				<button
+					type="button"
+					className={c.save}
+					aria-label="Save draft"
+					title="Save draft on Pi · Ctrl/⌘+S"
+					disabled={!dirty || saving}
+					onClick={save}
+				>
+					Save
+				</button>
+				<button
+					type="button"
+					aria-label="Discard draft"
+					title="Discard draft"
+					disabled={saving}
+					onClick={() => (dirty || revision ? ask(true) : discard())}
+				>
+					<DeleteIcon />
+				</button>
 			</header>
-			{back && confirm && (
+			{conflict && (
 				<div role="alert" className={c.confirm}>
-					Discard this message?
-					<button type="button" onClick={back}>
+					Conflict: the mailbox draft changed or was removed. Edits to this copy stay on Pi.
+					{copyButton}
+				</div>
+			)}
+			{!status || pollError ? (
+				<small className={c.sharing}>
+					Draft sync status unavailable. {conflict ? "New drafts" : "Saved edits"} may be shared with mailbox
+					readers.
+				</small>
+			) : status.draftFolder ? (
+				<small
+					className={c.sharing}
+					title="At the next mailbox refresh, synced drafts become visible to people and agents with Read access."
+				>
+					{!state && revision > 0 && !dirty && "Private until edited. "}
+					{conflict ? "New copies sync" : state === "paused" ? "Sync paused" : "Edits sync"} ·{" "}
+					<bdi>{status.draftFolder}</bdi> · Visible to mailbox readers
+				</small>
+			) : null}
+			{error && (
+				<div role="alert" className={c.confirm}>
+					{dirty ? "Save failed. " : ""}
+					{error}{" "}
+					{dirty && (
+						<>
+							<button type="button" onClick={save}>
+								Retry
+							</button>
+							{!conflict && copyButton}
+						</>
+					)}
+				</div>
+			)}
+			{confirm && (
+				<div role="alert" className={c.confirm}>
+					{state === "pending" || state === "synced"
+						? "Discard this draft? Pi will also remove any synced copy from the mailbox on the next sync."
+						: conflict || state === "paused"
+							? "Discard only the copy on Pi? The mailbox won’t change."
+							: "Discard this draft?"}
+					<button
+						type="button"
+						disabled={saving}
+						onClick={() => {
+							ask(false);
+							discard();
+						}}
+					>
 						Discard
 					</button>
 					<button type="button" onClick={() => ask(false)}>

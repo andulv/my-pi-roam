@@ -30,7 +30,7 @@
 .header {
 	background: var(--wash);
 }
-.header span {
+.header output {
 	margin-inline-start: auto;
 	color: var(--muted);
 	font-size: 12px;
@@ -52,6 +52,11 @@
 	border: 0;
 	padding: 0;
 	color: inherit;
+}
+.compose .header .save {
+	width: auto;
+	padding-inline: 6px;
+	color: var(--accent);
 }
 .compose .tools button {
 	font-size: 15px;
@@ -161,6 +166,11 @@
 .editor u {
 	text-decoration: underline;
 }
+.compose .sharing {
+	padding: 5px 12px;
+	border-bottom: 1px solid var(--line);
+	color: var(--accent);
+}
 .omitted {
 	padding: 4px 12px;
 }
@@ -262,7 +272,7 @@
 	.header strong {
 		display: none;
 	}
-	.header span {
+	.header output {
 		margin-inline-end: auto;
 	}
 	.compose .tools button {

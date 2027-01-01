@@ -13,14 +13,16 @@ import {
 	useAction,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentHost, attachmentPart } from "./attachment-pane.tsx";
 import { ComposeHost, composePart, useCompose } from "./compose-pane.tsx";
 import { MicrosoftConnection, OrganizingSettings } from "./connect.tsx";
 import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
+import { DraftGuard, syncStamp, useMailboxStatus } from "./draft-edit.tsx";
+import { DraftList, draftFolder, draftResults, useDraftListing } from "./draft-list.tsx";
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
 import { inside } from "./folder-rules.ts";
-import { FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
+import { type FolderChoice, FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
 import { GmailConnection } from "./gmail-connect.tsx";
 import { ImportView, syncActivity } from "./import-view.tsx";
 import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager } from "./layout.tsx";
@@ -56,6 +58,7 @@ export default defineFacet((_host, self) => {
 		],
 	});
 	pageHold(self, MailTabIcons);
+	pageHold(self, DraftGuard);
 	self.contribute(SessionParts, [attachmentPart, messagePart, composePart]);
 	self.contribute(Translations, messages.translations);
 });
@@ -87,47 +90,20 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 	const [provider, setProvider] = useState("password");
 	const read = held.can.read,
 		manage = held.can.manage;
-	const [status, setStatus] = useState<Status>();
+	const { status, syncing, poll, pollError } = useMailboxStatus(held, thing);
 	const [settings, setSettings] = useState(false);
 	const [expanded, expand] = useState(false);
 	const [folders, setFolders] = useState<Folder[]>();
 	const [folderError, setFolderError] = useState("");
 	const [error, setError] = useState("");
-	const [pollError, setPollError] = useState("");
-	const latest = useRef(0);
 	const { overlap } = useAction(held);
 	const action = useAction(held);
-	const poll = useCallback(async () => {
-		if (!read) return;
-		const sequence = ++latest.current;
-		const r = await overlap((ctx) => read.status({}, ctx));
-		if (sequence !== latest.current) return;
-		if (r.kind === "done") {
-			const { organizing = false, trashFolder = "", changes = [], revision = 0 } = r.value;
-			setStatus({ ...r.value, organizing, trashFolder, changes, revision });
-			if (!changes.length) expand(false);
-			setPollError("");
-		} else setPollError("Could not update mailbox status. Retrying automatically.");
-	}, [read, overlap]);
-	const syncing = !!status?.phase && status.phase !== "Updating";
 	const changeLabel = syncing ? "Syncing local changes" : "Local changes pending sync";
-	const pollInterval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : 15000;
 	useEffect(() => {
-		void poll();
-		let running = false;
-		const timer = setInterval(async () => {
-			if (running) return;
-			running = true;
-			try {
-				await poll();
-			} finally {
-				running = false;
-			}
-		}, pollInterval);
-		return () => clearInterval(timer);
-	}, [poll, pollInterval]);
+		if (!status?.changes.length) expand(false);
+	}, [status?.changes.length]);
 	const stamp = status?.available
-		? `${status.last}:${status.revision}:${status.organizing}:${status.phase === "Updating"}`
+		? JSON.stringify([syncStamp(status), status.revision, status.organizing, status.phase === "Updating"])
 		: "";
 	useEffect(() => {
 		if (!stamp || !read) return;
@@ -157,7 +133,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 	};
 	const fail = error || action.error || pollError || folderError || (!status?.phase && status?.error);
 	const address = status?.email || (status?.user.includes("@") ? status.user : "Mail");
-	const activity = syncing && pending ? syncActivity(status) : undefined;
+	const activity = status && syncing && pending ? syncActivity(status) : undefined;
 	const sync = activity ? `${activity.stage}…` : syncLabel(status);
 	const badge = activity?.badge ?? `${pending} ${syncing ? "syncing" : "pending"}`;
 	const changeCount = `${pending} ${pending === 1 ? "change" : "changes"}`;
@@ -496,7 +472,7 @@ function Browser({
 	const read = held.can.read!;
 	const { overlap } = useAction(held);
 	const folders = items ?? [];
-	const [chosen, pick] = useState<string>(),
+	const [chosen, pick] = useState<FolderChoice>(),
 		[query, search] = useState(""),
 		[input, type] = useState("");
 	const [threads, toggle] = useState(false),
@@ -504,13 +480,27 @@ function Browser({
 		[listing, setListing] = useState<{ key: string; rows: Row[] }>(),
 		[total, setTotal] = useState(0);
 	const [error, setError] = useState("");
-	const folder = chosen ?? (items && (items.find((f) => /^inbox$/i.test(f.name))?.name ?? ""));
+	const local = useDraftListing(held, thing, status);
+	const drafts = held.can.compose ? draftFolder(folders, status.draftFolder) : undefined;
+	const virtualDraftCount = items && drafts === null ? local.drafts.length : 0;
+	// Fall back to the real folder (or default view) when the local-only entry goes away.
+	useEffect(() => {
+		if (chosen === null && !virtualDraftCount) pick(drafts ?? undefined);
+	}, [chosen, virtualDraftCount, drafts]);
+	const folder = chosen === undefined ? items && (items.find((f) => /^inbox$/i.test(f.name))?.name ?? "") : chosen;
+	const draftView = folder === drafts && !query;
+	const matchDrafts = !threads && (folder === "" || !!query);
 	const organize = status.organizing && held.can.organize;
 	const from = organize && folder && !threads ? folder : "";
 	// Keep the list mounted on background refreshes (scroll, focus, checks),
 	// but never offer the previous page's messages as targets on navigation.
 	const key = JSON.stringify([folder, query, threads, offset]);
-	const rows = listing?.key === key ? listing.rows : undefined;
+	const hits = listing?.key === key ? listing.rows : undefined;
+	const { editable, rows } = useMemo(
+		() => draftResults(local.drafts, hits, draftView && !offset, matchDrafts),
+		[local.drafts, hits, draftView, offset, matchDrafts],
+	);
+	const showDrafts = editable.length > 0;
 	const selection = useSelection(rows, !!from);
 	const { clear, checked } = selection;
 	function select(id: string) {
@@ -547,9 +537,9 @@ function Browser({
 	});
 	const drag = useMailDrag(edits.busy || readerOnly ? "" : from, rows, edits.move);
 	useEffect(() => {
-		if (!stamp || folder === undefined) return;
-		let active = true;
 		setError("");
+		if (!stamp || folder === undefined || folder === null) return;
+		let active = true;
 		void overlap((ctx) => read.list({ folder, query, threads, offset }, ctx)).then((r) => {
 			if (!active) return;
 			if (r.kind === "failed") {
@@ -570,7 +560,8 @@ function Browser({
 			active = false;
 		};
 	}, [folder, query, threads, offset, read, overlap, stamp, go, key]);
-	const choose = (name: string) => {
+	const choose = (name: FolderChoice) => {
+		if (name === drafts) local.refresh();
 		pick(name);
 		go(0);
 	};
@@ -589,6 +580,7 @@ function Browser({
 		drag,
 		folder,
 		folders,
+		virtualDraftCount,
 		choose,
 		newFolder: organize ? <NewFolder {...{ held, status, poll }} reveal={actions.reveal} /> : null,
 	};
@@ -606,16 +598,18 @@ function Browser({
 				>
 					<LayoutButtons layout={layout} change={change} selected={!!id} />
 					<div className={s.mailSearch}>
-						<button
-							type="button"
-							className={s.newMail}
-							title="New mail"
-							aria-label="New mail"
-							onClick={() => compose?.("new")}
-						>
-							<EditSquareIcon />
-							<span>New mail</span>
-						</button>
+						{compose && (
+							<button
+								type="button"
+								className={s.newMail}
+								title="New mail"
+								aria-label="New mail"
+								onClick={() => compose("new")}
+							>
+								<EditSquareIcon />
+								<span>New mail</span>
+							</button>
+						)}
 						<div className={s.query}>
 							<input
 								aria-label="Notmuch search"
@@ -672,6 +666,14 @@ function Browser({
 				</div>
 			)}
 			<div ref={drag.badge} className={s.dragBadge} aria-hidden="true" />
+			{local.error && (
+				<div role="alert" className={s.failure}>
+					Drafts saved on Pi: {local.error}{" "}
+					<button type="button" onClick={local.refresh}>
+						Retry
+					</button>
+				</div>
+			)}
 			{error && (
 				<div role="alert" className={s.failure}>
 					{error}
@@ -690,7 +692,7 @@ function Browser({
 						{sidebar.divider}
 					</>
 				)}
-				{organize && (
+				{organize && folder !== null && (
 					<div className={s.actions}>
 						<Organize
 							{...{ edits, readerOnly, selection, destination }}
@@ -709,8 +711,13 @@ function Browser({
 					list={
 						<>
 							<div className={s.results} ref={list} key={key}>
-								{!rows && !error && <div className={s.hint}>Searching…</div>}
-								{rows?.length === 0 && !error && (
+								{showDrafts && <DraftList drafts={editable} open={local.open} status={status} />}
+								{showDrafts && !!rows?.length && <div className={s.draftHeading}>Mailbox messages</div>}
+								{folder === null && query && (
+									<div className={s.hint}>Mail search doesn’t include drafts saved on Pi.</div>
+								)}
+								{folder !== null && !rows && !error && <div className={s.hint}>Searching…</div>}
+								{!showDrafts && rows?.length === 0 && !error && (
 									<div className={s.hint}>No messages {query ? "match this search" : "here"}.</div>
 								)}
 								{rows && (
@@ -727,7 +734,9 @@ function Browser({
 									/>
 								)}
 							</div>
-							<Pager offset={offset} length={error ? undefined : rows?.length} total={total} go={go} />
+							{folder !== null && (!draftView || !showDrafts || !!rows?.length) && (
+								<Pager offset={offset} length={error ? undefined : hits?.length} total={total} go={go} />
+							)}
 						</>
 					}
 					reader={
@@ -769,7 +778,11 @@ function Browser({
 										</>
 									) : (
 										<>
-											<strong>Choose a message to read</strong>
+											<strong>
+												{showDrafts && !rows?.length
+													? "Choose a draft to edit"
+													: "Choose a message to read"}
+											</strong>
 											{rows?.length ? (
 												<small>Use ↑ and ↓ to browse{from && " · Space to select"}</small>
 											) : null}

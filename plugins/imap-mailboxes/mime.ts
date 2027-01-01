@@ -1,0 +1,123 @@
+import MailComposer from "nodemailer/lib/mail-composer";
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
+import type { Draft, Letter } from "./contract.ts";
+import { allowedLink } from "./markup.ts";
+import { MailError } from "./process.ts";
+
+const blocks = new Set("p div pre h1 h2 h3 h4 h5 h6 blockquote ul ol li table thead tbody tfoot caption tr".split(" "));
+const inline = new Set("b strong i em u s code td th".split(" "));
+const skip = new Set("head title script style noscript template object iframe svg math xml".split(" "));
+
+function escapeHtml(value: string) {
+	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+// Saved editor HTML and incoming mail are both untrusted. Parse without a DOM and
+// rebuild only formatting and safe links. No styles, remote images or other resources.
+function render(source: string) {
+	const text: string[] = [];
+	let html = "";
+	function lineBreak() {
+		const last = text.at(-1);
+		if (last && !last.endsWith("\n")) text.push("\n");
+	}
+	function visit(node: DefaultTreeAdapterTypes.ChildNode, depth: number) {
+		if ("value" in node) {
+			text.push(node.value);
+			html += escapeHtml(node.value);
+			return;
+		}
+		if (!("tagName" in node)) return;
+		if (depth > 128) throw new MailError("Draft formatting is nested too deeply.");
+		const tag = node.tagName;
+		if (
+			skip.has(tag) ||
+			node.attrs.some(
+				(a) =>
+					a.name === "hidden" ||
+					(a.name === "style" && /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(a.value)),
+			)
+		)
+			return;
+		if (tag === "img") {
+			const alt = node.attrs.find((a) => a.name === "alt")?.value;
+			if (alt) {
+				text.push(alt);
+				html += escapeHtml(alt);
+			}
+			return;
+		}
+		if (tag === "br" || tag === "hr") {
+			html += `<${tag}>`;
+			text.push(tag === "br" ? "\n" : "\n---\n");
+			return;
+		}
+		const block = blocks.has(tag);
+		const href = tag === "a" && node.attrs.find((a) => a.name === "href")?.value.trim();
+		const link = href && allowedLink(href);
+		if (link) html += `<a href="${escapeHtml(href)}">`;
+		else if (block || inline.has(tag)) html += `<${tag}>`;
+		if (block && node.parentNode?.nodeName !== "li") lineBreak();
+		if (tag === "li") text.push("- ");
+		for (const child of node.childNodes) visit(child, depth + 1);
+		if (link) {
+			html += "</a>";
+			if (text.at(-1) !== href) text.push(` <${href}>`);
+		} else if (block || inline.has(tag)) html += `</${tag}>`;
+		if (block) lineBreak();
+		if (tag === "td" || tag === "th") text.push("\t");
+	}
+	for (const node of parseFragment(source).childNodes) visit(node, 0);
+	return { text: text.join("").trimEnd(), html };
+}
+
+// Only a locked forward still has a separate original. Never re-fetch it or let
+// markup in the note influence parsing of the original (or vice versa).
+function forward(m: Letter) {
+	const fields = [
+		`From: ${m.from}`,
+		`Date: ${new Date(m.date * 1000).toUTCString()}`,
+		`Subject: ${m.subject}`,
+		m.to && `To: ${m.to}`,
+		m.cc && `Cc: ${m.cc}`,
+	].filter(Boolean);
+	const original = render(m.html);
+	const quote = original.text ? original.html : `<pre>${escapeHtml(m.plain)}</pre>`;
+	const plain = m.plain.trimEnd() || original.text;
+	return {
+		text: `Forwarded message\n${fields.join("\n")}\n\n${plain}`,
+		html: `<p><strong>Forwarded message</strong><br>${fields.map(escapeHtml).join("<br>")}</p><blockquote>${quote}</blockquote>`,
+	};
+}
+
+export async function draftMime(draft: Draft, messageId: string): Promise<Buffer> {
+	const { from, to, cc, bcc, subject, inReplyTo, references } = draft;
+	const headers = [from, ...to, ...cc, ...bcc, subject, inReplyTo ?? "", ...(references ?? []), messageId];
+	if (headers.some((s) => typeof s !== "string" || /[\0\r\n\u0085\u2028\u2029]/.test(s)))
+		throw new MailError("Invalid draft header.");
+	if (!/^[^<>@\s]+@[^<>@\s]+$/.test(messageId)) throw new MailError("Invalid draft Message-ID.");
+	let { text, html } = render(draft.body ?? "");
+	if (draft.mode === "forward" && draft.forwarded) {
+		const original = forward(draft.forwarded);
+		text = text ? `${text}\n\n${original.text}` : original.text;
+		html += original.html;
+	}
+	// Supply only these explicit fields, never caller-controlled MIME options.
+	const message = new MailComposer({
+		from,
+		to,
+		cc,
+		bcc,
+		subject,
+		inReplyTo,
+		references,
+		messageId,
+		text: text || "\n",
+		html: html || "<p></p>",
+		newline: "win",
+		disableFileAccess: true,
+		disableUrlAccess: true,
+	}).compile();
+	message.keepBcc = true; // Editable draft only, never a message for delivery.
+	return message.build();
+}

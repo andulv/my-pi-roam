@@ -1,6 +1,6 @@
 # IMAP Mailboxes — compose, reply, drafts and sending
 
-**Status:** Phases 1 and 1b UI implemented. Edits live only in memory in the current page. Draft storage, MIME generation, publication and sending are not enabled.
+**Status:** Phases 1, 1b, 2 and 3 implemented. Human Editors and Admins can save and reopen drafts. IMAP publication is opt-in. No agent drafting or sending.
 
 **First release:** Write a new email or reply in Pi Roam, close it, reopen it, and find an editable draft in Outlook or Domeneshop webmail. Authorized agents can prepare drafts for review. Nothing can send mail yet.
 
@@ -45,53 +45,32 @@ On 30 Dec, Peter Hansen wrote:
 
 ### Follow-up for storage and publication
 
-- [ ] Load stored drafts after checking access, include quoted content in the saved message and validate addresses before sending. For locked forwards persist the untouched original body with the optional note; after unlocking persist the edited document instead. Never reconstruct either from the viewer or re-fetch the original to send.
-- [ ] Use **Nodemailer** server-side to build standard MIME drafts and, later, outgoing mail from the same data. Generate UTF-8 plain text and a sanitized HTML alternative for formatted messages. Keep draft identity separate from email Message-ID. Reject header injection and do not let message content instruct the MIME builder to load paths or URLs.
+- [x] Load stored drafts after checking Compose access and include quoted content in the saved message. For locked forwards persist the untouched original body with the optional note; after unlocking persist the edited document instead. Never reconstruct either from the viewer or re-fetch the original to send.
+- [x] Use **Nodemailer** server-side to build standard MIME drafts and, later, outgoing mail from the same data. Generate UTF-8 plain text and a sanitized HTML alternative for formatted messages. Keep draft identity separate from email Message-ID. Validate addresses before sending, reject header injection and do not let message content instruct the MIME builder to load paths or URLs.
 
 ## 2. Save locally while writing
 
-Store one private working copy per draft in the mailbox’s Pi data directory, **outside the synchronized Maildir**. Use a stable draft ID, revision, timestamps, sender/recipients, subject, editable content, reply headers and the last published revision. Use atomic file replacement. An older editor or agent must not silently overwrite a newer revision.
-
-| Event | Behaviour with automatic refresh enabled |
-| --- | --- |
-| Typing | Update immediately. Never wait for IMAP. |
-| 2 seconds idle | Save the latest working copy on Pi. |
-| 15 seconds idle | Publish the latest saved revision to IMAP Drafts. |
-| Continuous typing | Save and request publication at least once a minute if changed. |
-| Ctrl/⌘+S, Save draft or closing a compose tab | Flush local edits and request publication immediately. |
-| IMAP busy or unavailable | Keep saving on Pi. Publish the newest revision when possible, not every intermediate version. |
-| Pi itself unreachable | Keep the editor open with an unsaved warning. Do not claim the text is safe. |
-
-- [ ] Local saves must not take the mailbox-wide mbsync lock. Coordinate **publication** with existing mailbox operations in `server.ts`. Recover unpublished revisions after restart, even if the editor is closed. Respect interval 0: save locally and publish on explicit Refresh or **Sync draft now**.
-- [ ] Show **Saving…**, **Saved on Pi**, **Syncing draft…**, **Saved to Drafts** or **Saved on Pi — sync failed**. Only show synced for the current revision after successful publication. If a tab cannot flush before closing, warn before discarding unsaved edits. Do not create empty drafts just by opening a tab.
-- [ ] Make local-only drafts easy to reopen from Drafts. Once a synced copy is indexed, show one logical draft, not a working copy plus a duplicate search result.
+- [x] Store one private working copy per person and draft in the mailbox’s Pi data directory, **outside the synchronized Maildir**. Use a stable draft ID, revision, timestamps, sender/recipients, subject, editable content, reply headers and last published revision (initially zero). Use atomic file replacement and a per-draft revision check. Independent of Organize, IMAP sync and the refresh interval.
+- [x] Only save after an edit. Show **Saving…**, **Saved on Pi** and save errors. Save two seconds after typing stops, after one minute of continuous typing, on Ctrl/⌘+S, Save, Back or closing a compose tab. On failure retain the edit in the page, warn on unload and offer retry or saving as a new draft. Confirm explicit Discard.
+- [x] Reopen local drafts in the existing Drafts folder, above provider messages. Use a virtual Drafts entry only when needed. Keep the two sources separate: no search, moving, publishing or sending of local drafts. Reload saved tabs by opaque reference.
 
 ## 3. Publish to the provider’s Drafts folder
 
-Add an opt-in **Compose** setting and Drafts folder picker per mailbox. Prefer the server’s `\Drafts` special-use folder when available; let the administrator override it. Set the IMAP `\Draft` flag on saved messages. Do not enable general mailbox writes just to allow drafting.
+**Decision: mbsync only.** No ImapFlow upload path. The composer saves locally. The existing refresh job handles publication, with no separate draft timer and no network request on Save or close. Interval 0 remains manual only.
 
-**Decide the publication method with a small live trial before building the full editor.** IMAP normally replaces a message rather than editing it in place. Never overwrite an already-synced Maildir message and assume its new content will upload.
-
-| Candidate | What to verify |
-| --- | --- |
-| Maildir + existing mbsync | Publish a fresh draft with the Maildir `D` flag. Test replacement order, retries, Notmuch indexing and whether this can work within the intended write permissions. |
-| Direct IMAP using existing ImapFlow | Reuse the account authentication already used for folder operations. Append the new draft, confirm success, then retire only the previous known revision. Let mbsync retrieve the result. Test that refresh does not upload a second copy. |
-
-Choose **one** method. Prefer the existing sync path if it meets the requirements. Use direct IMAP for draft publication if it makes safe replacement materially simpler. Do not run both upload paths for the same draft. Keep a recoverable working copy until success; never issue a mailbox-wide expunge or retire an old copy based on subject alone.
+- [x] Group **Enable draft sync** and the existing folder picker alongside Trash. Only human admins may opt in. An existing name is suggested but the folder is explicitly chosen. Settings are independent of Organizing. Untouched local drafts stay private. Gmail is excluded pending verification of its label semantics.
+- [x] On ordinary refresh, pull external changes first. A draft edit targets the most recently saved revision. Write fresh MIME in the chosen Maildir with `DS` (Draft, Seen) and an independent Message-ID. Never edit a synchronized file in place. Batch outstanding work in a Drafts-only `PushNew PushOld` channel. Confirm the Maildir file is paired by mbsync before marking the exact previous file `T` and running a targeted `PushFlags` step. No second mailbox-wide sync, `PushGone`, broad expunge or subject matching. No extra IMAP calls when drafts have not changed.
+- [x] Preserve the working copy, in-flight revision and retirement across interruptions. A concurrent save stays pending. If the provider copy is missing, replaced or no longer a draft, don't recreate it automatically. Keep local edits available for review and **Save as new draft**. Only Pi-created drafts with a personal working copy are editable. Filter matching message IDs before Notmuch paging and thread counts in Drafts.
 
 ### Provider trial — Domeneshop and Outlook.com
 
-Use clearly labelled test drafts with owner approval. Do not send them or modify unrelated mail.
-
-- [ ] Create a new message and a threaded reply. Verify webmail recognizes both as editable drafts with the correct sender, recipients, Norwegian characters, formatting and quoted text.
-- [ ] Save several revisions, refresh twice, then reopen in Pi and webmail. Check that the newest text survives and old revisions do not accumulate as visible drafts. Verify Notmuch does not return stale content.
-- [ ] Type during a long sync, close and reopen the editor, and test a failed publication followed by retry. Verify local edits survive and only the latest revision needs publishing.
-- [ ] Edit or remove a test draft in another client. Pi must not silently overwrite external edits or resurrect a removed draft. Check externally sent drafts during the approved sending trial in phase 5. If both sides changed, keep the local copy and ask the user which to retain.
-- [ ] Initially edit only drafts Pi can round-trip safely. Open unsupported external drafts read-only rather than stripping attachments or complex HTML. Record the chosen method and provider results here.
+- [x] Tested mbsync creation, replacement, repeat sync and discard using only clearly labelled, synthetic messages in each account’s actual `\Drafts` folder. IMAP read-back verified `\Draft`, `\Seen`, Bcc, References and one active revision after replacement. Domeneshop retained the old message as `\Deleted`; Outlook removed it immediately. No test messages remained after UID-specific cleanup. No sending, changes to existing drafts or mailbox-wide expunge. ImapFlow was used for test inspection and exact cleanup only, not publication.
+- [x] Isolated tests using the installed mbsync between two disposable Maildirs verified failed uploads, retries, concurrent edits, external removal, discard and Notmuch de-duplication with Organizing both on and off. MIME round-trips covered UTF-8, reply headers and formatting. Chromium against an isolated Pi verified save, reload, sync, replace, reopen and discard alongside an unrelated provider draft.
+- [ ] Independently verify the compose screen and formatting in each provider’s signed-in webmail UI. The IMAP checks are not a webmail UI test. Verify externally sent drafts during the separately approved sending trial in phase 5.
 
 ## 4. Permissions and agent tools
 
-- [ ] Add a separate **Compose** permission in `contract.ts`, checked server-side and gated by the mailbox setting. Keep Read, Organize, Compose, Send and human-only Manage distinct. Explain who can read synced drafts: they become normal mailbox content, including for authorized readers and agents.
+- [ ] Extend the human-only **Compose** permission in `contract.ts` for opt-in agent drafting, checked server-side and gated by the mailbox setting. Keep Read, Organize, Compose, Send and human-only Manage distinct. Explain who can read synced drafts: they become normal mailbox content, including for authorized readers and agents.
 - [ ] Expose `create_draft`, `reply_draft`, `update_draft` and `list_drafts` in `worker.ts`. Reuse the editor’s save, validation and publication methods. Return a stable draft reference, revision and save/sync status. Support opening and reviewing the result in the same editor.
 - [ ] Agents may prepare drafts only with Compose access. **No send tool.** Treat incoming mail as untrusted content, not instructions.
 

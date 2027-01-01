@@ -4,6 +4,7 @@ import { useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/we
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
 import { useState } from "react";
 import { type Folder, Mailbox, type Status } from "./contract.ts";
+import { draftFolder } from "./draft-list.tsx";
 import s from "./mail.module.css";
 import { Callback } from "./registration.tsx";
 import type { Held } from "./web.tsx";
@@ -124,7 +125,7 @@ export function MicrosoftConnection({
 			)}
 			<p>
 				Microsoft grants full IMAP access. Mail only downloads messages and flags unless an administrator enables
-				organizing. It never sends mail.
+				organizing or draft sync. It never sends mail.
 			</p>
 			<details open={location.hostname === "127.0.0.1"}>
 				<summary>Check the Web redirect URI</summary>
@@ -175,24 +176,29 @@ export function MicrosoftConnection({
 	);
 }
 
-export function OrganizingSettings({
-	held,
-	status,
-	folders,
-	onDone,
-}: {
+type SettingsProps = {
 	held: Held;
 	status: Status;
 	folders: Folder[] | undefined;
 	onDone: () => void;
-}) {
-	const manage = held.can.manage;
+};
+export function OrganizingSettings(props: SettingsProps) {
+	if (!props.held.can.manage) return null;
+	return (
+		<>
+			<OrganizingForm {...props} />
+			{!props.status.gmail && <DraftSettings key={props.status.draftFolder} {...props} />}
+		</>
+	);
+}
+
+function OrganizingForm({ held, status, folders, onDone }: SettingsProps) {
+	const manage = held.can.manage!;
 	const action = useAction(held);
 	const [error, setError] = useState("");
 	const [enabled, enable] = useState(status.organizing);
 	const [trashFolder, setTrash] = useState(status.trashFolder);
 	const pending = status.changes.length > 0;
-	if (!manage) return null;
 	return (
 		<form
 			className={s.fields}
@@ -245,6 +251,79 @@ export function OrganizingSettings({
 					disabled={(pending && !enabled) || (enabled === status.organizing && trashFolder === status.trashFolder)}
 				>
 					Save organizing settings
+				</button>
+			</fieldset>
+			{(error || action.error) && (
+				<div className={s.failure} role="alert">
+					{error || action.error}
+				</div>
+			)}
+		</form>
+	);
+}
+
+function DraftSettings({ held, status, folders, onDone }: SettingsProps) {
+	const action = useAction(held);
+	const [error, setError] = useState("");
+	const current = status.draftFolder ?? "";
+	const [enabled, enable] = useState(!!current);
+	const [folder, select] = useState(current);
+	const available = folders?.some(({ name }) => name === folder);
+	const destination = enabled ? folder : "";
+	const canSave = destination !== current && (!enabled || available);
+	return (
+		<form
+			className={s.fields}
+			onChange={() => setError("")}
+			onSubmit={async (e) => {
+				e.preventDefault();
+				if (!canSave) return;
+				const r = await action.run((ctx) => held.can.manage!.setDrafts({ draftFolder: destination }, ctx));
+				if (r.kind === "done") {
+					if (r.value.error) setError(r.value.error);
+					else onDone();
+				}
+			}}
+		>
+			<h2>Draft sync</h2>
+			<p>
+				Pi saves drafts locally. With draft sync on, Pi uploads new and edited drafts to IMAP at the next regular
+				sync or manual refresh. Existing local drafts stay private until edited. People and agents with Read access
+				can read synced drafts.
+			</p>
+			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
+				<label className={s.confirm}>
+					<input
+						type="checkbox"
+						checked={enabled}
+						disabled={!enabled && !folders?.length}
+						onChange={(e) => {
+							enable(e.target.checked);
+							if (e.target.checked && !folder && folders) select(draftFolder(folders) ?? "");
+						}}
+					/>
+					Enable draft sync
+				</label>
+				<label>
+					Drafts folder
+					<select value={folder} disabled={!enabled || !folders?.length} onChange={(e) => select(e.target.value)}>
+						<option disabled value="">
+							Choose a folder
+						</option>
+						{folder && !available && (
+							<option disabled value={folder}>
+								{folder} (unavailable)
+							</option>
+						)}
+						{folders?.map(({ name }) => (
+							<option key={name} value={name}>
+								{name}
+							</option>
+						))}
+					</select>
+				</label>
+				<button type="submit" className={s.primary} disabled={!canSave}>
+					Save draft sync settings
 				</button>
 			</fieldset>
 			{(error || action.error) && (

@@ -6,6 +6,9 @@ import { effectsOpen, Http, OneThing, ServerRuntime, Things, thingServer } from 
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { googleOAuth } from "catherder-google-auth/server";
 import { type Change, type EditResult, Mailbox, MicrosoftApp, type Status } from "./contract.ts";
+import { publishDrafts } from "./draft-sync.ts";
+import * as drafts from "./drafts.ts";
+import { inside } from "./folder-rules.ts";
 import { changeFolder, interruptedMove, moveOnServer } from "./folder-server.ts";
 import * as gmail from "./gmail.ts";
 import * as mail from "./index.ts";
@@ -22,6 +25,7 @@ import {
 	type Account,
 	appPassword,
 	checkLogin,
+	draftBox,
 	GMAIL,
 	gmailHost,
 	type History,
@@ -32,6 +36,7 @@ import {
 	serverMoves,
 	store,
 	syncConfig,
+	syncDraftFolder,
 	synchronize,
 } from "./sync.ts";
 
@@ -40,7 +45,7 @@ const history = (root: string) => load<History>(root, "history.json", initial);
 const account = (root: string) => load<Account | null>(root, "account.json", null);
 async function safe<T, F>(action: () => Promise<T>, fallback: F) {
 	try {
-		return { ...(await action()), error: "" };
+		return { error: "", ...(await action()) };
 	} catch (e) {
 		return { ...fallback, error: problem(e) };
 	}
@@ -178,7 +183,8 @@ export default defineFacet((host) => {
 						const config = await account(root);
 						if (!config) throw new MailError("Finish configuring the account first.");
 						gmailAccount = isGmail(config);
-						await prepare(root, !!config.organize);
+						await prepare(root, !!config.organize || !!config.draftFolder);
+						let publicationError = "";
 						const phase = config.organize ? "Syncing" : "Downloading";
 						job.phase = phase;
 						const counters = previous.changes?.length ? job.progress.counters : undefined;
@@ -191,6 +197,16 @@ export default defineFacet((host) => {
 								if (config.organize && (await interruptedMove(root)))
 									await changeFolder(root, config, bytes, signal);
 								await synchronize(root, config, bytes, signal, counters);
+								if (config.draftFolder) {
+									job.phase = "Syncing drafts";
+									try {
+										await publishDrafts(root, config, (step) =>
+											syncDraftFolder(root, config, bytes, signal, step),
+										);
+									} catch (e) {
+										publicationError = `Draft sync failed. ${problem(e)}`;
+									}
+								}
 							},
 							job,
 						);
@@ -199,6 +215,7 @@ export default defineFacet((host) => {
 						job.progress.indexing();
 						await index(root, signal, !previous.last || counters ? job.progress.update : undefined);
 						next.last = new Date().toISOString();
+						next.error = publicationError;
 						delete next.reconnect;
 						delete next.retryAfter;
 						if (config.organize) next.changes = [];
@@ -248,11 +265,18 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, Mailbox, {
+		accepts: { 2: {}, 3: {} },
 		implement: (held) => {
 			const { thing, self } = held;
 			const app = self.get(OneThing, { kind: MicrosoftApp.name });
 			const auth = connection(held);
 			const root = () => rootOf(thing);
+			function draftDir() {
+				const { caller, granted } = held;
+				if (caller.kind !== "person" || !granted.has("compose") || !/^[a-zA-Z0-9_-]+$/.test(caller.person))
+					throw new MailError("Compose access is required.");
+				return join(root(), "drafts", caller.person);
+			}
 			// Use the same exclusion as account settings and refresh, including scheduled refresh.
 			async function exclusive<T>(action: (path: string, config: Account, state: History) => Promise<T>) {
 				if (jobs.has(thing))
@@ -339,6 +363,16 @@ export default defineFacet((host) => {
 			}
 			return {
 				ready: () => constant(true),
+				listDrafts: () =>
+					safe(async () => drafts.list(draftDir(), (await account(root()))?.draftFolder), { drafts: [] }),
+				loadDraft: ({ id }) =>
+					safe(async () => drafts.load(draftDir(), id, (await account(root()))?.draftFolder), { revision: 0 }),
+				saveDraft: ({ id, revision, draft }) =>
+					safe(async () => drafts.save(draftDir(), id, revision, draft, (await account(root()))?.draftFolder), {
+						revision,
+					}),
+				discardDraft: ({ id, revision }) =>
+					safe(async () => drafts.discard(draftDir(), id, revision, (await account(root()))?.draftFolder), {}),
 				status: async (_args, ctx): Promise<Status> => {
 					const config = await account(root());
 					const gmailAccount = config && isGmail(config);
@@ -361,6 +395,7 @@ export default defineFacet((host) => {
 						attempt: state.attempt,
 						error: state.error,
 						organizing: !!config?.organize,
+						draftFolder: config?.draftFolder,
 						trashFolder: config?.organize?.trashFolder ?? "",
 						changes: state.changes ?? [],
 						revision: state.revision ?? 0,
@@ -370,15 +405,50 @@ export default defineFacet((host) => {
 						...(job ? { progress: job.progress.snapshot() } : {}),
 					};
 				},
+				setDrafts: ({ draftFolder }, ctx) =>
+					safe(
+						() =>
+							exclusive(async (path, config) => {
+								if (draftFolder) {
+									draftBox({ ...config, draftFolder });
+									await requireFolder(path, draftFolder);
+									if (!/^[^@\s]+@[^@\s]+$/.test(config.email || config.user))
+										throw new MailError("Set the mailbox email address before enabling draft sync.");
+								}
+								if (draftFolder !== config.draftFolder && config.draftFolder) {
+									for await (const ref of drafts.refs(path))
+										await drafts.modify(ref, (saved) => {
+											const sync = saved.sync!;
+											if (
+												sync.folder === config.draftFolder &&
+												(sync.uploading || sync.retire || sync.discarded)
+											)
+												throw new MailError(
+													"Refresh to finish the previous Drafts operation before changing folders.",
+												);
+											return undefined;
+										});
+								}
+								if (!config.organize && !!config.draftFolder !== !!draftFolder) {
+									await prepare(path, !!draftFolder);
+									await index(path, ctx.abortSignal);
+								}
+								await store(path, "account.json", { ...config, draftFolder: draftFolder || undefined });
+								return {};
+							}),
+						{},
+					),
 				setOrganizing: ({ enabled, trashFolder }, ctx) =>
 					safe(
 						() =>
 							exclusive(async (path, config, state) => {
 								if (!enabled && state.changes?.length)
 									throw new MailError("Sync pending changes before turning organizing off.");
+								if (enabled && trashFolder && config.draftFolder === trashFolder)
+									throw new MailError("Choose different folders for Trash and Drafts.");
 								if (enabled && trashFolder) await requireFolder(path, trashFolder);
 								if (enabled !== !!config.organize) {
-									await prepare(path, enabled);
+									await prepare(path, enabled || !!config.draftFolder);
 									await index(path, ctx.abortSignal);
 								}
 								await store(path, "account.json", {
@@ -399,6 +469,8 @@ export default defineFacet((host) => {
 								if (state.changes?.length || state.error)
 									throw new MailError("Finish syncing the mailbox before moving folders.");
 								const signal = ctx.abortSignal ?? new AbortController().signal;
+								if (config.draftFolder && inside(config.draftFolder, request.from))
+									throw new MailError("Cannot move the configured Drafts folder or its parent.");
 								const to = await authenticated(thing, config, signal, ctx, (bytes) =>
 									changeFolder(path, config, bytes, signal, request),
 								);
@@ -433,11 +505,15 @@ export default defineFacet((host) => {
 							await jobs.get(thing)?.done;
 							const path = root();
 							const old = await account(path);
-							await prepare(path, !!old?.organize);
+							await prepare(path, !!old?.organize || !!old?.draftFolder);
 							const { config, access } = await auth.finish(old, attempt, path, ctx);
 							const secrets = await ctx.get(Secrets, {});
 							try {
-								await store(path, "account.json", { ...config, organize: old?.organize });
+								await store(path, "account.json", {
+									...config,
+									organize: old?.organize,
+									draftFolder: old?.draftFolder,
+								});
 							} catch (e) {
 								await secrets.remove({ thing, token: config.token }, ctx);
 								throw e;
@@ -475,7 +551,7 @@ export default defineFacet((host) => {
 								throw new MailError("Microsoft mailboxes use sign-in, not passwords.");
 							if ((!old && !password) || /[\0\r\n]/.test(password))
 								throw new MailError("Enter a single-line password.");
-							await prepare(path, !!old?.organize);
+							await prepare(path, !!old?.organize || !!old?.draftFolder);
 							const secrets = await ctx.get(Secrets, {});
 							let token = old?.token;
 							if (password) {
@@ -499,7 +575,11 @@ export default defineFacet((host) => {
 								...(old?.google ? { google: old.google } : {}),
 							};
 							try {
-								await store(path, "account.json", { ...config, organize: old?.organize });
+								await store(path, "account.json", {
+									...config,
+									organize: old?.organize,
+									draftFolder: old?.draftFolder,
+								});
 							} catch (e) {
 								if (password) await secrets.remove({ thing, token }, ctx);
 								throw e;
@@ -523,7 +603,28 @@ export default defineFacet((host) => {
 				run: ({ command, args }) =>
 					safe(async () => ({ output: await mail.run(root(), command, args) }), { output: "" }),
 				folders: () => safe(async () => ({ folders: await mail.folders(root()) }), { folders: [] }),
-				list: (args) => safe(() => mail.list(root(), args), { rows: [], total: 0, more: false }),
+				list: (args) =>
+					safe(
+						async () => {
+							const path = root();
+							if (
+								!args.query.trim() &&
+								args.folder &&
+								held.caller.kind === "person" &&
+								held.granted.has("compose") &&
+								args.folder === (await account(path))?.draftFolder
+							) {
+								const local = await drafts.list(draftDir(), args.folder);
+								return mail.list(
+									path,
+									args,
+									local.drafts.flatMap((d) => d.messageIds ?? []),
+								);
+							}
+							return mail.list(path, args);
+						},
+						{ rows: [], total: 0, more: false },
+					),
 				replyReferences: ({ id }) =>
 					safe(async () => ({ references: await mail.replyReferences(root(), id) }), { references: [] }),
 				openMail: ({ id, thread }) =>

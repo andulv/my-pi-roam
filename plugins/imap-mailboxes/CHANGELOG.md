@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+Add opt-in draft sync alongside the Trash settings. On ordinary refresh mbsync publishes new and edited drafts to the configured IMAP folder, confirms replacements before retiring prior revisions and keeps an editable working copy on Pi. Synced drafts are visible to mailbox readers. Keep unsupported external drafts read-only and warn on conflicting changes. Gmail remains local-only for drafts. No SMTP or sending.
+
+Save private drafts on Pi for human Editors and Admins. Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent changes. Local saves work during mail sync, without enabling Organizing. Provider drafts remain read-only in the composer. No agent drafting or sending yet.
+
 Read HTML with original styles, layout, links and embedded images in a scriptless sandbox. Compact viewing controls share the reply row. External HTTPS images and styles load only on request for that view. HTML attachment previews remain offline.
 
 Reply to a selection or edit the whole simplified quote. Retain emphasis, links and data tables, strip layout tables and hidden preview text, and render dividers as lines rather than editor-sized boxes. Forward keeps the original visible and locked below the note until **Edit forwarded message** is chosen.
 
-Preview **New mail**, **Reply**, **Reply all** and **Forward**. Edit directly in the reader, or right-click a message in the list to compose in a separate session tab. Includes address suggestions from Notmuch, Cc/Bcc, basic rich text and the formatted original message in the editor. Edits live only in the page; no draft saving, attachment forwarding or sending yet.
+Add **New mail**, **Reply**, **Reply all** and **Forward**. Edit directly in the reader, or right-click a message in the list to compose in a separate session tab. Includes address suggestions from Notmuch, Cc/Bcc, basic rich text and the formatted original message in the editor. Attachments are not forwarded yet.
 
 Connect Gmail through a registered Google app or a Google app password. Both methods use read-only IMAP by default. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. Enable organizing after the first sync to create folders and subfolders, mark mail read, move messages, use Trash and move folders. Gmail message moves use native IMAP MOVE rather than uploading another copy and flagging the original for deletion. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
 

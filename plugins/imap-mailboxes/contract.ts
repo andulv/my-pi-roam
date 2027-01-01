@@ -78,6 +78,7 @@ export const Summary = obj({
 	error: str(),
 });
 const Status = obj({
+	draftFolder: opt(str()),
 	syncSoon: opt(bool()),
 	organizing: bool(),
 	trashFolder: str(),
@@ -147,7 +148,16 @@ export const MicrosoftApp = mailPlugin.thing("microsoft", {
 		},
 	},
 });
-export const Mailbox = mailPlugin.thing("mailbox", {
+const management = [
+	"organize",
+	"setOrganizing",
+	"configure",
+	"refresh",
+	"googleRegistrations",
+	"startSignIn",
+	"finishSignIn",
+] as const;
+const MailboxV2 = mailPlugin.thing("mailbox", {
 	version: 2,
 	make: { atLeast: admin },
 	state: { ready: bool() },
@@ -213,16 +223,64 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			label: messages.message("manage"),
 			atLeast: admin,
 			for: "people",
-			gives: [
-				"organize",
-				"setOrganizing",
-				"configure",
-				"refresh",
-				"googleRegistrations",
-				"startSignIn",
-				"finishSignIn",
-			],
+			gives: management,
 		},
 	},
 });
+// A working copy may have incomplete addresses. Locked forwards keep the original letter intact.
+export const Draft = obj({
+	mode: oneOf("new", "reply", "replyAll", "forward"),
+	from: str(),
+	to: arr(str()),
+	cc: arr(str()),
+	bcc: arr(str()),
+	subject: str(),
+	inReplyTo: opt(str()),
+	references: opt(arr(str())),
+	body: opt(str()),
+	forwarded: opt(Letter),
+	omittedFiles: opt(int({ min: 0 })),
+});
+export type Draft = Static<typeof Draft>;
+const id = str({ max: 36 });
+const revision = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
+const DraftState = oneOf("pending", "synced", "conflict", "paused");
+export type DraftState = Static<typeof DraftState>;
+const DraftRow = obj({
+	id,
+	revision,
+	state: opt(DraftState),
+	messageIds: opt(arr(str())),
+	updated: int(),
+	subject: str(),
+	to: arr(str()),
+});
+export type DraftRow = Static<typeof DraftRow>;
+const MailboxV3 = MailboxV2.evolve(
+	(e) =>
+		e
+			.addMethod("listDrafts", obj({}), obj({ drafts: arr(DraftRow), error: str() }))
+			.addMethod(
+				"loadDraft",
+				obj({ id }),
+				obj({ draft: opt(Draft), revision, state: opt(DraftState), error: str() }),
+			)
+			.addMethod(
+				"saveDraft",
+				obj({ id, revision, draft: Draft }),
+				obj({ revision, state: opt(DraftState), error: str() }),
+			)
+			.addMethod("discardDraft", obj({ id, revision }), obj({ error: str() }))
+			.addTick("compose", {
+				label: messages.message("composeMail"),
+				gives: ["read", "listDrafts", "loadDraft", "saveDraft", "discardDraft"],
+			})
+			.changeTick("manage", { gives: [...management, "compose"] }),
+	{ for: { compose: "people" }, atLeast: { compose: editor } },
+);
+export const Mailbox = MailboxV3.evolve((e) =>
+	e
+		.addMethod("setDrafts", obj({ draftFolder: str({ max: 1024 }) }), obj({ error: str() }))
+		.changeTick("manage", { gives: [...management, "compose", "setDrafts"] }),
+);
 export const MailboxId = str<IdOf<typeof Mailbox>>();

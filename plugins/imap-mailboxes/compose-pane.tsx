@@ -1,4 +1,4 @@
-import type { IdOf, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ThingId } from "@earendil-works/pi-roam/v1";
 import {
 	EditSquareIcon,
 	plugin,
@@ -9,40 +9,47 @@ import {
 	usePageSlot,
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { type SideTabNameProps, sidePart, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { type ComposeMode, prepareCompose } from "./compose-model.ts";
-import { Composer, type ComposerProps, type Draft, quoteMessage } from "./composer.tsx";
-import { type Letter, Mailbox } from "./contract.ts";
+import { quoteMessage } from "./composer.tsx";
+import { type Draft, type Letter, Mailbox } from "./contract.ts";
+import { type Account, changes, copies, DraftEditor, failed, reference } from "./draft-edit.tsx";
 import s from "./mail.module.css";
 import { messages } from "./messages.ts";
 import type { Held } from "./web.tsx";
 
-type Account = { workspace: WorkspaceId; thing: IdOf<typeof Mailbox> };
 const mail = plugin("catherder.imap-mailboxes");
 const pane = mail.sidePart<string | undefined>("compose");
-// Volatile, not a stored slot: only a random tab key can reach the URL or layout.
-const drafts = mail.pageSlot<(Account & { draft: Draft }) | undefined>("compose-preview", { initial: undefined });
 const route: RouteShape<string | undefined> = {
 	parse: ([key, ...inner]) =>
 		!key || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key) ? { value: key, inner } : undefined,
 	format: (key) => (key ? [key] : []),
 };
 type Target = { id: string; thread: boolean };
-type Open = (mode: ComposeMode, source?: Letter | Target, inReader?: (token: string) => void) => void;
-const OpenCompose = createContext<{ open: Open; scope: string } | undefined>(undefined);
+type Open = (mode: ComposeMode, source?: Letter | Target, inReader?: string) => void;
+const OpenCompose = createContext<{ open: Open; scope: string; resume: (id: string) => void } | undefined>(undefined);
 export function useCompose() {
 	return useContext(OpenCompose)?.open;
+}
+
+export function useDrafts(thing: ThingId) {
+	const ctx = useContext(OpenCompose);
+	const [stamp] = usePageSlot(changes, thing);
+	return { stamp, open: (id: string) => ctx?.resume(id) };
 }
 
 // Keep an in-place edit with its reader when browsing another row or tab.
 // A detached message and a list preview of it are distinct readers.
 const inline = mail.pageSlot<string | undefined>("reader-edit", { initial: undefined });
+const sourceReader = mail.pageSlot<string | undefined>("draft-source", { initial: undefined });
 export function useReaderCompose(id: string, threads: boolean) {
 	const ctx = useContext(OpenCompose);
-	const [token, show] = usePageSlot(inline, JSON.stringify([ctx?.scope, id, threads]));
+	const key = JSON.stringify([ctx?.scope, id, threads]);
+	const [token, show] = usePageSlot(inline, key);
 	return {
-		edit: ctx ? (mode: ComposeMode, m: Letter) => ctx.open(mode, m, show) : undefined,
+		edit: ctx ? (mode: ComposeMode, m: Letter) => ctx.open(mode, m, key) : undefined,
 		editor: token ? <ComposePane key={token} token={token} back={() => show(undefined)} /> : null,
 	};
 }
@@ -58,10 +65,25 @@ export function ComposeHost({
 		side = useSessionSide();
 	const [local, show] = useState<string>();
 	const { run, pending, error } = useAction(held);
+	const [unsaved] = usePageSlot(failed, thing);
+	function resume(id: string) {
+		if (!held.can.compose) return;
+		// Transfer an inline reply to its own pane rather than leaving a
+		// second editor with a stale document and independent undo history.
+		const reader = slotOf(host, sourceReader, id).read();
+		if (reader) {
+			const edit = slotOf(host, inline, reader);
+			if (edit.read() === id) edit.remove();
+			slotOf(host, sourceReader, id).remove();
+		}
+		if (!slotOf(host, copies, id).read()) slotOf(host, reference, id).set({ workspace, thing });
+		if (side) side.open(pane, id);
+		else show(id);
+	}
 	const scope = JSON.stringify([workspace, thing, side?.area, detached]);
-	async function open(mode: ComposeMode, source?: Letter | Target, inReader?: (token: string) => void) {
+	async function open(mode: ComposeMode, source?: Letter | Target, inReader?: string) {
 		const read = held.can.read;
-		if (!read || pending) return;
+		if (!read || !held.can.compose || pending) return;
 		const r = await run(async (ctx) => {
 			// A list action targets the clicked row, never the current preview.
 			// Threads come back newest first, as in the reader.
@@ -92,18 +114,30 @@ export function ComposeHost({
 			forwarded: mode === "forward" ? message : undefined,
 			omittedFiles: message?.files.length,
 		};
-		slotOf(host, drafts, key).set({ workspace, thing, draft });
-		if (inReader) inReader(key);
-		else if (side) side.open(pane, key);
-		else show(key);
+		slotOf(host, copies, key).set({ workspace, thing, draft, revision: 0 });
+		if (inReader) {
+			slotOf(host, sourceReader, key).set(inReader);
+			slotOf(host, inline, inReader).set(key);
+		} else resume(key);
 	}
 	return (
-		<OpenCompose.Provider value={{ open, scope }}>
+		<OpenCompose.Provider value={held.can.compose ? { open, scope, resume } : undefined}>
 			{error && (
 				<div className={s.failure} role="alert">
 					{error}
 				</div>
 			)}
+			{held.can.compose &&
+				unsaved
+					.filter((id) => id !== local)
+					.map((id) => (
+						<div key={id} className={s.failure}>
+							Draft not saved.{" "}
+							<button type="button" onClick={() => resume(id)}>
+								Reopen unsaved draft
+							</button>
+						</div>
+					))}
 			<div style={{ display: local ? "none" : "contents" }}>{children}</div>
 			{local && <ComposePane token={local} back={() => show(undefined)} />}
 		</OpenCompose.Provider>
@@ -123,7 +157,7 @@ export const composePart = sidePart({
 	component: ({ route }) => <ComposePane key={route.value} token={route.value} />,
 });
 function ComposeName({ value, onName }: SideTabNameProps<string | undefined>) {
-	const [item] = usePageSlot(drafts, value);
+	const [item] = usePageSlot(copies, value);
 	if (!item) return null;
 	return <Title {...item} onName={onName} />;
 }
@@ -134,7 +168,7 @@ function Title({
 	onName,
 }: Account & { draft: Draft; onName: (name: string | undefined) => void }) {
 	const hold = useThing(Mailbox, workspace, thing, ["ready"]);
-	const allowed = hold.kind === "ready" && !!hold.held.can.read && hold.held.data.ready;
+	const allowed = hold.kind === "ready" && !!hold.held.can.compose && hold.held.data.ready;
 	useEffect(
 		() => onName(allowed ? draft.subject.trim().slice(0, 160) || undefined : undefined),
 		[allowed, draft.subject, onName],
@@ -142,30 +176,41 @@ function Title({
 	return null;
 }
 function ComposePane({ token, back }: { token: string | undefined; back?: () => void }) {
-	const [item, set] = usePageSlot(drafts, token);
-	if (!item || !token)
-		return <p className={s.hint}>This unsaved message is no longer available. Start a new one from Mail.</p>;
+	const [item] = usePageSlot(copies, token);
+	const [ref] = usePageSlot(reference, token);
+	const tabs = useSessionTabs();
+	const account = item ?? ref;
+	if (!token || !account)
+		return (
+			<p className={s.hint}>
+				Draft no longer available.{" "}
+				{back && (
+					<button type="button" onClick={back}>
+						Back to mail
+					</button>
+				)}
+			</p>
+		);
+	function close() {
+		if (back) return back();
+		const tab = tabs?.views.find((v) => v.pane === `side:${pane.part}/${token}`);
+		if (tab) tabs?.close([tab.pane]);
+	}
 	return (
 		<GrantedComposer
-			{...item}
-			update={(patch) =>
-				set((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : undefined))
-			}
-			back={
-				back
-					? () => {
-							set(undefined);
-							back();
-						}
-					: undefined
-			}
+			key={token}
+			workspace={account.workspace}
+			thing={account.thing}
+			id={token}
+			back={back}
+			close={close}
 		/>
 	);
 }
-function GrantedComposer({ workspace, thing, ...props }: Account & Omit<ComposerProps, "held">) {
-	const hold = useThing(Mailbox, workspace, thing, ["ready"]);
+function GrantedComposer(props: Account & { id: string; back?: (() => void) | undefined; close: () => void }) {
+	const hold = useThing(Mailbox, props.workspace, props.thing, ["ready"]);
 	if (hold.kind === "loading") return <p className={s.hint}>Opening…</p>;
-	if (hold.kind !== "ready" || !hold.held.data.ready || !hold.held.can.read)
+	if (hold.kind !== "ready" || !hold.held.data.ready || !hold.held.can.compose)
 		return <p className={s.hint}>Mailbox unavailable.</p>;
-	return <Composer {...props} held={hold.held} />;
+	return <DraftEditor {...props} held={hold.held} />;
 }

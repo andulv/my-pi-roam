@@ -16,15 +16,18 @@ import { useDivider } from "./layout.tsx";
 import s from "./mail.module.css";
 import type { MailDrag } from "./mail-drag.ts";
 
+// null is the local Drafts view, not an IMAP name (even the empty string means All mail).
+export type FolderChoice = string | null;
 type Folders = {
 	actions: FolderActions;
 	drag: MailDrag;
 	folders: Folder[];
-	folder: string | undefined;
-	choose: (name: string) => void;
+	folder: FolderChoice | undefined;
+	virtualDraftCount: number;
+	choose: (name: FolderChoice) => void;
 	newFolder?: ReactNode;
 };
-function folderRows(folders: Folder[], expanded: readonly string[]) {
+function folderRows(folders: Folder[], expanded: readonly string[], virtualDraftCount: number) {
 	const names = new Set(folders.map((f) => f.name));
 	const children = new Map<string, Folder[]>();
 	for (const f of folders) {
@@ -43,7 +46,7 @@ function folderRows(folders: Folder[], expanded: readonly string[]) {
 	}
 	const rows = [
 		{
-			folder: { name: "", unread: 0, total: 0 },
+			folder: { name: "" as FolderChoice, unread: 0, total: 0 },
 			text: "All mail",
 			depth: 0,
 			parent: "",
@@ -51,6 +54,8 @@ function folderRows(folders: Folder[], expanded: readonly string[]) {
 			folded: false,
 		},
 	];
+	if (virtualDraftCount)
+		rows.push({ ...rows[0], folder: { name: null, unread: 0, total: virtualDraftCount }, text: "Drafts" });
 	function visit(parent: string, depth: number) {
 		for (const f of children.get(parent) ?? []) {
 			const branch = children.has(f.name);
@@ -73,20 +78,21 @@ export function FolderList({
 	actions,
 	folders,
 	folder,
+	virtualDraftCount,
 	choose,
 	newFolder,
 	drag,
 	id,
 	commit = choose,
-}: Folders & { id?: string; commit?: (name: string) => void }) {
+}: Folders & { id?: string; commit?: (name: FolderChoice) => void }) {
 	const { expanded, expand, drag: folderDrag } = actions;
-	const { rows, branches } = folderRows(folders, expanded);
+	const { rows, branches } = folderRows(folders, expanded, virtualDraftCount);
 	const canFold = rows.some((row) => row.branch && !row.folded);
 	const foldLabel = canFold ? "Collapse all folders" : "Expand all folders";
-	const buttons = useRef(new Map<string, HTMLButtonElement>());
+	const buttons = useRef(new Map<FolderChoice, HTMLButtonElement>());
 
 	const hiddenBy = rows.find((r) => r.folded && folder?.startsWith(`${r.folder.name}/`));
-	const current = hiddenBy?.folder.name ?? folder ?? "";
+	const current = hiddenBy?.folder.name ?? folder;
 	const tabStop = rows.some((r) => r.folder.name === current) ? current : "";
 	function toggle(name: string) {
 		expand((old) => (old.includes(name) ? old.filter((item) => item !== name) : [...old, name]));
@@ -108,7 +114,7 @@ export function FolderList({
 			parent,
 			folder: { name },
 		} = rows[i];
-		let next: string | undefined;
+		let next: FolderChoice | undefined;
 		switch (e.key) {
 			case "ArrowUp":
 				next = rows[i - 1]?.folder.name;
@@ -123,11 +129,11 @@ export function FolderList({
 				next = rows.at(-1)?.folder.name;
 				break;
 			case "ArrowRight":
-				if (folded) toggle(name);
+				if (folded && name) toggle(name);
 				else if (branch) next = rows[i + 1].folder.name;
 				break;
 			case "ArrowLeft":
-				if (branch && !folded) toggle(name);
+				if (branch && !folded && name) toggle(name);
 				else if (parent) next = parent;
 				break;
 			default:
@@ -137,7 +143,7 @@ export function FolderList({
 		e.stopPropagation();
 		// Folder selection follows arrow navigation, including when a mouse
 		// disclosure click left focus on an unselected parent.
-		const active = next ?? name;
+		const active = next === undefined ? name : next;
 		if (active !== folder) choose(active);
 		buttons.current.get(active)?.focus();
 	}
@@ -173,18 +179,23 @@ export function FolderList({
 			)}
 			{rows.map((row, i) => {
 				const { folder: f, text, depth, branch, folded } = row;
-				const label = f.name ? `${f.name} · ${f.unread} unread · ${f.total} total` : "All mail";
+				const local = f.name === null;
+				const label = local
+					? `Drafts · ${f.total} saved on Pi`
+					: f.name
+						? `${f.name} · ${f.unread} unread · ${f.total} total`
+						: "All mail";
 				const disclosure = `${folded ? "Expand" : "Collapse"} ${f.name}`;
-				const movable = folderDrag.enabled && !protectedFolder(f.name, actions.trash);
+				const movable = folderDrag.enabled && f.name !== null && !protectedFolder(f.name, actions.trash);
 				const item = (
 					<div
-						key={f.name}
+						key={f.name ?? "Drafts"}
 						className={s.folderRow}
 						data-current={f.name === folder}
 						data-ancestor={row === hiddenBy}
 						style={depth ? { paddingInlineStart: `min(${depth * 16}px, 35%)` } : undefined}
-						{...drag.target(f.name)}
-						{...actions.drop(f.name)}
+						{...(f.name !== null && drag.target(f.name))}
+						{...(f.name !== null && actions.drop(f.name))}
 					>
 						{branch && (
 							<button
@@ -195,7 +206,7 @@ export function FolderList({
 								aria-expanded={!folded}
 								tabIndex={-1}
 								onClick={() => {
-									toggle(f.name);
+									if (f.name) toggle(f.name);
 									buttons.current.get(f.name)?.focus({ preventScroll: true });
 								}}
 							>
@@ -218,7 +229,7 @@ export function FolderList({
 							}
 							draggable={movable}
 							onDragStart={(e) => {
-								if (movable) folderDrag.start(e, f.name, `Move ${text}`);
+								if (movable && f.name) folderDrag.start(e, f.name, `Move ${text}`);
 								else e.preventDefault();
 							}}
 							onDragEnd={folderDrag.end}
@@ -227,7 +238,8 @@ export function FolderList({
 							aria-label={label}
 							title={label}
 						>
-							<span>{!f.name && folderDrag.value ? "Mailbox root" : text}</span>
+							<span>{f.name === "" && folderDrag.value ? "Mailbox root" : text}</span>
+							{local && <span className={s.folderCounts}>{f.total} on Pi</span>}
 							{f.name && (
 								<span className={s.folderCounts}>
 									{f.unread > 0 && (
@@ -288,7 +300,7 @@ export function useFolderSidebar(thing: ThingId) {
 }
 export function FolderControls({ sidebar, ...list }: Folders & { sidebar: ReturnType<typeof useFolderSidebar> }) {
 	const popup = usePopup();
-	const current = list.folder || "All mail";
+	const current = list.folder === null ? "Drafts" : list.folder || "All mail";
 	const panel = useRef<HTMLDivElement>(null);
 	const dragging = !!list.drag.ids;
 	const openedForDrop = useRef(false);

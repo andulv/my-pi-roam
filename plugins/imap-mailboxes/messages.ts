@@ -13,6 +13,7 @@ export const messages = mailPlugin.messages({
 		view: "Mail",
 		read: "Read mail",
 		organize: "Organize mail",
+		composeMail: "Compose mail",
 		manage: "Manage account",
 	},
 	de: {
@@ -28,6 +29,7 @@ export const messages = mailPlugin.messages({
 		view: "Mail",
 		read: "E-Mails lesen",
 		organize: "E-Mails organisieren",
+		composeMail: "E-Mails verfassen",
 		manage: "Konto verwalten",
 	},
 });
