@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+FOLDER = Path.home() / '.config/pi/plugins'
 
 
 def cli(*args):
@@ -61,6 +62,29 @@ def prepare_dependencies(folder, apply):
                        cwd=folder, check=True)
 
 
+def link_plugins(rows, installed, apply):
+    """Link plugins whose bare folder name decides their order; a plugin source would load them as dir-<name>-<hash>."""
+    missing = []
+    for p in rows:
+        folder = Path(source_spec(p['name'], p['source'])[0])
+        link = FOLDER / folder.name
+        if p['name'] in installed:
+            raise SystemExit(f"{p['name']}: remove its plugin source first; it must be linked from {FOLDER}")
+        if link.resolve() == folder and link.exists():
+            continue
+        if link.exists() or link.is_symlink():
+            raise SystemExit(f'{link}: already exists; review it first')
+        missing.append((link, folder))
+    for link, folder in missing:
+        print(f'Link: {link} -> {folder}', flush=True)
+        if apply:
+            FOLDER.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(folder)
+    if apply and missing:
+        subprocess.run(['pi-roam', 'apply'], check=True)
+    return bool(missing)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true', help='install missing plugins and enable them')
@@ -71,7 +95,10 @@ def main():
         print(f"Warning: Pi Roam {version}; setup recorded on {manifest['version']}")
     wanted = {p['name']: source_spec(p['name'], p['source']) for p in manifest['plugins']
               if p['enabled'] and p['source']['layer'] == 'app'}
-    installed, live = sources(), plugins()
+    linked = [p for p in manifest['plugins'] if p['enabled'] and p['source']['layer'] == 'folder']
+    installed = sources()
+    unlinked = link_plugins(linked, installed, apply)
+    live = plugins()
     missing = set()
     for name, (spec, expected) in wanted.items():
         if name in installed:
@@ -95,22 +122,24 @@ def main():
             check_source(name, installed[name], expected)
             if name in live and not enabled(live[name]):
                 disabled.append(name)
+    disabled += [p['name'] for p in linked if p['name'] in live and not enabled(live[p['name']])]
     if disabled:
         print('Enable:', ', '.join(disabled), flush=True)
         if apply:
             subprocess.run(['pi-roam', 'plugin', 'on', *disabled, '--only'], check=True)
             live = plugins()
-    if not apply and (missing or disabled):
+    if not apply and (missing or unlinked or disabled):
         print('Preview only. Run with --apply to install, enable and verify.')
         return
     failures = []
-    for name in wanted:
+    names = [*wanted, *(p['name'] for p in linked)]
+    for name in names:
         p = live.get(name)
-        if name not in installed or not p or not enabled(p) or p['state'] != 'loaded':
+        if (name in wanted and name not in installed) or not p or not enabled(p) or p['state'] != 'loaded':
             failures.append(f"{name}: {p['state'] if p else 'missing'}")
     if failures:
         raise SystemExit('Not ready:\n' + '\n'.join(failures))
-    print(f'Verified {len(wanted)} plugins: installed, enabled and loaded.')
+    print(f'Verified {len(names)} plugins: installed, enabled and loaded.')
 
 
 if __name__ == '__main__':

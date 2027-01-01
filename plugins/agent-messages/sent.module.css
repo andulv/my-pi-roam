@@ -1,0 +1,20 @@
+/* An agent's words, as Chat Bylines tints its replies, marked as going out to another session. */
+.sent > :first-child {
+	padding: 6px 10px 4px;
+	gap: 2px;
+	border-inline-start: 3px solid color-mix(in srgb, #159c8c 55%, transparent);
+	background: color-mix(in srgb, #159c8c 9%, var(--semantic-color-background-canvas));
+	--semantic-typography-prose-primary-font-size: 0.9375rem;
+	--semantic-typography-prose-primary-line-height: 1.4;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.sent a[href] {
+	color: inherit;
+}
+.time {
+	align-self: flex-end;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}

@@ -2,6 +2,16 @@
   "version": "1.12.0",
   "plugins": [
     {
+      "name": "catherder.agent-messages",
+      "enabled": true,
+      "source": {
+        "layer": "folder",
+        "kind": "dir",
+        "path": "plugins/agent-messages",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.chat-bylines",
       "enabled": true,
       "source": {

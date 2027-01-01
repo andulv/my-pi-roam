@@ -23,6 +23,12 @@ for s in cli('plugin','sources')['sources']:
         info.update(package=a['name'], version=a['version'])
     for name in s['plugins']:
         sources[name] = info
+# Plugins linked from this checkout into the owner's plugins folder (their folder name decides their order).
+for link in sorted((Path.home()/'.config/pi/plugins').glob('*')):
+    path = link.resolve()
+    if path.parent == root/'plugins' and (path/'plugin.json').is_file():
+        meta = json.loads((path/'plugin.json').read_text())
+        sources[meta['name']] = dict(layer='folder', kind='dir', path=str(path.relative_to(root)), version=meta.get('version'))
 plugins = []
 for p in cli('plugin', 'list')['plugins']:
     if p['origin'] == 'earendil':
