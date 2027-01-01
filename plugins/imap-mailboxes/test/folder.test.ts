@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,42 +9,20 @@ import { changeFolder, interruptedMove } from "../folder-server.ts";
 import { folders } from "../index.ts";
 import { createFolder } from "../organize.ts";
 import { index, prepare } from "../sync.ts";
+import { localhost } from "./localhost.ts";
 
 it("renames a Maildir tree over verified IMAPS; protects folders and reconciles a lost reply without replay", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "mail-rename-"));
-	const key = join(root, "key.pem"),
-		cert = join(root, "cert.pem");
 	t.after(() => rm(root, { recursive: true, force: true }));
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-nodes",
-			"-keyout",
-			key,
-			"-out",
-			cert,
-			"-days",
-			"1",
-			"-subj",
-			"/CN=localhost",
-			"-addext",
-			"subjectAltName=DNS:localhost",
-		],
-		{ stdio: "ignore" },
-	);
+	const { tls } = await localhost(root);
 	const previous = getCACertificates();
 	t.after(() => setDefaultCACertificates(previous));
-	const pem = await readFile(cert);
-	setDefaultCACertificates([pem]);
+	setDefaultCACertificates([tls.cert]);
 	let paths = ["INBOX", "Trash", "Work", "Work.Receipts", "Books", "Boxes.Work"];
 	const renames: string[][] = [];
 	let mode: "ok" | "lost" | "refused" = "refused";
 	let validity = 101;
-	const server = createServer({ key: await readFile(key), cert: pem }, (socket) => {
+	const server = createServer(tls, (socket) => {
 		socket.setTimeout(4000, () => socket.destroy());
 		const send = (line: string) => socket.write(`${line}\r\n`);
 		const caps = "IMAP4rev1 NAMESPACE";

@@ -40,6 +40,14 @@ it("lets authorized agents and people take turns on shared drafts but never on p
 	await until(me.state, ({ kind }) => kind === "live" && !!me.setAgentDrafts, within("admin", ctx));
 	await until(editor.state, ({ kind }) => kind === "live" && !!editor.saveDraft, within("editor", ctx));
 	assert.equal(me.agentGetDraft, undefined);
+	assert.ok(me.sendDraft);
+	assert.ok(me.setSending);
+	for (const actor of [editor, writer, viewer]) {
+		assert.equal(actor.sendDraft, undefined);
+		assert.equal(actor.retryFiling, undefined);
+		assert.equal(actor.testSending, undefined);
+		assert.equal(actor.setSending, undefined);
+	}
 	assert.equal(editor.setAgentDrafts, undefined);
 	assert.equal(viewer.agentListDrafts, undefined);
 	assert.equal(viewer.agentCreateDraft, undefined);
@@ -90,6 +98,7 @@ it("lets authorized agents and people take turns on shared drafts but never on p
 	assert.equal((await me.saveDraft!({ id, revision: 0, draft }, ctx)).error, "");
 	assert.ok((await me.shareDraft!({ id, revision: 1, shared: true }, ctx)).error);
 	assert.equal((await me.setAgentDrafts!({ enabled: true }, ctx)).error, "");
+	assert.equal((await me.sendDraft!({ id, revision: 1 }, ctx)).outcome, "rejected");
 	assert.equal((await me.status!({}, ctx)).agentDrafts, true);
 	assert.equal((await me.status!({}, ctx)).organizing, false);
 	assert.deepEqual((await writer.agentListDrafts!({}, ctx)).drafts, []);

@@ -12,6 +12,7 @@ import {
 	closePanes,
 	groupOf,
 	keepPane,
+	openPane,
 	openPending,
 	type Pane,
 	type PaneId,
@@ -22,12 +23,12 @@ import {
 import { type ReactNode, useCallback } from "react";
 import { filename, OpenAttachment, type Parts, Preview } from "./attachments.tsx";
 import { ComposeHost } from "./compose-pane.tsx";
-import { type Account, DraftEditor, type useMailboxStatus } from "./draft-edit.tsx";
+import { DraftEditor } from "./draft-edit.tsx";
 import s from "./mail.module.css";
 import { MailIcon } from "./mail-icon.tsx";
 import { messages } from "./messages.ts";
 import { Detail } from "./reader.tsx";
-import type { Held } from "./web.tsx";
+import type { MailView } from "./web.tsx";
 
 export type OpenMessage = (id: string, threads: boolean, subject: string) => void;
 type Tab =
@@ -44,26 +45,22 @@ const layout = plugin("catherder.imap-mailboxes").pageSlot<{ tree: PaneNode; foc
 );
 
 export function MailLayout({
-	held,
-	workspace,
-	thing,
-	status,
 	poll,
 	children,
-}: Account &
-	Pick<ReturnType<typeof useMailboxStatus>, "status" | "poll"> & {
-		held: Held;
-		children: (open: OpenMessage) => ReactNode;
-	}) {
+	...mailbox
+}: MailView & { poll: () => Promise<void>; children: (open: OpenMessage) => ReactNode }) {
+	const { held, workspace, thing, status } = mailbox;
 	const [{ tree, tabs, focused }, set] = usePageSlot(layout, JSON.stringify([workspace, thing]));
 	const narrow = useNarrowViewport();
 	const { t } = useMessages(messages);
 	function open(tab: Tab) {
 		set((old) => {
 			const { pane } = tab;
-			// New tabs join Mail's group. Existing tabs activate wherever the person moved them.
-			const group = groupOf(old.tree, main)!.paneGroup;
-			const tree = keepPane(openPending(old.tree, pane, group).tree, pane);
+			// Use an existing split for reading, but never create one just by opening mail.
+			const tree =
+				tab.kind === "message" && old.tree.kind === "split"
+					? openPane(old.tree, pane, main)
+					: keepPane(openPending(old.tree, pane, groupOf(old.tree, main)!.paneGroup).tree, pane);
 			const tabs = old.tabs.filter((t) => t.pane !== pane);
 			return { tree, focused: pane, tabs: [...tabs, tab] };
 		});
@@ -145,13 +142,13 @@ export function MailLayout({
 				icon: EditSquareIcon,
 				closable: true,
 				keepMounted: true,
-				content: <DraftEditor {...{ held, thing, workspace, rename }} id={pane} close={() => close([pane])} />,
+				content: <DraftEditor {...mailbox} rename={rename} id={pane} close={() => close([pane])} />,
 			});
 		}
 	}
 	return (
 		<div className={s.layout} data-single={panes.length === 1 || undefined}>
-			<ComposeHost {...{ held, thing, workspace }} show={draft}>
+			<ComposeHost {...mailbox} show={draft}>
 				<OpenAttachment.Provider value={narrow ? undefined : attachment}>
 					<PaneLayout
 						panes={panes}

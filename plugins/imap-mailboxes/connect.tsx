@@ -1,12 +1,13 @@
 import { PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { type Action, ChevronRightIcon, useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Folder, Mailbox, type Status } from "./contract.ts";
 import { draftFolder } from "./draft-list.tsx";
 import s from "./mail.module.css";
 import { Callback } from "./registration.tsx";
+import { providerFiles, smtpHosts } from "./sending.ts";
 import type { Held } from "./web.tsx";
 
 function OpenRegistration({ app }: { app: ThingId }) {
@@ -29,6 +30,47 @@ function OpenRegistration({ app }: { app: ThingId }) {
 		</>
 	);
 }
+
+function MicrosoftSignIn({
+	held,
+	thing,
+	action,
+	fields: { user, email, minutes },
+	smtp,
+	label,
+	finish,
+}: {
+	held: Held;
+	thing: ThingId;
+	action: Action;
+	fields: Pick<Status, "user" | "email" | "minutes">;
+	smtp: boolean;
+	label: string;
+	finish: (error: string) => void;
+}) {
+	const manage = held.can.manage!;
+	return (
+		<SignInResume value="started-here">
+			<SignInForm
+				key={JSON.stringify([user, email, minutes, smtp])}
+				name="Microsoft"
+				methods={["oauth"]}
+				label={label}
+				flow={flowOf(Mailbox)}
+				forThing={{
+					thing,
+					target: smtp ? "microsoft-smtp" : "microsoft",
+					start: (method, ctx) => manage.startSignIn({ user, email, minutes, method, ...(smtp && { smtp }) }, ctx),
+				}}
+				onDone={async (attempt) => {
+					const r = await action.run((ctx) => manage.finishSignIn({ attempt }, ctx));
+					if (r.kind === "done") finish(r.value.error);
+				}}
+			/>
+		</SignInResume>
+	);
+}
+
 export function MicrosoftConnection({
 	held,
 	thing,
@@ -60,12 +102,7 @@ export function MicrosoftConnection({
 	};
 	return (
 		<>
-			{!status.microsoft && (
-				<p>
-					Use the account that owns the mailbox, not necessarily the administrator who registered the app. Keep
-					this page open until sign-in finishes.
-				</p>
-			)}
+			{!status.microsoft && <p>Sign in with the account that owns this mailbox.</p>}
 			<label>
 				Microsoft sign-in address
 				<input
@@ -109,8 +146,9 @@ export function MicrosoftConnection({
 					}}
 				/>
 			</label>
-			{status.microsoft && (
+			{status.microsoft && (fields.email !== (status.email ?? "") || minutes !== status.minutes) && (
 				<button
+					className={s.primary}
 					type="button"
 					disabled={!valid || action.pending || !!status.phase}
 					onClick={async () => {
@@ -123,38 +161,23 @@ export function MicrosoftConnection({
 					Save changes
 				</button>
 			)}
-			<p>
-				Microsoft grants full IMAP access. Mail only downloads messages and flags unless an administrator enables
-				organizing or draft sync. It never sends mail.
-			</p>
-			<details open={location.hostname === "127.0.0.1"}>
-				<summary>Check the Web redirect URI</summary>
-				<Callback />
-				<small>
-					The address must exactly match the Web redirect in Microsoft Entra. localhost and 127.0.0.1 are
-					different.
-				</small>
-			</details>
+			{!status.microsoft && (
+				<details open={location.hostname === "127.0.0.1"}>
+					<summary>Web redirect URI</summary>
+					<Callback />
+					<small>
+						The address must exactly match the Web redirect in Microsoft Entra. localhost and 127.0.0.1 are
+						different.
+					</small>
+				</details>
+			)}
 			{status.phase && <small>Wait for the current sync to finish before saving account changes.</small>}
 			{valid ? (
-				<SignInResume value="started-here">
-					<SignInForm
-						key={JSON.stringify(fields)}
-						name="Microsoft"
-						methods={["oauth"]}
-						label={status.microsoft ? "Reconnect with Microsoft" : "Sign in with Microsoft"}
-						flow={flowOf(Mailbox)}
-						forThing={{
-							thing,
-							target: "microsoft",
-							start: (method, ctx) => manage.startSignIn({ ...fields, method }, ctx),
-						}}
-						onDone={async (attempt) => {
-							const r = await action.run((ctx) => manage.finishSignIn({ attempt }, ctx));
-							if (r.kind === "done") finish(r.value.error);
-						}}
-					/>
-				</SignInResume>
+				<MicrosoftSignIn
+					{...{ held, thing, action, fields, finish }}
+					smtp={!!status.sending}
+					label={status.microsoft ? "Reconnect with Microsoft" : "Sign in with Microsoft"}
+				/>
 			) : (
 				<small>
 					{!user.trim()
@@ -178,17 +201,74 @@ export function MicrosoftConnection({
 
 type SettingsProps = {
 	held: Held;
+	thing: ThingId;
 	status: Status;
 	folders: Folder[] | undefined;
 	onDone: () => void;
 };
-export function OrganizingSettings(props: SettingsProps) {
+
+function Setting({ title, value, children }: { title: string; value: string; children: ReactNode }) {
+	return (
+		<details className={s.setting}>
+			<summary>
+				<span>{title}</span>
+				<small title={value}>{value}</small>
+				<ChevronRightIcon size={16} />
+			</summary>
+			<div className={s.fields}>{children}</div>
+		</details>
+	);
+}
+
+export function MailboxSettings({
+	children,
+	poll,
+	...props
+}: SettingsProps & { children: ReactNode; poll: () => Promise<void> }) {
+	const { status } = props;
 	if (!props.held.can.manage) return null;
+	if (!status.host) return children;
+	const provider = status.gmail ? "Gmail" : status.microsoft ? "Microsoft" : "IMAP";
+	const interval = status.minutes ? `Every ${status.minutes} min` : "Manual";
 	return (
 		<>
-			<OrganizingForm {...props} />
-			{!props.status.gmail && <DraftSettings key={`sync-${props.status.draftFolder ?? ""}`} {...props} />}
-			<AgentDraftSettings key={`agent-${!!props.status.agentDrafts}`} {...props} />
+			<div>
+				<Setting title="Connection" value={`${provider} · ${interval}`}>
+					{children}
+				</Setting>
+				{status.available && (
+					<Setting title="Sending" value={status.sending ? "On" : "Off"}>
+						<SendingSettings
+							key={JSON.stringify([status.host, status.user, status.sending])}
+							{...props}
+							poll={poll}
+						/>
+					</Setting>
+				)}
+			</div>
+			{status.available && (
+				<>
+					<h2>Mailbox</h2>
+					<div>
+						<Setting
+							title="Organizing"
+							value={
+								!status.organizing ? "Off" : status.trashFolder ? `On · Trash: ${status.trashFolder}` : "On"
+							}
+						>
+							<OrganizingForm key={JSON.stringify([status.organizing, status.trashFolder])} {...props} />
+						</Setting>
+						{!status.gmail && (
+							<Setting title="Draft sync" value={status.draftFolder ? `On · ${status.draftFolder}` : "Off"}>
+								<DraftSettings key={status.draftFolder ?? ""} {...props} />
+							</Setting>
+						)}
+						<Setting title="Agent drafting" value={status.agentDrafts ? "On" : "Off"}>
+							<AgentDraftSettings key={String(!!status.agentDrafts)} {...props} />
+						</Setting>
+					</div>
+				</>
+			)}
 		</>
 	);
 }
@@ -213,46 +293,44 @@ function OrganizingForm({ held, status, folders, onDone }: SettingsProps) {
 				}
 			}}
 		>
-			<h2>Organizing</h2>
-			<p>
-				People and agents with Organize access, including anyone with Editor access or higher, can organize messages
-				and folders. The reader marks messages read after three seconds in view. Folder moves, including deletions
-				to Trash, rename folders directly on the server. Refresh syncs new folders and read flags.
-			</p>
-			<p>
-				On label-based accounts, message moves happen directly on the server, even with manual refresh. Moving to
-				Trash can affect every label. For other accounts, moving a message can mark the original for deletion before
-				the new copy finishes uploading.
-			</p>
+			<small>
+				People and agents with Organize access can move mail and folders. Messages are marked read after 3 seconds.
+				{status.gmail && " Trash affects all Gmail labels."}
+			</small>
 			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
 				<label className={s.confirm}>
 					<input type="checkbox" checked={enabled} disabled={pending} onChange={(e) => enable(e.target.checked)} />
 					Enable organizing
 				</label>
 				{pending && <small>Sync pending changes before disabling organizing.</small>}
-				<label>
-					Trash folder
-					<select value={trashFolder} disabled={!enabled || !folders} onChange={(e) => setTrash(e.target.value)}>
-						<option value="">Not set</option>
-						{trashFolder && !folders?.some(({ name }) => name === trashFolder) && (
-							<option disabled value={trashFolder}>
-								{trashFolder} (unavailable)
-							</option>
-						)}
-						{folders?.map(({ name }) => (
-							<option key={name} value={name}>
-								{name}
-							</option>
-						))}
-					</select>
-				</label>
-				<button
-					type="submit"
-					className={s.primary}
-					disabled={(pending && !enabled) || (enabled === status.organizing && trashFolder === status.trashFolder)}
-				>
-					Save organizing settings
-				</button>
+				{enabled && (
+					<label>
+						Trash folder
+						<select value={trashFolder} disabled={!folders} onChange={(e) => setTrash(e.target.value)}>
+							<option value="">Not set</option>
+							{trashFolder && !folders?.some(({ name }) => name === trashFolder) && (
+								<option disabled value={trashFolder}>
+									{trashFolder} (unavailable)
+								</option>
+							)}
+							{folders?.map(({ name }) => (
+								<option key={name} value={name}>
+									{name}
+								</option>
+							))}
+						</select>
+					</label>
+				)}
+				{(enabled !== status.organizing || trashFolder !== status.trashFolder) && (
+					<button
+						type="submit"
+						className={s.primary}
+						disabled={pending && !enabled}
+						aria-label="Save organizing settings"
+					>
+						Save
+					</button>
+				)}
 			</fieldset>
 			{(error || action.error) && (
 				<div className={s.failure} role="alert">
@@ -280,22 +358,17 @@ function AgentDraftSettings({ held, status, onDone }: SettingsProps) {
 				}
 			}}
 		>
-			<h2>Agent drafting</h2>
-			<p>
-				Agents with Editor or Admin access can create, read and edit shared drafts, including replies. They can’t
-				see private local drafts unless a person shares them. Human Editors and Admins can edit drafts agents
-				create.
-				{!status.gmail && " With draft sync on, Pi uploads new and edited drafts at the next sync."} Pi never sends
-				mail.
-			</p>
+			<small>Agents with Editor or Admin access can create and edit shared drafts, but can’t send mail.</small>
 			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
 				<label className={s.confirm}>
 					<input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} />
 					Enable agent drafting
 				</label>
-				<button type="submit" className={s.primary} disabled={enabled === !!status.agentDrafts}>
-					Save agent drafting settings
-				</button>
+				{enabled !== !!status.agentDrafts && (
+					<button type="submit" className={s.primary} aria-label="Save agent drafting settings">
+						Save
+					</button>
+				)}
 			</fieldset>
 			{(error || action.error) && (
 				<div className={s.failure} role="alert">
@@ -329,12 +402,7 @@ function DraftSettings({ held, status, folders, onDone }: SettingsProps) {
 				}
 			}}
 		>
-			<h2>Draft sync</h2>
-			<p>
-				Pi saves drafts locally. With draft sync on, Pi uploads new and edited drafts to IMAP at the next regular
-				sync or manual refresh. Existing local drafts stay private until edited. People and agents with Read access
-				can read synced drafts.
-			</p>
+			<small>New and edited drafts upload on refresh. Anyone with Read access can see synced drafts.</small>
 			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
 				<label className={s.confirm}>
 					<input
@@ -348,27 +416,31 @@ function DraftSettings({ held, status, folders, onDone }: SettingsProps) {
 					/>
 					Enable draft sync
 				</label>
-				<label>
-					Drafts folder
-					<select value={folder} disabled={!enabled || !folders?.length} onChange={(e) => select(e.target.value)}>
-						<option disabled value="">
-							Choose a folder
-						</option>
-						{folder && !available && (
-							<option disabled value={folder}>
-								{folder} (unavailable)
+				{enabled && (
+					<label>
+						Drafts folder
+						<select value={folder} disabled={!folders?.length} onChange={(e) => select(e.target.value)}>
+							<option disabled value="">
+								Choose a folder
 							</option>
-						)}
-						{folders?.map(({ name }) => (
-							<option key={name} value={name}>
-								{name}
-							</option>
-						))}
-					</select>
-				</label>
-				<button type="submit" className={s.primary} disabled={!canSave}>
-					Save draft sync settings
-				</button>
+							{folder && !available && (
+								<option disabled value={folder}>
+									{folder} (unavailable)
+								</option>
+							)}
+							{folders?.map(({ name }) => (
+								<option key={name} value={name}>
+									{name}
+								</option>
+							))}
+						</select>
+					</label>
+				)}
+				{(enabled !== !!current || destination !== current) && (
+					<button type="submit" className={s.primary} disabled={!canSave} aria-label="Save draft sync settings">
+						Save
+					</button>
+				)}
 			</fieldset>
 			{(error || action.error) && (
 				<div className={s.failure} role="alert">
@@ -376,5 +448,160 @@ function DraftSettings({ held, status, folders, onDone }: SettingsProps) {
 				</div>
 			)}
 		</form>
+	);
+}
+
+function SendingSettings({
+	held,
+	thing,
+	status,
+	folders,
+	onDone,
+	poll,
+}: SettingsProps & { poll: () => Promise<void> }) {
+	const manage = held.can.manage!;
+	const action = useAction(held);
+	const [error, setError] = useState("");
+	const [tested, setTested] = useState(false);
+	const saved = status.sending;
+	const hosts = smtpHosts(status);
+	const ports = status.microsoft ? [587] : [587, 465];
+	const needsConsent = status.microsoft && !status.smtpConsent;
+	const [enabled, enable] = useState(!!saved);
+	const [host, setHost] = useState(saved?.host ?? hosts[0]);
+	const [port, setPort] = useState(saved?.port ?? 587);
+	const [provider, setProvider] = useState(saved ? !saved.sentFolder : providerFiles(status));
+	const [chosen, select] = useState(saved?.sentFolder);
+	const folder =
+		chosen ?? (hosts[0] === "smtp.domeneshop.no" && folders?.some((f) => f.name === "Sent") ? "Sent" : "");
+	const available = folders?.some(({ name }) => name === folder);
+	const sentFolder = provider ? "" : folder;
+	const sending = { host, port, sentFolder };
+	const canTest = enabled && !needsConsent && hosts.includes(host) && ports.includes(port);
+	const changed = !saved || saved.host !== host || saved.port !== port || saved.sentFolder !== sentFolder;
+	const canSave = enabled ? canTest && (provider || available) && changed : !!saved;
+	const reset = () => {
+		setTested(false);
+		setError("");
+	};
+	const finish = (message: string) => {
+		setError(message);
+		if (!message) onDone();
+	};
+	return (
+		<section className={s.fields}>
+			<small>Only people with Send access can send from this account.</small>
+			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase} onChange={reset}>
+				{needsConsent &&
+					(status.clientReady ? (
+						<MicrosoftSignIn
+							{...{ held, thing, action }}
+							finish={(message) => {
+								setError(message);
+								if (!message) void poll();
+							}}
+							fields={status}
+							smtp
+							label="Authorize sending with Microsoft"
+						/>
+					) : (
+						<small>Configure Microsoft Mail sign-in first.</small>
+					))}
+				{(!needsConsent || enabled) && (
+					<label className={s.confirm}>
+						<input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} />
+						Enable sending
+					</label>
+				)}
+				{enabled && (
+					<>
+						<label>
+							SMTP server
+							<select value={host} disabled={hosts.length === 1} onChange={(e) => setHost(e.target.value)}>
+								{hosts.map((name) => (
+									<option key={name}>{name}</option>
+								))}
+							</select>
+						</label>
+						<label>
+							SMTP port
+							<select value={port} disabled={status.microsoft} onChange={(e) => setPort(Number(e.target.value))}>
+								<option value={587}>587 · STARTTLS required</option>
+								{!status.microsoft && <option value={465}>465 · Implicit TLS</option>}
+							</select>
+						</label>
+						<button
+							type="button"
+							disabled={!canTest}
+							onClick={async () => {
+								reset();
+								const r = await action.run((ctx) => manage.testSending({ sending }, ctx));
+								if (r.kind === "done") {
+									setError(r.value.error);
+									setTested(!r.value.error);
+								}
+							}}
+						>
+							Test connection
+						</button>
+						{tested && <output>Connection successful. No email was sent.</output>}
+						<label>
+							Sent copy
+							<select
+								value={provider ? "provider" : "pi"}
+								onChange={(e) => setProvider(e.target.value === "provider")}
+							>
+								<option value="provider">Provider saves a copy</option>
+								<option value="pi">Pi saves a copy</option>
+							</select>
+						</label>
+						{!provider && providerFiles(status) && (
+							<small>If your provider already saves a copy, Pi will create a duplicate.</small>
+						)}
+						{!provider && (
+							<label>
+								Sent folder
+								<select value={folder} disabled={!folders?.length} onChange={(e) => select(e.target.value)}>
+									<option disabled value="">
+										Choose a folder
+									</option>
+									{folder && !available && (
+										<option disabled value={folder}>
+											{folder} (unavailable)
+										</option>
+									)}
+									{folders?.map(({ name }) => (
+										<option key={name} value={name}>
+											{name}
+										</option>
+									))}
+								</select>
+							</label>
+						)}
+					</>
+				)}
+				{(enabled ? changed : !!saved) && (
+					<button
+						aria-label="Save sending settings"
+						type="button"
+						className={s.primary}
+						disabled={!canSave}
+						onClick={async () => {
+							reset();
+							const r = await action.run((ctx) => manage.setSending(enabled ? { sending } : {}, ctx));
+							if (r.kind === "done") finish(r.value.error);
+						}}
+					>
+						Save
+					</button>
+				)}
+			</fieldset>
+			{action.pending && <output>Checking sending settings…</output>}
+			{(error || action.error) && (
+				<div className={s.failure} role="alert">
+					{error || action.error}
+				</div>
+			)}
+		</section>
 	);
 }

@@ -6,7 +6,15 @@ import { effectsOpen, Http, OneThing, ServerRuntime, Things, thingServer } from 
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { googleOAuth } from "catherder-google-auth/server";
 import * as collaboration from "./agent-drafts.ts";
-import { type Change, type EditResult, Mailbox, MicrosoftApp, type Status } from "./contract.ts";
+import {
+	type Change,
+	type EditResult,
+	Mailbox,
+	MicrosoftApp,
+	type Sending,
+	type SendResult,
+	type Status,
+} from "./contract.ts";
 import { publishDrafts } from "./draft-sync.ts";
 import * as drafts from "./drafts.ts";
 import { inside } from "./folder-rules.ts";
@@ -22,6 +30,8 @@ import { mailPlugin } from "./plugin.ts";
 import { gmailRetryMinutes, MailError, problem } from "./process.ts";
 import { ImportProgress } from "./progress.ts";
 import { readerStyle } from "./reader-style.ts";
+import * as smtp from "./smtp.ts";
+import { checkSending, deliver } from "./submission.ts";
 import {
 	type Account,
 	appPassword,
@@ -267,7 +277,7 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, Mailbox, {
-		accepts: { 2: {}, 3: {}, 4: {} },
+		accepts: { 2: {}, 3: {}, 4: {}, 5: {} },
 		implement: (held) => {
 			const { thing, self } = held;
 			const app = self.get(OneThing, { kind: MicrosoftApp.name });
@@ -304,11 +314,60 @@ export default defineFacet((host) => {
 					const path = root();
 					const config = await account(path);
 					const state = await history(path);
-					if (!config || !state.last) throw new MailError("Finish the initial sync before organizing mail.");
+					if (!config || !state.last) throw new MailError("Finish the initial mailbox sync first.");
 					if (await interruptedMove(path)) throw new MailError("Refresh to reconcile the last folder move first.");
 					return await action(path, config, state);
 				} finally {
 					editing.delete(thing);
+				}
+			}
+			async function sending(settings: Sending | undefined, persist: boolean, ctx: Parameters<typeof renew>[3]) {
+				return exclusive(async (path, config) => {
+					if (held.caller.kind !== "person" || !held.granted.has("manage"))
+						throw new MailError("Manage access is required.");
+					if (settings) {
+						if (!canSync()) throw new MailError("Mail is paused.");
+						await checkSending(path, config, settings);
+						const signal = ctx.abortSignal ?? new AbortController().signal;
+						await authenticated(thing, config, signal, ctx, (bytes) =>
+							smtp.verify(config, settings, bytes, signal),
+						);
+					}
+					if (persist) await store(path, "account.json", { ...config, sending: settings });
+					return {};
+				});
+			}
+			async function send(
+				{ id, revision }: { id: string; revision: number },
+				retry: boolean,
+				ctx: Parameters<typeof renew>[3],
+			): Promise<SendResult> {
+				try {
+					if (held.caller.kind !== "person" || !held.granted.has("send"))
+						throw new MailError("Human Send permission is required.");
+					if (!canSync()) throw new MailError("Mail is paused.");
+					return await exclusive(async (path, config, state) => {
+						const settings = config.sending;
+						if (!settings) throw new MailError("Sending is disabled for this mailbox.");
+						const ref = { dir: await humanDraftDir(id), id };
+						const signal = ctx.abortSignal ?? new AbortController().signal;
+						const result = await changed(
+							authenticated(thing, config, signal, ctx, (bytes) =>
+								deliver(path, config, ref, revision, retry, {
+									submit: (message) => smtp.submit(config, settings, bytes, signal, message),
+									push: (step) => syncDraftFolder(path, config, bytes, signal, step),
+								}),
+							),
+						);
+						if (result.outcome === "filed") {
+							await store(path, "history.json", { ...state, revision: (state.revision ?? 0) + 1 }).catch(
+								() => {},
+							);
+						}
+						return result;
+					});
+				} catch (e) {
+					return { outcome: retry ? "accepted" : "rejected", error: problem(e) };
 				}
 			}
 			async function edit(
@@ -380,6 +439,10 @@ export default defineFacet((host) => {
 			}
 			return {
 				ready: () => constant(true),
+				setSending: ({ sending: settings }, ctx) => safe(() => sending(settings, true, ctx), {}),
+				testSending: ({ sending: settings }, ctx) => safe(() => sending(settings, false, ctx), {}),
+				sendDraft: (args, ctx) => send(args, false, ctx),
+				retryFiling: (args, ctx) => send(args, true, ctx),
 				listDrafts: () =>
 					safe(async () => drafts.forPerson(root(), draftDir(), (await account(root()))?.draftFolder), {
 						drafts: [],
@@ -457,6 +520,8 @@ export default defineFacet((host) => {
 						organizing: !!config?.organize,
 						draftFolder: config?.draftFolder,
 						agentDrafts: !!config?.agentDrafts,
+						sending: config?.sending,
+						smtpConsent: !!config?.microsoft?.smtp,
 						...(held.granted.has("compose") && draftVersions.has(thing)
 							? { draftVersion: draftVersions.get(thing) }
 							: {}),
@@ -474,6 +539,8 @@ export default defineFacet((host) => {
 						() =>
 							exclusive(async (path, config) => {
 								if (draftFolder) {
+									if (draftFolder === config.sending?.sentFolder)
+										throw new MailError("Choose different folders for Drafts and Sent.");
 									draftBox({ ...config, draftFolder });
 									await requireFolder(path, draftFolder);
 									if (!/^[^@\s]+@[^@\s]+$/.test(config.email || config.user))
@@ -508,6 +575,8 @@ export default defineFacet((host) => {
 							exclusive(async (path, config, state) => {
 								if (!enabled && state.changes?.length)
 									throw new MailError("Sync pending changes before turning organizing off.");
+								if (enabled && trashFolder && config.sending?.sentFolder === trashFolder)
+									throw new MailError("Choose different folders for Trash and Sent.");
 								if (enabled && trashFolder && config.draftFolder === trashFolder)
 									throw new MailError("Choose different folders for Trash and Drafts.");
 								if (enabled && trashFolder) await requireFolder(path, trashFolder);
@@ -533,6 +602,8 @@ export default defineFacet((host) => {
 								if (state.changes?.length || state.error)
 									throw new MailError("Finish syncing the mailbox before moving folders.");
 								const signal = ctx.abortSignal ?? new AbortController().signal;
+								if (config.sending?.sentFolder && inside(config.sending.sentFolder, request.from))
+									throw new MailError("Cannot move the configured Sent folder or its parent.");
 								if (config.draftFolder && inside(config.draftFolder, request.from))
 									throw new MailError("Cannot move the configured Drafts folder or its parent.");
 								const to = await authenticated(thing, config, signal, ctx, (bytes) =>
@@ -578,6 +649,7 @@ export default defineFacet((host) => {
 									organize: old?.organize,
 									draftFolder: old?.draftFolder,
 									agentDrafts: old?.agentDrafts,
+									sending: old?.sending,
 								});
 							} catch (e) {
 								await secrets.remove({ thing, token: config.token }, ctx);
@@ -645,6 +717,7 @@ export default defineFacet((host) => {
 									organize: old?.organize,
 									draftFolder: old?.draftFolder,
 									agentDrafts: old?.agentDrafts,
+									sending: old?.sending,
 								});
 							} catch (e) {
 								if (password) await secrets.remove({ thing, token }, ctx);

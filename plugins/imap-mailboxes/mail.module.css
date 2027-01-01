@@ -1286,6 +1286,21 @@
 .reader:has(> .shell) {
 	padding: 0;
 }
+.submissionNotice {
+	position: fixed;
+	bottom: max(22px, env(safe-area-inset-bottom));
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 100;
+	pointer-events: none;
+	width: max-content;
+	max-width: 90vw;
+	padding: 8px 14px;
+	border-radius: 8px;
+	background: light-dark(#163832, #def7f1);
+	color: light-dark(white, #102f2a);
+	font: var(--semantic-typography-ui-primary, 14px / 1.45 system-ui);
+}
 .draftState {
 	font-size: 12px;
 	font-weight: 550;
@@ -1308,4 +1323,80 @@
 	width: 15px;
 	height: 15px;
 	color: var(--accent);
+}
+
+.form.settings {
+	width: min(100%, 520px);
+	max-width: none;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+}
+.settings h2 {
+	font-size: 16px;
+}
+.settings h2:not(:first-child) {
+	margin-top: 18px;
+}
+.setting {
+	border-bottom: 1px solid var(--line);
+}
+.setting:first-child {
+	border-top: 1px solid var(--line);
+}
+.setting > summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 46px;
+	padding: 6px 4px;
+	font-size: 14px;
+	list-style: none;
+}
+.setting > summary::-webkit-details-marker {
+	display: none;
+}
+.setting > summary:hover {
+	background: var(--wash);
+}
+.setting > summary small {
+	margin-inline-start: auto;
+	font-size: 13px;
+	font-weight: 400;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.setting > summary svg {
+	flex: none;
+	color: var(--muted);
+}
+.setting[open] > summary svg {
+	transform: rotate(90deg);
+}
+.setting > .fields {
+	padding: 4px 4px 16px;
+}
+.setting :is(.fields, .accountFields) {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+}
+.setting :is(input, select) {
+	padding: 7px 8px;
+}
+.setting .primary {
+	justify-self: end;
+	padding: 7px 12px;
+}
+.setting label.confirm {
+	align-items: center;
+	min-height: 30px;
+	cursor: pointer;
+}
+@container (max-width: 500px) {
+	.setting :is(input, select) {
+		font-size: 16px;
+	}
+	.setting :is(button, input:not([type="checkbox"]), select, label.confirm) {
+		min-height: 40px;
+	}
 }

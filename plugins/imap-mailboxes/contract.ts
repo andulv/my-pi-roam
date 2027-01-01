@@ -78,7 +78,17 @@ export const Summary = obj({
 	last: str(),
 	error: str(),
 });
+export const Sending = obj({
+	host: str({ max: 253 }),
+	port: int({ min: 1, max: 65535 }),
+	sentFolder: str({ max: 1024 }),
+});
+export type Sending = Static<typeof Sending>;
+export const Submission = oneOf("submitting", "accepted", "unknown");
+export type Submission = Static<typeof Submission>;
 const Status = obj({
+	sending: opt(Sending),
+	smtpConsent: opt(bool()),
 	agentDrafts: opt(bool()),
 	draftVersion: opt(int()),
 	draftFolder: opt(str()),
@@ -178,6 +188,7 @@ const MailboxV2 = mailPlugin.thing("mailbox", {
 		startSignIn: method(
 			obj({
 				method: str(),
+				smtp: opt(bool()),
 				registration: opt(str({ max: 128 })),
 				user: Account.user,
 				email: Account.email,
@@ -249,7 +260,7 @@ const id = str({ max: 36 });
 const revision = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const DraftState = oneOf("pending", "synced", "conflict", "paused");
 export type DraftState = Static<typeof DraftState>;
-const sharing = { shared: opt(bool()), agentCreated: opt(bool()) };
+const sharing = { submission: opt(Submission), shared: opt(bool()), agentCreated: opt(bool()) };
 const DraftRow = obj({
 	...sharing,
 	id,
@@ -334,7 +345,7 @@ export const AgentContent = obj({
 	),
 	error: str(),
 });
-export const Mailbox = MailboxV4.evolve(
+const MailboxV5 = MailboxV4.evolve(
 	(e) =>
 		e
 			.addMethod("setAgentDrafts", obj({ enabled: bool() }), obj({ error: str() }))
@@ -360,5 +371,21 @@ export const Mailbox = MailboxV4.evolve(
 			})
 			.changeTick("manage", { gives: [...management, "compose", "setDrafts", "setAgentDrafts"] }),
 	{ for: { agentCompose: "agents" }, atLeast: { agentCompose: editor } },
+);
+const SendArgs = obj({ id, revision: int({ min: 1, max: Number.MAX_SAFE_INTEGER }) });
+const SendResult = obj({ outcome: oneOf("accepted", "unknown", "rejected", "filed"), error: str() });
+export type SendResult = Static<typeof SendResult>;
+export const Mailbox = MailboxV5.evolve(
+	(e) =>
+		e
+			.addMethod("testSending", obj({ sending: Sending }), obj({ error: str() }))
+			.addMethod("setSending", obj({ sending: opt(Sending) }), obj({ error: str() }))
+			.addMethod("sendDraft", SendArgs, SendResult)
+			.addMethod("retryFiling", SendArgs, SendResult)
+			.addTick("send", { label: messages.message("sendMail"), gives: ["compose", "sendDraft", "retryFiling"] })
+			.changeTick("manage", {
+				gives: [...management, "compose", "setDrafts", "setAgentDrafts", "testSending", "setSending"],
+			}),
+	{ for: { send: "people" }, atLeast: { send: admin } },
 );
 export const MailboxId = str<IdOf<typeof Mailbox>>();

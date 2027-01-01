@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Binding } from "catherder-google-auth/server";
-import type { Change } from "./contract.ts";
+import type { Change, Sending } from "./contract.ts";
 import { execute, type ImapContext, MailError } from "./process.ts";
 import { indexCounter } from "./progress.ts";
 import { googleAppPassword } from "./validation.ts";
@@ -15,7 +15,8 @@ export type Account = {
 	organize?: { trashFolder: string };
 	draftFolder?: string;
 	agentDrafts?: boolean;
-	microsoft?: { client: string; identity: string };
+	sending?: Sending;
+	microsoft?: { client: string; identity: string; smtp?: boolean };
 	google?: { binding: Binding; identity: string; scopes: string[]; version: string };
 };
 export type History = {
@@ -55,7 +56,7 @@ export function appPassword(password: string) {
 	if (!normalized) throw new MailError("Use a 16-letter Google app password, not your Google account password.");
 	return normalized;
 }
-export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | "retire") {
+export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | "retire" | "sent") {
 	let { host } = account;
 	const { port, user, microsoft, google, organize } = account;
 	const gmail = gmailHost(host);
@@ -99,11 +100,11 @@ SubFolders Verbatim
 
 `;
 	if (drafts) {
-		const name = draftBox(account);
+		const name = drafts === "sent" ? sentBox(account) : draftBox(account);
 		return `${stores}Channel publish
 Far ":remote:${name}"
 Near ":local:${name}"
-Sync ${drafts === "upload" ? "PushNew PushOld" : "PushFlags"}
+Sync ${drafts === "retire" ? "PushFlags" : "PushNew PushOld"}
 Remove None
 SyncState *
 `;
@@ -131,12 +132,24 @@ export function draftBox(account: Omit<Account, "token">) {
 		throw new MailError("Choose an existing Drafts folder, different from Inbox or Trash.");
 	return name.replace(/^Inbox\//, "INBOX/");
 }
+export function sentBox(account: Omit<Account, "token">) {
+	const name = account.sending?.sentFolder;
+	if (
+		!name ||
+		/^inbox$/i.test(name) ||
+		name === account.draftFolder ||
+		name === account.organize?.trashFolder ||
+		/["\\*%\p{Cc}]/u.test(name)
+	)
+		throw new MailError("Choose an existing Sent folder, different from Inbox, Drafts and Trash.");
+	return name.replace(/^Inbox\//, "INBOX/");
+}
 export async function syncDraftFolder(
 	root: string,
 	account: Account,
 	secret: Uint8Array,
 	signal: AbortSignal,
-	step: "upload" | "retire",
+	step: "upload" | "retire" | "sent",
 ) {
 	await writeFile(join(root, ".draftsync"), syncConfig(account, step), { mode: 0o600 });
 	await execute(root, "mbsync", ["-q", "-c", ".draftsync", "publish"], {

@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 import type { Draft, Letter } from "./contract.ts";
 import { allowedLink } from "./markup.ts";
 import { MailError } from "./process.ts";
+import type { Account } from "./sync.ts";
 
 const blocks = new Set("p div pre h1 h2 h3 h4 h5 h6 blockquote ul ol li table thead tbody tfoot caption tr".split(" "));
 const inline = new Set("b strong i em u s code td th".split(" "));
@@ -111,7 +113,7 @@ export function checkHeaders(headers: string[]) {
 		throw new MailError("Invalid draft header.");
 }
 
-export async function draftMime(draft: Draft, messageId: string): Promise<Buffer> {
+function compose(draft: Draft, messageId: string, sending: boolean) {
 	const { from, to, cc, bcc, subject, inReplyTo, references } = draft;
 	checkHeaders([from, ...to, ...cc, ...bcc, subject, inReplyTo ?? "", ...(references ?? []), messageId]);
 	if (!/^[^<>@\s]+@[^<>@\s]+$/.test(messageId)) throw new MailError("Invalid draft Message-ID.");
@@ -123,10 +125,10 @@ export async function draftMime(draft: Draft, messageId: string): Promise<Buffer
 	}
 	// Supply only these explicit fields, never caller-controlled MIME options.
 	const message = new MailComposer({
-		from,
-		to,
-		cc,
-		bcc,
+		from: sending ? mailbox(from) : from,
+		to: sending ? to.map(mailbox) : to,
+		cc: sending ? cc.map(mailbox) : cc,
+		bcc: sending ? bcc.map(mailbox) : bcc,
 		subject,
 		inReplyTo,
 		references,
@@ -137,6 +139,66 @@ export async function draftMime(draft: Draft, messageId: string): Promise<Buffer
 		disableFileAccess: true,
 		disableUrlAccess: true,
 	}).compile();
-	message.keepBcc = true; // Editable draft only, never a message for delivery.
-	return message.build();
+	message.keepBcc = true; // Draft or private Sent copy. Never pass this directly to SMTP.
+	return message;
+}
+
+export async function draftMime(draft: Draft, messageId: string): Promise<Buffer> {
+	return compose(draft, messageId, false).build();
+}
+
+// A reviewed chip must name exactly one mailbox. Don't let a permissive header
+// parser guess at unfinished text, reinterpret groups or silently lose addresses.
+const localPart = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i;
+const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+function mailbox(chip: string) {
+	const value = chip.trim();
+	const pair = /^([^<>]*)<([^<>]+)>$/.exec(value);
+	const name = pair?.[1].trim() ?? "";
+	const address = pair?.[2] ?? value;
+	const [local, ...domains] = address.split("@");
+	const labels = domains[0]?.split(".");
+	if (
+		/[\p{Cc}\p{Bidi_Control}]/u.test(chip) ||
+		!/^(?:[^,;:@"\\]*|"(?:[^"\\@]|\\["\\])*")$/.test(name) ||
+		address.length > 254 ||
+		local.length > 64 ||
+		!localPart.test(local) ||
+		domains.length !== 1 ||
+		labels.length < 2 ||
+		!labels.every((label) => domainLabel.test(label))
+	)
+		throw new MailError("Check each email address. Use one complete address per entry, like name@example.com.");
+	return { name: name.startsWith('"') ? name.slice(1, -1).replace(/\\(.)/g, "$1") : name, address };
+}
+
+export type Outgoing = { id: string; sent: Buffer; wire: Buffer; from: string; to: string[] };
+
+export async function outgoing(account: Account, draft: Draft): Promise<Outgoing> {
+	const sender = account.email || account.user;
+	if (!sender || draft.from !== sender || mailbox(sender).address !== sender)
+		throw new MailError("The From address must match this mailbox. Check the email address in Settings.");
+	if (!draft.to.length && !draft.cc.length && !draft.bcc.length)
+		throw new MailError("Add a recipient before sending.");
+	const id = `${randomUUID()}@${sender.split("@")[1]}`;
+	try {
+		const message = compose(draft, id, true);
+		const { from, to } = message.getEnvelope();
+		const refused = message.getRefusedAddresses();
+		if (!from || !to.length || refused.from || refused.to.length)
+			throw new MailError("Check the sender and all recipient addresses.");
+		// Build once so Date, Message-ID, boundaries and bodies are byte-identical.
+		// Strip only the top-level Bcc field including all its continuation lines.
+		const sent = await message.build();
+		const end = sent.indexOf("\r\n\r\n");
+		const headers = sent.toString("latin1", 0, end).split(/\r\n(?![ \t])/);
+		const visible = headers.filter((field) => !/^bcc:/i.test(field));
+		if (end < 0 || headers.length - visible.length !== Number(!!draft.bcc.length))
+			throw new MailError("Could not verify Bcc privacy. Check the recipient fields.");
+		const wire = Buffer.concat([Buffer.from(visible.join("\r\n"), "latin1"), sent.subarray(end)]);
+		return { id, sent, wire, from, to };
+	} catch (error) {
+		if (error instanceof MailError) throw error;
+		throw new MailError("Could not prepare this message. Check the headers and formatting.");
+	}
 }

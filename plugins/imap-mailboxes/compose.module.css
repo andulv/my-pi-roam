@@ -3,8 +3,17 @@
 	overflow-wrap: anywhere;
 	padding-bottom: 10px;
 }
-.compose > * {
+.sheet {
+	display: contents;
+}
+.compose > *,
+.sheet > * {
 	flex-shrink: 0;
+}
+.preview {
+	padding: 13px 12px;
+	line-height: 1.55;
+	user-select: text;
 }
 .header,
 .field,
@@ -78,6 +87,22 @@
 	width: auto;
 	padding-inline: 6px;
 	color: var(--accent);
+}
+.compose .header .send {
+	width: auto;
+	padding-inline: 10px;
+	background: var(--accent);
+	color: light-dark(white, #102f2a);
+	font-weight: 600;
+}
+.compose .header .send:hover:not(:disabled) {
+	background: var(--accent);
+	color: light-dark(white, #102f2a);
+	filter: brightness(1.12);
+}
+.compose .header .send:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -3px;
 }
 .compose .tools button {
 	font-size: 15px;

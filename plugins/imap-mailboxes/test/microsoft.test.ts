@@ -12,6 +12,7 @@ import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { owner, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { Mailbox, MicrosoftApp } from "../contract.ts";
 import { renew } from "../microsoft.ts";
+import { store } from "../sync.ts";
 import { stage } from "./plugins.ts";
 
 it("explains Microsoft app failures without returning provider text or request data", async (t) => {
@@ -44,6 +45,44 @@ it("explains Microsoft app failures without returning provider text or request d
 	}
 });
 
+const imapScope = "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All";
+const sendingScope = `${imapScope} https://outlook.office.com/SMTP.Send`;
+
+it("requires both Outlook permissions on SMTP refresh without changing IMAP or Graph refresh scopes", async (t) => {
+	const real = globalThis.fetch;
+	t.after(() => {
+		globalThis.fetch = real;
+	});
+	const client = { id: randomUUID(), secret: "fixture-secret" };
+	const signal = new AbortController().signal;
+	let expected = sendingScope;
+	let scope: string | undefined;
+	globalThis.fetch = async (_, init) => {
+		const body = init?.body as URLSearchParams;
+		assert.equal(body.get("scope"), expected);
+		assert.equal(body.get("grant_type"), "refresh_token");
+		return Response.json({ access_token: "fixture-access", token_type: "Bearer", expires_in: 3600, scope });
+	};
+	for (scope of [
+		undefined,
+		"SMTP.Send",
+		"IMAP.AccessAsUser.All",
+		"IMAP.AccessAsUser.All https://graph.microsoft.com/SMTP.Send",
+		"IMAP.AccessAsUser.All SMTP.SendAsApp",
+	])
+		await assert.rejects(renew(client, "fixture-refresh", signal, "imapSmtp"), /did not grant/);
+	scope = "IMAP.AccessAsUser.All https://outlook.office365.com/SMTP.Send";
+	await renew(client, "fixture-refresh", signal, "imapSmtp");
+	expected = imapScope;
+	scope = undefined;
+	await renew(client, "fixture-refresh", signal);
+	for (const resource of ["contacts", "calendar"] as const) {
+		scope = resource === "contacts" ? "Contacts.ReadWrite" : "Calendars.ReadWrite";
+		expected = `openid profile email offline_access https://graph.microsoft.com/${scope}`;
+		await renew(client, "fixture-refresh", signal, resource);
+	}
+});
+
 // Actual Pi, vault, callback, scheduler and index. Stand in only for Microsoft and the IMAP executable.
 it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates grants and keeps mail after revocation", async (t) => {
 	const { mail: plugin } = await stage(t);
@@ -60,7 +99,8 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		tid = randomUUID(),
 		user = "alice@example.invalid";
 	let oid = randomUUID(),
-		badNonce = false;
+		badNonce = false,
+		denySmtp = false;
 	const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const encode = (data: unknown) => Buffer.from(JSON.stringify(data)).toString("base64url");
 	let page = new URLSearchParams();
@@ -93,11 +133,12 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 				);
 			assert.match(body.get("client_secret") ?? "", /^fixture-(previous|secret)$/);
 		} else assert.equal(body.get("client_secret"), "fixture-secret");
+		assert.equal(body.get("scope"), page.get("scope"));
 		const result = {
 			access_token: "fixture-access",
 			expires_in: 60,
 			token_type: "Bearer",
-			scope: "https://outlook.office.com/IMAP.AccessAsUser.All",
+			scope: page.get("scope") === sendingScope && !denySmtp ? sendingScope : imapScope,
 		};
 		if (body.get("grant_type") === "refresh_token") {
 			grants.push(body.get("refresh_token")!);
@@ -144,10 +185,10 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 	const { thing, ref } = await make(),
 		other = await make();
 	const auth = client.hold(CredentialSignIn, {}, ctx);
-	const start = async (check = false) => {
+	const start = async (check = false, smtp = false) => {
 		const attempt = check
 			? await registration.startCheck!({ id }, ctx)
-			: await ref.startSignIn!({ method: "oauth", user, minutes: 0 }, ctx);
+			: await ref.startSignIn!({ method: "oauth", user, minutes: 0, ...(smtp ? { smtp } : {}) }, ctx);
 		const asking = await until(
 			auth.attempt,
 			(a) => a?.attempt === attempt && (a.status === "ended" || (a.status === "working" && !!a.notices.length)),
@@ -159,10 +200,9 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 		const url = new URL(notice.url);
 		page = url.searchParams;
 		assert.equal(url.origin + url.pathname, `${origin}/common/oauth2/v2.0/authorize`);
-		assert.equal(
-			page.get("scope"),
-			check ? "openid" : "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All",
-		);
+		assert.equal(asking.target, check ? "registration" : smtp ? "microsoft-smtp" : "microsoft");
+		assert.equal(page.get("scope"), check ? "openid" : smtp ? sendingScope : imapScope);
+		assert.equal(page.get("prompt"), smtp ? "consent" : null);
 		assert.equal(page.get("code_challenge_method"), "S256");
 		assert.ok(page.get("nonce"));
 		assert.ok(page.get("state"));
@@ -176,7 +216,7 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 			(a) => a?.status === "done" || a?.status === "ended",
 			within("consent", ctx),
 		);
-		assert.equal(ended?.status, badNonce ? "ended" : "done", JSON.stringify(ended));
+		assert.equal(ended?.status, badNonce || denySmtp ? "ended" : "done", JSON.stringify(ended));
 		assert.doesNotMatch(JSON.stringify(ended), /fixture-|test-code/);
 		return { attempt };
 	};
@@ -241,7 +281,39 @@ it("binds Microsoft consent to a mailbox, verifies identity and PKCE, rotates gr
 	const updated = await wait();
 	assert.equal(updated.email, "alias@example.org");
 	assert.ok(updated.microsoft);
+	assert.ok(!updated.smtpConsent);
 	badNonce = true;
 	await start();
+	badNonce = false;
+	denySmtp = true;
+	await start(false, true);
+	denySmtp = false;
+	oid = randomUUID();
+	assert.match((await ref.finishSignIn!(await start(false, true), ctx)).error, /different account/);
+	oid = original;
+	assert.ok(!(await wait()).smtpConsent);
+	grants.length = 0;
+	assert.equal((await ref.finishSignIn!(await start(false, true), ctx)).error, "");
+	const consent = await wait();
+	assert.equal(consent.error, "");
+	assert.ok(consent.smtpConsent && !consent.sending);
+	await ref.refresh!({}, ctx);
+	assert.equal((await wait()).error, "");
+	assert.deepEqual(grants, ["fixture-refresh", "fixture-rotated"]);
+	const root = join(server.dataDir, "server", "catherder.imap-mailboxes", thing);
+	const account = JSON.parse(await readFile(join(root, "account.json"), "utf8"));
+	assert.equal(account.microsoft.smtp, true);
+	assert.ok(!("smtp" in account));
+	// Simulate a concurrent administrator enabling sending while a plain reconnect is in flight.
+	const plain = await start();
+	const sending = { host: "smtp.office365.com", port: 587, sentFolder: "" };
+	await store(root, "account.json", { ...account, sending });
+	assert.match((await ref.finishSignIn!(plain, ctx)).error, /SMTP.Send/);
+	await assert.rejects(ref.startSignIn!({ method: "oauth", user, minutes: 0 }, ctx));
+	grants.length = 0;
+	assert.equal((await ref.finishSignIn!(await start(false, true), ctx)).error, "");
+	const reconnected = await wait();
+	assert.ok(reconnected.smtpConsent);
+	assert.deepEqual(reconnected.sending, sending);
 	assert.doesNotMatch(JSON.stringify([expired, server.errors]), /fixture-|test-code/);
 });

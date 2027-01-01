@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bool, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
-import { Draft, type DraftRow, type DraftState } from "./contract.ts";
+import { Draft, type DraftRow, type DraftState, type Submission } from "./contract.ts";
 import { MailError } from "./process.ts";
 import { guid } from "./validation.ts";
 
@@ -16,6 +16,7 @@ const Saved = obj({
 	published: timestamp,
 	shared: opt(bool()),
 	agentCreated: opt(bool()),
+	delivery: opt(obj({ key: str(), folder: str(), messageId: str(), accepted: bool() })),
 	sync: opt(
 		obj({
 			folder: str(),
@@ -60,8 +61,19 @@ async function read(path: string, id: string): Promise<Saved | undefined> {
 export function messageId(key: string) {
 	return `${key}@draft.pi.invalid`;
 }
+// Without a live attempt, a prepared but unacknowledged submission is
+// uncertain (e.g. a crash just after SMTP DATA). Never retry it on startup.
+const active = new Set<string>();
+export function submission(saved: Saved): Submission | undefined {
+	const record = saved.delivery;
+	return !record ? undefined : record.accepted ? "accepted" : active.has(record.key) ? "submitting" : "unknown";
+}
 function sharing(saved: Saved) {
-	return { ...(saved.shared ? { shared: true } : {}), ...(saved.agentCreated ? { agentCreated: true } : {}) };
+	return {
+		...(saved.delivery ? { submission: submission(saved) } : {}),
+		...(saved.shared ? { shared: true } : {}),
+		...(saved.agentCreated ? { agentCreated: true } : {}),
+	};
 }
 function state(saved: Saved, folder?: string): { state?: DraftState } {
 	const sync = saved.sync;
@@ -160,6 +172,8 @@ async function write(path: string, saved: Saved) {
 }
 export function save(dir: string, id: string, revision: number, draft: Draft, folder?: string, byAgent = false) {
 	return change(dir, id, revision, async (path, old) => {
+		if (old?.delivery)
+			throw new MailError("This draft has already been submitted. Check its status before continuing.");
 		// Recheck the share inside the same lock as the revision. A person can
 		// stop sharing while an agent is preparing its edit.
 		if (byAgent && revision && !old?.shared) throw new MailError("Draft is not shared with agents.");
@@ -184,6 +198,13 @@ export function save(dir: string, id: string, revision: number, draft: Draft, fo
 export function discard(dir: string, id: string, revision: number, folder?: string) {
 	return change(dir, id, revision, async (path, old) => {
 		if (!old) throw new MailError("This draft is no longer available.");
+		if (old.delivery) {
+			if (submission(old) !== "unknown") throw new MailError("Cannot discard while sending or filing.");
+			await unlink(spool(dir, old.delivery.key)).catch((e) => {
+				if (e.code !== "ENOENT") throw e;
+			});
+			delete old.delivery;
+		}
 		const sync = old.sync;
 		if (
 			sync &&
@@ -205,6 +226,7 @@ export function discard(dir: string, id: string, revision: number, folder?: stri
 export function share(dir: string, id: string, revision: number, shared: boolean) {
 	return change(dir, id, revision, async (path, old) => {
 		if (!old) throw new MailError("Save this draft before sharing it.");
+		if (old.delivery) throw new MailError("Cannot change sharing after submission.");
 		await write(path, { ...old, shared });
 	});
 }
@@ -262,7 +284,7 @@ export async function forAgent(root: string, folder?: string) {
 	const drafts: DraftRow[] = [];
 	for await (const dir of directories(root)) {
 		const rows = await list(dir, folder);
-		for (const row of rows.drafts) if (row.shared) drafts.push(row);
+		for (const row of rows.drafts) if (row.shared && !row.submission) drafts.push(row);
 	}
 	return { drafts: drafts.sort((a, b) => b.updated - a.updated) };
 }
@@ -270,10 +292,47 @@ export async function sharedDraft(root: string, id: string, folder?: string) {
 	let found: { dir: string; draft: Draft; revision: number; state?: DraftState } | undefined;
 	for await (const dir of directories(root)) {
 		const saved = await read(file(dir, id), id);
-		if (!saved?.shared || saved.sync?.discarded) continue;
+		if (!saved?.shared || saved.delivery || saved.sync?.discarded) continue;
 		if (found) throw new MailError("Ambiguous shared draft ID.");
 		found = { dir, draft: saved.draft, revision: saved.revision, ...state(saved, folder) };
 	}
 	if (!found) throw new MailError("Shared draft not found. Ask the person to share it with agents.");
 	return found;
+}
+
+export type Delivery = NonNullable<Saved["delivery"]>;
+export const spool = (dir: string, key: string) => {
+	if (!guid.test(key)) throw new MailError("Invalid submission reference.");
+	return join(dir, `${key}.eml`);
+};
+// Persist the reviewed revision and a one-shot marker before any SMTP
+// transaction. Normal edits and agent changes use this same file lock.
+export function reserve({ dir, id }: Ref, revision: number, delivery: Delivery) {
+	return change(dir, id, revision, async (path, old) => {
+		if (!old || old.delivery) throw new MailError("This draft is no longer available for sending.");
+		const sync = old.sync;
+		if (sync?.uploading || sync?.retire || sync?.conflict || sync?.paused)
+			throw new MailError("Resolve the draft sync issue before sending, or save as a new draft.");
+		await write(path, { ...old, delivery });
+		active.add(delivery.key);
+	});
+}
+export const release = (key: string) => active.delete(key);
+export function pending({ dir, id }: Ref, revision: number) {
+	return change(dir, id, revision, async (_path, old) => {
+		if (!old) throw new MailError("Draft no longer available.");
+		return old;
+	});
+}
+export function finish({ dir, id }: Ref, revision: number, key: string, result: "rejected" | "accepted" | "filed") {
+	return change(dir, id, revision, async (path, old) => {
+		if (!old?.delivery || old.delivery.key !== key) throw new MailError("Submission reference changed.");
+		if (result === "filed") {
+			if (!old.delivery.accepted) throw new MailError("No accepted message to file.");
+			return unlink(path);
+		}
+		if (result === "accepted") old.delivery.accepted = true;
+		else delete old.delivery;
+		await write(path, old);
+	});
 }

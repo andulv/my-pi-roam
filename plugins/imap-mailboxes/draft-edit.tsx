@@ -1,81 +1,13 @@
-import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { plugin, type SlotHandle, slotOf, useAction, useHost, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Composer } from "./composer.tsx";
-import type { Draft, DraftState, Mailbox, Status } from "./contract.ts";
+import type { Draft, DraftState, Submission } from "./contract.ts";
 import s from "./mail.module.css";
-import type { Held } from "./web.tsx";
+import { draftStamp } from "./mailbox-status.ts";
+import type { MailView } from "./web.tsx";
 
 const mail = plugin("catherder.imap-mailboxes");
-// One status poll per open mailbox, shared by readers and editors.
-// A manual refresh from any view supersedes older status requests.
-const mailbox = mail.pageSlot<{ views: string[]; status?: Status; pollError?: string }>("mailbox-status", {
-	initial: { views: [] },
-});
-const requests = new WeakMap<object, number>();
-export function useMailboxStatus(held: Held, thing: ThingId) {
-	const read = held.can.read;
-	const { overlap } = useAction(held);
-	const id = useId();
-	const key = slotOf(useHost(), mailbox, thing);
-	const [{ views, status, pollError }, set] = usePageSlot(mailbox, thing);
-	useLayoutEffect(() => {
-		if (!read) return;
-		set((old) => ({ ...old, views: [...old.views, id] }));
-		return () =>
-			set((old) => {
-				const views = old.views.filter((view) => view !== id);
-				return views.length ? { ...old, views } : mailbox.initial;
-			});
-	}, [read, id, set]);
-	const poll = useCallback(async () => {
-		if (!read) return;
-		const sequence = (requests.get(key) ?? 0) + 1;
-		requests.set(key, sequence);
-		const r = await overlap((ctx) => read.status({}, ctx));
-		if (sequence !== requests.get(key)) return;
-		set((old) => {
-			if (!old.views.includes(id)) return old;
-			if (r.kind === "failed")
-				return { ...old, pollError: "Could not update mailbox status. Retrying automatically." };
-			const { organizing = false, trashFolder = "", changes = [], revision = 0 } = r.value;
-			return { views: old.views, status: { ...r.value, organizing, trashFolder, changes, revision } };
-		});
-	}, [id, read, overlap, key, set]);
-	const syncing = !!status?.phase && status.phase !== "Updating";
-	const idle = status?.agentDrafts ? 3000 : 15000;
-	const pollInterval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : idle;
-	const primary = views[0] === id;
-	useEffect(() => {
-		if (!primary) return;
-		void poll();
-		let running = false;
-		const timer = setInterval(async () => {
-			if (running) return;
-			running = true;
-			try {
-				await poll();
-			} finally {
-				running = false;
-			}
-		}, pollInterval);
-		return () => clearInterval(timer);
-	}, [primary, poll, pollInterval]);
-	return { status, syncing, poll, pollError };
-}
-
-// A failed attempt can change draft state even if the last successful sync didn't move.
-export function syncStamp(status: Status) {
-	return JSON.stringify([status.last, status.attempt, status.error, status.draftFolder]);
-}
-
-// Local draft changes invalidate only draft listings, not folders or mail search.
-export function draftStamp(status: Status) {
-	return JSON.stringify([syncStamp(status), status.agentDrafts, status.draftVersion]);
-}
-
-export type Account = { workspace: WorkspaceId; thing: IdOf<typeof Mailbox> };
-export type Copy = Account & {
+export type Copy = Pick<MailView, "workspace" | "thing"> & {
 	draft: Draft;
 	revision: number;
 	state?: DraftState;
@@ -87,6 +19,9 @@ export type Copy = Account & {
 	dirty?: boolean;
 	saving?: boolean;
 	closing?: "discard" | "copy";
+	sending?: boolean;
+	submission?: Submission;
+	sendError?: string;
 	error?: string;
 };
 export const copies = mail.pageSlot<Copy | undefined>("compose-preview", { initial: undefined });
@@ -96,8 +31,15 @@ export const failed = mail.pageSlot<string[]>("unsaved-drafts", { initial: [] })
 // The page can outlive the editor: keep the reload warning through a tab's
 // final write and until any failed write is recovered or explicitly discarded.
 const pending = mail.pageSlot<string[]>("dirty-drafts", { initial: [] });
+const notice = mail.pageSlot<{ text: string } | undefined>("submission-notice", { initial: undefined });
 export function DraftGuard() {
 	const [ids] = usePageSlot(pending);
+	const [message, show] = usePageSlot(notice);
+	useEffect(() => {
+		if (!message) return;
+		const timer = setTimeout(() => show(undefined), 4500);
+		return () => clearTimeout(timer);
+	}, [message, show]);
 	useEffect(() => {
 		if (!ids.length) return;
 		function warn(e: BeforeUnloadEvent) {
@@ -107,7 +49,7 @@ export function DraftGuard() {
 		window.addEventListener("beforeunload", warn);
 		return () => window.removeEventListener("beforeunload", warn);
 	}, [ids.length]);
-	return null;
+	return message && <output className={s.submissionNotice}>{message.text}</output>;
 }
 
 // A reader and an open pane may refer to the same draft. One write at a time
@@ -115,7 +57,7 @@ export function DraftGuard() {
 const writes = new WeakMap<SlotHandle<Copy | undefined>, Promise<boolean>>();
 const views = new WeakMap<SlotHandle<Copy | undefined>, number>();
 
-type Props = Account & { id: string; held: Held; rename?: (id: string, subject: string) => void; close: () => void };
+type Props = MailView & { id: string; rename?: (id: string, subject: string) => void; close: () => void };
 export function DraftEditor(props: Props) {
 	const [item, set] = usePageSlot(copies, props.id);
 	const { held, id, workspace, thing, close, rename } = props;
@@ -133,9 +75,9 @@ export function DraftEditor(props: Props) {
 		void overlap((ctx) => api.loadDraft({ id }, ctx)).then((r) => {
 			if (!active) return;
 			if (r.kind === "failed") return fail(r.error);
-			const { draft, error, revision, state, shared, agentCreated } = r.value;
+			const { draft, error, revision, state, shared, agentCreated, submission } = r.value;
 			if (error || !draft) return fail(error || "Draft not found.");
-			set((old) => old ?? { workspace, thing, draft, revision, state, shared, agentCreated });
+			set((old) => old ?? { workspace, thing, draft, revision, state, shared, agentCreated, submission });
 		});
 		return () => {
 			active = false;
@@ -163,12 +105,11 @@ export function DraftEditor(props: Props) {
 	return <Editing {...props} item={item} />;
 }
 
-function Editing({ id, held, item, workspace, thing, close }: Props & { item: Copy }) {
+function Editing({ id, held, item, workspace, thing, close, status, pollError }: Props & { item: Copy }) {
 	const host = useHost();
 	const { overlap } = useAction(held);
 	const api = held.can.compose!;
 	const cell = slotOf(host, copies, id);
-	const { status, pollError } = useMailboxStatus(held, thing);
 	const failures = slotOf(host, failed, thing);
 	const unsaved = slotOf(host, pending);
 	useLayoutEffect(() => {
@@ -183,11 +124,12 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 	}, [unsaved, failures, id]);
 	const reload = useCallback(
 		async (current: Copy, active: () => boolean = () => true) => {
+			if (current.sending || current.submission) return;
 			const r = await overlap((ctx) => api.loadDraft({ id }, ctx));
 			// Even an explicitly confirmed reload must not discard typing since the click.
 			if (!active() || cell.read() !== current) return;
 			if (r.kind === "failed") return cell.set({ ...current, error: r.error });
-			const { draft, error, revision, state, shared, agentCreated } = r.value;
+			const { draft, error, revision, state, shared, agentCreated, submission } = r.value;
 			if (error || !draft) return cell.set({ ...current, error: error || "Draft not found." });
 			cell.set({
 				workspace,
@@ -197,6 +139,7 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 				state,
 				shared,
 				agentCreated,
+				submission,
 				reset: (current.reset ?? 0) + 1,
 				updated: true,
 			});
@@ -209,7 +152,8 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 	const previous = useRef(cooperative ? undefined : stamp);
 	useEffect(() => {
 		if (!stamp || stamp === previous.current || !item.revision || item.dirty || item.saving || item.closing) return;
-		if (!cooperative && (!item.state || item.state === "conflict")) return;
+		if (item.sending || item.submission) return;
+		if (!cooperative && !status?.sending && (!item.state || item.state === "conflict")) return;
 		let active = true;
 		void overlap((ctx) => api.listDrafts({}, ctx)).then((result) => {
 			if (!active || result.kind !== "done" || cell.read() !== item) return;
@@ -218,18 +162,25 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 			if (!row) return;
 			if (row.revision > item.revision && cooperative) return reload(item, () => active);
 			if (row.revision !== item.revision) return;
-			const { state, shared, agentCreated } = row;
-			if (state !== item.state || shared !== item.shared || agentCreated !== item.agentCreated)
-				cell.set({ ...item, state, shared, agentCreated });
+			const { state, shared, agentCreated, submission } = row;
+			if (submission || state !== item.state || shared !== item.shared || agentCreated !== item.agentCreated)
+				cell.set({ ...item, state, shared, agentCreated, submission });
 		});
 		return () => {
 			active = false;
 		};
-	}, [stamp, cooperative, item, api, overlap, cell, id, reload]);
+	}, [stamp, cooperative, status?.sending, item, api, overlap, cell, id, reload]);
 	function change(patch: Partial<Draft>) {
 		cell.set((old) =>
-			old && !old.closing
-				? { ...old, draft: { ...old.draft, ...patch }, dirty: true, updated: false, error: undefined }
+			old && !old.closing && !old.sending && !old.submission
+				? {
+						...old,
+						draft: { ...old.draft, ...patch },
+						dirty: true,
+						updated: false,
+						error: undefined,
+						sendError: undefined,
+					}
 				: old,
 		);
 	}
@@ -238,11 +189,12 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 		// snapshot we sent, and drain any newer edits before Back can leave.
 		while (true) {
 			const current = cell.read();
-			if (!current || current.closing) return false;
+			if (!current || current.closing || current.submission) return false;
 			const { draft, revision } = current;
 			if (!current.dirty) {
 				// Serialize sharing after the last edit and before any subsequent saves.
 				if (sharing === undefined || !revision) return true;
+				if (current.sending) return false;
 				const shared = sharing;
 				cell.set({ ...current, saving: true, shareError: undefined });
 				const r = await overlap((ctx) => api.shareDraft({ id, revision, shared }, ctx));
@@ -281,7 +233,8 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 	}
 	async function finish(action: "discard" | "copy") {
 		const current = cell.read();
-		if (!current || current.saving || current.closing) return;
+		if (current !== item || current.saving || current.closing || current.sending) return;
+		if (current.submission && !(action === "discard" && current.submission === "unknown")) return;
 		if (action === "copy" || current.revision) {
 			// If a different window saved a newer revision, the person can
 			// preserve both versions without ever overwriting that window.
@@ -300,9 +253,66 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 			}
 			refresh();
 		}
+		remove();
+	}
+	function remove() {
+		const open = views.get(cell);
 		clearError();
 		cell.remove();
-		close();
+		if (open) close();
+	}
+	async function submit(action: "send" | "retryFiling") {
+		const filing = action === "retryFiling";
+		const send = held.can.send;
+		if (!send || cell.read() !== item || item.sending || item.closing) return;
+		if (filing ? item.submission !== "accepted" : item.submission || !status?.sending) return;
+		// Lock the reviewed snapshot across every view *before* joining a save.
+		// A save may advance its revision; a remote reload may never supply it.
+		cell.set({ ...item, sending: true, sendError: undefined });
+		const result = await overlap(async (ctx) => {
+			if (!filing && !(await flush())) return;
+			const saved = cell.read();
+			if (!saved?.revision || saved.dirty || saved.draft !== item.draft || !saved.sending) return;
+			const args = { id, revision: saved.revision };
+			return filing ? send.retryFiling(args, ctx) : send.sendDraft(args, ctx);
+		});
+		const current = cell.read();
+		if (!current?.sending) return;
+		const toast = slotOf(host, notice);
+		// A lost RPC response isn't a rejection. Never retry submission, and
+		// never downgrade a known acceptance on a filing failure.
+		const response =
+			result.kind === "done"
+				? result.value
+				: {
+						outcome: "unknown" as const,
+						error: "Connection lost. Reopen the draft to check its status.",
+					};
+		if (!response) {
+			cell.set({ ...current, sending: false, sendError: "Check the saved draft before sending." });
+			return;
+		}
+		const { outcome, error } = response;
+		refresh();
+		if (outcome === "filed") {
+			toast.set({ text: filing ? "Filing complete." : "Message accepted by mail server." });
+			remove();
+			return;
+		}
+		const submission = filing ? "accepted" : outcome === "rejected" ? undefined : outcome;
+		const sendError = submission ? error : error || "Check the draft before trying again.";
+		cell.set({ ...current, sending: false, submission, sendError });
+		if (!views.get(cell)) {
+			toast.set({
+				text:
+					submission === "accepted"
+						? "Accepted by mail server. Check Drafts for filing status."
+						: submission
+							? "Delivery status unknown. Check Sent before sending again."
+							: "Not sent. Check Drafts.",
+			});
+			cell.remove();
+		}
 	}
 	const save = useRef(flush);
 	useLayoutEffect(() => {
@@ -322,10 +332,12 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 			views.set(cell, remaining);
 			if (remaining) return;
 			const current = cell.read();
-			if (!current || current.closing || current.error) return;
-			void save.current().then((ok) => {
+			if (!current || current.closing || current.sending) return;
+			if (current.error && !current.submission) return;
+			const saved = current.submission ? Promise.resolve(true) : save.current();
+			void saved.then((ok) => {
 				const last = cell.read();
-				if (ok && !views.get(cell) && last?.revision && !last.dirty) cell.remove();
+				if (ok && !views.get(cell) && last?.revision && !last.dirty && !last.sending) cell.remove();
 			});
 		};
 	}, [cell]);
@@ -350,13 +362,16 @@ function Editing({ id, held, item, workspace, thing, close }: Props & { item: Co
 			pollError={pollError}
 			change={change}
 			save={() => void flush()}
+			send={() => void submit("send")}
+			retryFiling={() => void submit("retryFiling")}
 			share={() => void flush(!item.shared)}
 			reload={() => void reload(item)}
 			discard={() => void finish("discard")}
 			copy={() => void finish("copy")}
 			back={() => {
+				if (item.submission) return close();
 				void flush().then((ok) => {
-					if (ok && !cell.read()?.dirty) {
+					if (ok && !cell.read()?.dirty && !cell.read()?.sending) {
 						if (!cell.read()?.revision) cell.remove();
 						close();
 					}

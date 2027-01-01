@@ -189,6 +189,9 @@ exit 1
 	}
 	await noDrafts(hers);
 	await noDrafts(agent);
+	assert.equal(agent.sendDraft, undefined);
+	assert.equal(agent.retryFiling, undefined);
+	assert.equal(agent.setSending, undefined);
 	await store.setRole(
 		{
 			workspace,

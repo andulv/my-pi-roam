@@ -14,9 +14,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCompose } from "./compose-pane.tsx";
-import { MicrosoftConnection, OrganizingSettings } from "./connect.tsx";
+import { MailboxSettings, MicrosoftConnection } from "./connect.tsx";
 import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
-import { DraftGuard, syncStamp, useMailboxStatus } from "./draft-edit.tsx";
+import { DraftGuard } from "./draft-edit.tsx";
 import { DraftList, draftFolder, draftResults, useDraftListing } from "./draft-list.tsx";
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
 import { inside } from "./folder-rules.ts";
@@ -28,6 +28,7 @@ import s from "./mail.module.css";
 import { useMailDrag } from "./mail-drag.ts";
 import { MailIcon, MailTabIcons, useMailTab } from "./mail-icon.tsx";
 import { MailLayout, type OpenMessage } from "./mail-layout.tsx";
+import { syncStamp, useMailboxStatus } from "./mailbox-status.ts";
 import { MessageList, useSelection } from "./message-list.tsx";
 import { messages } from "./messages.ts";
 import { NewFolder, Organize, useOrganize } from "./organize-view.tsx";
@@ -60,6 +61,10 @@ export default defineFacet((_host, self) => {
 });
 type Props = ThingViewProps<typeof Mailbox, ["ready"]>;
 export type Held = Props["held"];
+export type MailView = Pick<Props, "workspace" | "thing" | "held"> & {
+	status: Status | undefined;
+	pollError: string | undefined;
+};
 function MailPage({ held, thing, workspace }: Props) {
 	useMailTab(thing);
 	if (!held.data.ready || !held.can.read) return null;
@@ -76,7 +81,7 @@ function syncLabel(status?: Status) {
 	return `Synced ${time} · ${status.minutes ? `Every ${status.minutes} min` : "Manual"}`;
 }
 function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "workspace">) {
-	const { status, syncing, poll, pollError } = useMailboxStatus(held, thing);
+	const { status, syncing, poll, pollError } = useMailboxStatus(held);
 	const [provider, setProvider] = useState("password");
 	const read = held.can.read,
 		manage = held.can.manage;
@@ -242,12 +247,8 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				toolbar()
 			)}
 			{setup && manage && (
-				<div className={s.form}>
+				<div className={`${s.form} ${configured ? s.settings : ""}`}>
 					<h2>{configured ? "Account settings" : "Connect a mailbox"}</h2>
-					<p>
-						Mail is copied to this Pi for search. People and agents with Read access to this mailbox can read its
-						messages. Check sharing before connecting.
-					</p>
 					{!configured && (
 						<label>
 							Account type
@@ -264,136 +265,133 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 							</select>
 						</label>
 					)}
-					{account === "gmail" ? (
-						<GmailConnection {...{ held, thing, status }} onDone={connected} />
-					) : account === "microsoft" ? (
-						<MicrosoftConnection {...{ held, thing, status }} onDone={connected} />
-					) : (
-						<form
-							className={s.fields}
-							onChange={() => setError("")}
-							onSubmit={async (e) => {
-								e.preventDefault();
-								const form = e.currentTarget;
-								const data = new window.FormData(form);
-								const field = (name: string) => String(data.get(name) ?? "").trim();
-								const pw = form.elements.namedItem("password") as HTMLInputElement;
-								const checking = !!pw.value;
-								pw.value = "";
-								setError("");
-								const r = await action.run((ctx) =>
-									manage.configure(
-										{
-											host: field("host"),
-											user: field("user"),
-											email: field("email"),
-											port: Number(field("port")),
-											minutes: Number(field("minutes")),
-											password: String(data.get("password") ?? ""),
-										},
-										ctx,
-									),
-								);
-								if (r.kind === "done") {
-									setError(
-										r.value.error && checking
-											? `${r.value.error} Enter the password again to retry.`
-											: r.value.error,
+					<MailboxSettings {...{ held, thing, status, folders, poll }} onDone={connected}>
+						{account === "gmail" ? (
+							<GmailConnection {...{ held, thing, status }} onDone={connected} />
+						) : account === "microsoft" ? (
+							<MicrosoftConnection {...{ held, thing, status }} onDone={connected} />
+						) : (
+							<form
+								className={s.fields}
+								onChange={() => setError("")}
+								onSubmit={async (e) => {
+									e.preventDefault();
+									const form = e.currentTarget;
+									const data = new window.FormData(form);
+									const field = (name: string) => String(data.get(name) ?? "").trim();
+									const pw = form.elements.namedItem("password") as HTMLInputElement;
+									const checking = !!pw.value;
+									pw.value = "";
+									setError("");
+									const r = await action.run((ctx) =>
+										manage.configure(
+											{
+												host: field("host"),
+												user: field("user"),
+												email: field("email"),
+												port: Number(field("port")),
+												minutes: Number(field("minutes")),
+												password: String(data.get("password") ?? ""),
+											},
+											ctx,
+										),
 									);
-									if (!r.value.error) {
-										form.reset();
-										setSettings(false);
-										await poll();
-									}
-								}
-							}}
-						>
-							<fieldset className={s.accountFields} disabled={action.pending}>
-								<div className={s.inline}>
-									<label>
-										IMAP server
-										<input
-											required
-											readOnly={configured}
-											maxLength={253}
-											name="host"
-											defaultValue={status.host}
-											placeholder="imap.example.com"
-										/>
-									</label>
-									<label>
-										TLS port
-										<input
-											required
-											readOnly={configured}
-											type="number"
-											min="1"
-											max="65535"
-											name="port"
-											defaultValue={status.port}
-										/>
-									</label>
-								</div>
-								<label>
-									Username
-									<input
-										required
-										readOnly={configured}
-										maxLength={320}
-										name="user"
-										autoComplete="username"
-										defaultValue={status.user}
-										placeholder="you@example.com"
-									/>
-								</label>
-								<label>
-									Email address
-									<input
-										maxLength={320}
-										name="email"
-										type="email"
-										autoComplete="email"
-										defaultValue={status.email ?? ""}
-										placeholder={
-											status.user.includes("@") ? status.user : "Display address, if different from username"
+									if (r.kind === "done") {
+										setError(
+											r.value.error && checking
+												? `${r.value.error} Enter the password again to retry.`
+												: r.value.error,
+										);
+										if (!r.value.error) {
+											form.reset();
+											setSettings(false);
+											await poll();
 										}
-									/>
-								</label>
-								<label>
-									Password or app password
-									<input
-										type="password"
-										maxLength={1024}
-										required={!configured}
-										autoComplete="current-password"
-										name="password"
-										placeholder={configured ? "Leave blank to keep current password" : ""}
-									/>
-								</label>
-								<label>
-									Refresh interval in minutes (0 for manual only)
-									<input
-										name="minutes"
-										required
-										type="number"
-										min="0"
-										max="1440"
-										defaultValue={status.minutes}
-									/>
-								</label>
-							</fieldset>
-							<button type="submit" className={s.primary} disabled={action.pending || !!status.phase}>
-								{action.pending ? "Checking account…" : configured ? "Save changes" : "Connect and sync"}
-							</button>
-						</form>
-					)}
-					{status.available && (
-						<OrganizingSettings
-							key={JSON.stringify([status.organizing, status.trashFolder])}
-							{...{ held, status, folders }}
-							onDone={connected}
-						/>
-					)}
+									}
+								}}
+							>
+								<fieldset className={s.accountFields} disabled={action.pending}>
+									<div className={s.inline}>
+										<label>
+											IMAP server
+											<input
+												required
+												readOnly={configured}
+												maxLength={253}
+												name="host"
+												defaultValue={status.host}
+												placeholder="imap.example.com"
+											/>
+										</label>
+										<label>
+											TLS port
+											<input
+												required
+												readOnly={configured}
+												type="number"
+												min="1"
+												max="65535"
+												name="port"
+												defaultValue={status.port}
+											/>
+										</label>
+									</div>
+									<label>
+										Username
+										<input
+											required
+											readOnly={configured}
+											maxLength={320}
+											name="user"
+											autoComplete="username"
+											defaultValue={status.user}
+											placeholder="you@example.com"
+										/>
+									</label>
+									<label>
+										Email address
+										<input
+											maxLength={320}
+											name="email"
+											type="email"
+											autoComplete="email"
+											defaultValue={status.email ?? ""}
+											placeholder={
+												status.user.includes("@")
+													? status.user
+													: "Display address, if different from username"
+											}
+										/>
+									</label>
+									<label>
+										Password or app password
+										<input
+											type="password"
+											maxLength={1024}
+											required={!configured}
+											autoComplete="current-password"
+											name="password"
+											placeholder={configured ? "Leave blank to keep current password" : ""}
+										/>
+									</label>
+									<label>
+										Refresh interval in minutes (0 for manual only)
+										<input
+											name="minutes"
+											required
+											type="number"
+											min="0"
+											max="1440"
+											defaultValue={status.minutes}
+										/>
+									</label>
+								</fieldset>
+								<button type="submit" className={s.primary} disabled={action.pending || !!status.phase}>
+									{action.pending ? "Checking account…" : configured ? "Save changes" : "Connect and sync"}
+								</button>
+							</form>
+						)}
+					</MailboxSettings>
 				</div>
 			)}
 			{!status && !fail && <div className={s.hint}>Opening mailbox…</div>}
@@ -415,7 +413,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				))}
 		</section>
 	);
-	return <MailLayout {...{ held, thing, workspace, status, poll }}>{content}</MailLayout>;
+	return <MailLayout {...{ held, thing, workspace, status, poll, pollError }}>{content}</MailLayout>;
 }
 function Browser({
 	thing,

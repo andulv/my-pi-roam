@@ -9,13 +9,14 @@ const endpoint = `${authority}/common/oauth2/v2.0`;
 const imap = "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All";
 const scopes = {
 	imap,
+	imapSmtp: `${imap} https://outlook.office.com/SMTP.Send`,
 	contacts: "openid profile email offline_access https://graph.microsoft.com/Contacts.ReadWrite",
 	calendar: "openid profile email offline_access https://graph.microsoft.com/Calendars.ReadWrite",
 };
 type Resource = keyof typeof scopes;
 
 export type Client = { id: string; secret: string };
-export type Target = { user: string; email: string; minutes: number };
+export type Target = { user: string; email: string; minutes: number; smtp?: boolean };
 export type Access = { token: string; until: number };
 export type Grant = { target: Target; client: string; identity: string; refresh: string; access: Access };
 const random = () => randomBytes(32).toString("base64url");
@@ -135,10 +136,13 @@ async function exchange(client: Client, fields: Record<string, string>, signal: 
 			)
 		)
 			throw new MailError(`Microsoft did not grant ${permission}. Check consent and reconnect.`);
-	} else if (body.scope) {
+	} else if (resource === "imapSmtp" || body.scope) {
+		// Existing IMAP-only grants may omit scope. For sending require evidence of both permissions.
 		const outlook = granted.map((s) => s.replace(/^https:\/\/outlook\.office(?:365)?\.com\//i, "").toLowerCase());
 		if (!outlook.includes("imap.accessasuser.all"))
 			throw new MailError("Microsoft did not grant IMAP access. Check consent and reconnect.");
+		if (resource === "imapSmtp" && !outlook.includes("smtp.send"))
+			throw new MailError("Microsoft did not grant SMTP.Send. Check consent and reconnect.");
 	}
 	return { access: { token, until: Date.now() + (lifetime - 120) * 1000 }, refresh, idToken: text(body.id_token) };
 }
@@ -226,6 +230,7 @@ export async function authorize(
 		state,
 		nonce,
 		...(user ? { login_hint: user } : {}),
+		...(user && resource === "imapSmtp" ? { prompt: "consent" } : {}),
 		code_challenge: createHash("sha256").update(verifier).digest("base64url"),
 		code_challenge_method: "S256",
 	}).toString();
@@ -274,7 +279,8 @@ export async function grant(client: Client, user: string, interaction: Credentia
 	return { identity, access, refresh };
 }
 export async function signIn(client: Client, target: Target, interaction: CredentialInteraction): Promise<Grant> {
-	return { target, client: client.id, ...(await grant(client, target.user, interaction, "imap")) };
+	const resource = target.smtp === true ? "imapSmtp" : "imap";
+	return { target, client: client.id, ...(await grant(client, target.user, interaction, resource)) };
 }
 
 export async function renew(client: Client, refresh: string, signal: AbortSignal, resource: Resource = "imap") {

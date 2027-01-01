@@ -4,14 +4,14 @@ import { createContext, type ReactNode, useContext } from "react";
 import { type ComposeMode, prepareCompose } from "./compose-model.ts";
 import { quoteMessage } from "./composer.tsx";
 import type { Draft, Letter } from "./contract.ts";
-import { type Account, changes, copies, DraftEditor, failed } from "./draft-edit.tsx";
+import { changes, copies, DraftEditor, failed } from "./draft-edit.tsx";
 import s from "./mail.module.css";
-import type { Held } from "./web.tsx";
+import type { MailView } from "./web.tsx";
 
 const mail = plugin("catherder.imap-mailboxes");
 type Target = { id: string; thread: boolean };
 type Open = (mode: ComposeMode, source?: Letter | Target, inReader?: string) => void;
-const OpenCompose = createContext<(Account & { held: Held; open: Open; resume: (id: string) => void }) | undefined>(
+const OpenCompose = createContext<{ mailbox: MailView; open: Open; resume: (id: string) => void } | undefined>(
 	undefined,
 );
 export function useCompose() {
@@ -24,55 +24,43 @@ export function useDrafts(thing: ThingId) {
 	return { stamp, open: (id: string) => ctx?.resume(id) };
 }
 
-// Keep an in-place edit with its reader when browsing another row or tab.
-// A detached message and a list preview of it are distinct readers.
-const inline = mail.pageSlot<string | undefined>("reader-edit", { initial: undefined });
-const sourceReader = mail.pageSlot<string | undefined>("draft-source", { initial: undefined });
+// Each reader can have one inline reply. Opening that draft from Drafts transfers
+// it to its own tab instead of creating two editors with independent undo histories.
+const inline = mail.pageSlot<Record<string, string>>("inline-drafts", { initial: {} });
+function withoutDraft(id: string) {
+	return (old: Record<string, string>) => Object.fromEntries(Object.entries(old).filter(([, draft]) => draft !== id));
+}
 export function useReaderCompose(id: string, threads: boolean, detached: boolean) {
 	const ctx = useContext(OpenCompose);
-	const key = JSON.stringify([ctx?.workspace, ctx?.thing, detached, id, threads]);
-	const [token, show] = usePageSlot(inline, key);
+	const key = JSON.stringify([detached, id, threads]);
+	const [edits, set] = usePageSlot(inline, ctx?.mailbox.thing);
+	const draft = edits[key];
 	return {
 		edit: ctx ? (mode: ComposeMode, m: Letter) => ctx.open(mode, m, key) : undefined,
 		editor:
-			ctx && token ? (
-				<DraftEditor
-					key={token}
-					id={token}
-					held={ctx.held}
-					thing={ctx.thing}
-					workspace={ctx.workspace}
-					close={() => show(undefined)}
-				/>
+			ctx && draft ? (
+				<DraftEditor {...ctx.mailbox} key={draft} id={draft} close={() => set(withoutDraft(draft))} />
 			) : null,
 	};
 }
 
 export function ComposeHost({
-	workspace,
-	thing,
-	held,
 	children,
 	show,
-}: Account & { held: Held; children: ReactNode; show: (id: string) => void }) {
+	...mailbox
+}: MailView & { children: ReactNode; show: (id: string) => void }) {
+	const { held, workspace, thing, status } = mailbox;
 	const host = useHost();
 	const { run, pending, error } = useAction(held);
 	const [unsaved] = usePageSlot(failed, thing);
+	const edits = slotOf(host, inline, thing);
 	function resume(id: string) {
-		if (!held.can.compose) return;
-		// Transfer an inline reply to its own pane rather than leaving a
-		// second editor with a stale document and independent undo history.
-		const reader = slotOf(host, sourceReader, id).read();
-		if (reader) {
-			const edit = slotOf(host, inline, reader);
-			if (edit.read() === id) edit.remove();
-			slotOf(host, sourceReader, id).remove();
-		}
+		edits.set(withoutDraft(id));
 		show(id);
 	}
 	async function open(mode: ComposeMode, source?: Letter | Target, inReader?: string) {
 		const read = held.can.read;
-		if (!read || !held.can.compose || pending) return;
+		if (!read || !held.can.compose || !status || pending) return;
 		const r = await run(async (ctx) => {
 			// A list action targets the clicked row, never the current preview.
 			// Threads come back newest first, as in the reader.
@@ -82,17 +70,15 @@ export function ComposeHost({
 				message = result.letters[0];
 				if (!message) throw new Error(result.error || "Message no longer available.");
 			} else message = source;
-			const [{ email, user }, headers] = await Promise.all([
-				read.status({}, ctx),
-				message && (mode === "reply" || mode === "replyAll")
-					? read.replyReferences({ id: message.id }, ctx)
-					: undefined,
-			]);
-			if (message && headers && !headers.error) message = { ...message, references: headers.references };
-			return { message, email, user };
+			if (message && (mode === "reply" || mode === "replyAll")) {
+				const headers = await read.replyReferences({ id: message.id }, ctx);
+				if (!headers.error) message = { ...message, references: headers.references };
+			}
+			return message;
 		});
 		if (r.kind !== "done") return;
-		const { message, email, user } = r.value;
+		const message = r.value;
+		const { email, user } = status;
 		const from = email || (user.includes("@") ? user : "");
 		const key = crypto.randomUUID();
 		const draft: Draft = {
@@ -104,13 +90,11 @@ export function ComposeHost({
 			omittedFiles: message?.files.length,
 		};
 		slotOf(host, copies, key).set({ workspace, thing, draft, revision: 0 });
-		if (inReader) {
-			slotOf(host, sourceReader, key).set(inReader);
-			slotOf(host, inline, inReader).set(key);
-		} else resume(key);
+		if (inReader) edits.set((old) => ({ ...old, [inReader]: key }));
+		else show(key);
 	}
 	return (
-		<OpenCompose.Provider value={held.can.compose ? { open, workspace, thing, held, resume } : undefined}>
+		<OpenCompose.Provider value={held.can.compose ? { open, mailbox, resume } : undefined}>
 			{error && (
 				<div className={s.failure} role="alert">
 					{error}

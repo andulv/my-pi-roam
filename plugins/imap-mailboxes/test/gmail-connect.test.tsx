@@ -1,119 +1,40 @@
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { componentOf, PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
-import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
-import { Mailbox, Reader, type Status } from "../contract.ts";
-import web from "../web.tsx";
+import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { mailPage, mailStatus, Page } from "./mail-page.tsx";
 
-const pi = ids.workspace("pi");
-const id = ids.thing("test", Mailbox);
 const address = "reader@example.invalid";
 const account = { host: "imap.gmail.com", port: 993, user: address };
 const work = { id: "work", name: "Work", clientId: "one", web: true };
 const home = { id: "home", name: "Home", clientId: "two", web: true };
 const desktop = { id: "local", name: "Local", clientId: "three", web: false };
-async function unexpected(): Promise<never> {
-	throw new Error("Unexpected mailbox operation");
-}
-function Page() {
-	return <PageView current page={usePageView()} />;
-}
 
 async function mailbox(t: TestContext, choices: (typeof work)[], origin = "") {
-	const ready = standInValue(true);
-	let status: Status = {
-		app: id,
-		microsoft: false,
-		clientReady: true,
-		organizing: false,
-		trashFolder: "",
-		changes: [],
-		revision: 0,
-		host: "",
-		port: 993,
-		user: "",
-		minutes: 5,
-		phase: "",
-		last: "",
-		attempt: "",
-		error: "",
-		available: false,
-	};
+	let status = mailStatus({ clientReady: true, host: "", user: "", minutes: 5, last: "", available: false });
 	let grant = { registration: "", minutes: 0 };
-	const page = await pageStandIns(
+	const page = await mailPage(
+		["read", "organize", "manage"],
 		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				things: [{ thing: id, kind: Mailbox.name, name: "Mail", ticks: ["read", "organize", "manage"] }],
+			status: async () => status,
+			googleRegistrations: async () => ({ available: !!choices.length, choices, error: "" }),
+			startSignIn: async ({ registration, minutes }) => {
+				grant = { registration: registration ?? "", minutes };
+				return "attempt" as AttemptId;
 			},
-			serve: [
-				standIn(Mailbox, ({ self }) => ({
-					ready: () => ready.watch(self),
-					status: async () => status,
-					googleRegistrations: async () => ({ available: !!choices.length, choices, error: "" }),
-					startSignIn: async ({ registration, minutes }) => {
-						grant = { registration: registration ?? "", minutes };
-						return "attempt" as AttemptId;
-					},
-					finishSignIn: async () => {
-						status = { ...status, ...account, ...grant, gmail: "oauth", available: true };
-						return { error: "" };
-					},
-					configure: async ({ host, port, user, minutes }) => {
-						status = { ...status, host, port, user, minutes, gmail: status.gmail ?? "password", available: true };
-						return { error: "" };
-					},
-					folders: async () => ({ folders: [], error: "" }),
-					list: async () => ({ rows: [], total: 0, more: false, error: "" }),
-					shareDraft: unexpected,
-					setAgentDrafts: unexpected,
-					agentListDrafts: unexpected,
-					agentGetDraft: unexpected,
-					agentCreateDraft: unexpected,
-					agentReplyDraft: unexpected,
-					agentUpdateDraft: unexpected,
-					setDrafts: unexpected,
-					setOrganizing: unexpected,
-					create_folder: unexpected,
-					move: unexpected,
-					move_folder: unexpected,
-					mark_read: unexpected,
-					trash: unexpected,
-					refresh: unexpected,
-					run: unexpected,
-					openMail: unexpected,
-					listDrafts: async () => ({ drafts: [], error: "" }),
-					loadDraft: unexpected,
-					saveDraft: unexpected,
-					discardDraft: unexpected,
-					replyReferences: unexpected,
-					download: unexpected,
-				})),
-			],
-			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
-			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
-			components: [
-				componentOf(SignInForm, ({ name, methods, flow, forThing, label, onDone }) => {
-					assert.equal(flow, flowOf(Mailbox));
-					assert.equal(forThing?.thing, id);
-					assert.equal(forThing?.target, name === "Google" ? "google" : "microsoft");
-					assert.deepEqual(methods, [name === "Google" ? "google" : "oauth"]);
-					return (
-						<button type="button" onClick={async () => onDone(await forThing!.start(methods![0], context))}>
-							{label}
-						</button>
-					);
-				}),
-			],
-			address: `${origin}/w/${pi}/t/${id}?view=${Reader}`,
+			finishSignIn: async () => {
+				status = { ...status, ...account, ...grant, gmail: "oauth", available: true };
+				return { error: "" };
+			},
+			configure: async ({ host, port, user, minutes }) => {
+				status = { ...status, host, port, user, minutes, gmail: status.gmail ?? "password", available: true };
+				return { error: "" };
+			},
+			folders: async () => ({ folders: [], error: "" }),
+			list: async () => ({ rows: [], total: 0, more: false, error: "" }),
+			listDrafts: async () => ({ drafts: [], error: "" }),
 		},
-		context,
+		origin,
 	);
 	t.after(() => page.close(context));
 	page.render(<Page />);
@@ -130,6 +51,7 @@ async function mailbox(t: TestContext, choices: (typeof work)[], origin = "") {
 		assert.equal(screen.queryByLabelText("Move to"), null);
 		await user.click(screen.getByLabelText("Settings"));
 		await screen.findByText("Account settings");
+		await user.click(screen.getByText("Connection"));
 		assert.equal(screen.queryByLabelText("Account type"), null);
 		assert.equal((screen.getByLabelText("Enable organizing") as HTMLInputElement).checked, false);
 		assert.equal(screen.queryByRole("radio"), null);
@@ -190,7 +112,7 @@ it("asks Google for the address through the selected Users registration and keep
 	);
 	assert.equal(app.value, "");
 	assert.ok(screen.getByRole("radio", { name: /Registered application \(recommended\)/, checked: true }));
-	assert.ok(screen.getByText(/People and agents with Read access/));
+	assert.equal(screen.queryByText(/Mail is copied/), null);
 	assert.ok(screen.getByText(/permanently delete mail/));
 	assert.equal(screen.queryByText("Sign in with Google"), null);
 	assert.equal(screen.queryByRole("textbox"), null);

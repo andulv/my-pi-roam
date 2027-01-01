@@ -79,9 +79,23 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await shows("Gmail test");
 		await browser.wait(`document.querySelector('[data-pane-chips]')?.offsetHeight === 0`);
 		await browser.click("button[aria-label=Settings][title=Settings]");
+		await shows("Agent drafting");
+		assert.doesNotMatch(
+			await text(),
+			/Mail is copied|Enable organizing|Enable agent drafting|Save changes|Gmail address|Draft sync/,
+		);
+		assert.match(await text(), /Connection[\s\S]*Sending[\s\S]*Organizing[\s\S]*Agent drafting/);
+		const connection = "details:has(input[name=password]) > summary";
+		const organizing = "details:has(form input[type=checkbox]) > summary";
+		await photo("settings-phone");
+		await browser.click(connection);
 		await shows("Gmail · Google app password");
 		assert.doesNotMatch(await text(), /Sign in with Google/);
+		await browser.click(connection);
+		await browser.evaluate(`document.querySelector('${organizing}').focus()`);
+		await browser.enter();
 		await shows("Enable organizing");
+		await photo("organizing-phone");
 		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), false);
 		assert.equal(await browser.evaluate(`document.querySelector('input[name=password]').value`), "");
 		await browser.click("form input[type=checkbox]");
@@ -100,25 +114,46 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		const body = await browser.box("[data-pane-body]");
 		await browser.drag(first, body.x + body.width - 12, body.y + body.height / 2);
 		await browser.wait(`document.querySelectorAll('[data-pane-group]').length === 2`);
-		await browser.click('button[title$="— Second letter"]');
-		await shows("Greetings");
-		await browser.click('button[aria-label="Open in new tab"]');
+		// Double-click another row: both readers share the other group and the list stays usable.
+		const row = await browser.box('button[title$="— Second letter"]');
+		for (const clickCount of [1, 2]) {
+			for (const type of ["mousePressed", "mouseReleased"]) {
+				await browser.call("Input.dispatchMouseEvent", {
+					type,
+					x: row.x + row.width / 2,
+					y: row.y + row.height / 2,
+					button: "left",
+					clickCount,
+				});
+			}
+		}
 		await browser.wait(`document.querySelector('${second}')?.offsetHeight > 0`);
+		const together = `document.querySelector('${second}')?.closest('[data-pane-group]')?.querySelector('${first}') != null`;
+		assert.equal(await browser.evaluate(together), true);
+		await browser.click('button[title$="— Gmail test"]');
+		await shows("Hello");
+		await shows("Greetings");
+		const left = await browser.box(mail);
+		await browser.drag(second, left.x + left.width / 2, left.y + left.height / 2);
+		await browser.wait(`!(${together})`);
 		await shows("Hello");
 		await shows("Greetings");
 		await photo("mail-side-by-side");
 		const right = await browser.box(first);
 		await browser.drag(second, right.x + right.width / 2, right.y + right.height / 2);
-		await browser.wait(
-			`document.querySelector('${second}')?.closest('[data-pane-group]')?.querySelector('${first}') != null`,
-		);
+		await browser.wait(together);
 		await photo("mail-regrouped");
 		await browser.click(first);
 		await browser.click('[aria-label="Close Gmail test"]');
 		await browser.click('[aria-label="Close Second letter"]');
 		await browser.wait(`document.querySelector('${mail}')?.offsetHeight === 0`);
 		await browser.click("button[aria-label=Settings][title=Settings]");
+		await shows("Agent drafting");
+		await browser.wait(`document.querySelector('${organizing}').innerText.includes('On')`);
+		await photo("settings");
+		await browser.click(organizing);
 		await shows("Enable organizing");
+		await photo("organizing");
 		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), true);
 	} finally {
 		await page.close(ctx);

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +12,7 @@ import { createFolder } from "../organize.ts";
 import { execute, MailError } from "../process.ts";
 import { ImportProgress } from "../progress.ts";
 import { type Account, checkLogin, imapProvider, index, prepare, syncConfig } from "../sync.ts";
+import { localhost } from "./localhost.ts";
 
 const message = `From: Trial <trial@example.org>
 To: Test <test@example.org>
@@ -65,29 +65,7 @@ const localLabel = "Prosjekter/Årsrapport 2026";
 async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mechanism: "LOGIN" | "PLAIN" | "XOAUTH2") {
 	const root = await mkdtemp(join(tmpdir(), "roam-mail-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const key = join(root, "key.pem"),
-		cert = join(root, "cert.pem");
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-nodes",
-			"-keyout",
-			key,
-			"-out",
-			cert,
-			"-days",
-			"1",
-			"-subj",
-			"/CN=localhost",
-			"-addext",
-			"subjectAltName=DNS:localhost",
-		],
-		{ stdio: "ignore" },
-	);
+	const { certFile, tls } = await localhost(root);
 	const commands: string[] = [];
 	const { user, host } = account;
 	const oauth = mechanism === "XOAUTH2";
@@ -111,7 +89,7 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	};
 	const delivered: string[] = [];
 	let authenticated = 0;
-	const server = createServer({ key: await readFile(key), cert: await readFile(cert) }, (socket) => {
+	const server = createServer(tls, (socket) => {
 		socket.setTimeout(5000, () => socket.destroy());
 		let selected = "";
 		let continuation = "";
@@ -251,7 +229,7 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	const render = (settings: Omit<Account, "token">) =>
 		syncConfig(settings)
 			.replace(`Host ${host}\nPort 993`, `Host localhost\nPort ${addr.port}`)
-			.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${cert}"`);
+			.replace("TLSType IMAPS", `TLSType IMAPS\nCertificateFile "${certFile}"`);
 	const config = render(account);
 	assert.deepEqual(config.match(/^Host .+$/gm), ["Host localhost"]);
 	assert.deepEqual(config.match(/^Port .+$/gm), [`Port ${addr.port}`]);
@@ -290,7 +268,7 @@ async function tlsMailbox(t: TestContext, account: Omit<Account, "token">, mecha
 	const enable = async () => {
 		const previous = getCACertificates();
 		t.after(() => setDefaultCACertificates(previous));
-		setDefaultCACertificates([await readFile(cert)]);
+		setDefaultCACertificates([tls.cert]);
 		const organize = { trashFolder: "Bin" };
 		const edited = render({ ...account, organize });
 		assert.ok(edited.includes(`Host localhost\nPort ${addr.port}\n`));

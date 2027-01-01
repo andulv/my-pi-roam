@@ -1,10 +1,10 @@
 import type { ThingId } from "@earendil-works/pi-roam/v1";
-import { EditSquareIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { EditSquareIcon, LockIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useReducer, useState } from "react";
 import { useDrafts } from "./compose-pane.tsx";
 import type { DraftRow, Folder, Row, Status } from "./contract.ts";
-import { draftStamp } from "./draft-edit.tsx";
 import s from "./mail.module.css";
+import { draftStamp } from "./mailbox-status.ts";
 import type { Held } from "./web.tsx";
 
 // Guess for display and the picker only. Publishing requires explicit approval. Prefer top-level
@@ -79,6 +79,11 @@ export function DraftList({
 	open: (id: string) => void;
 	status: Status;
 }) {
+	const frozen = {
+		submitting: "Sending…",
+		unknown: "Delivery status unknown",
+		accepted: "Accepted · Filing incomplete",
+	};
 	const labels = {
 		pending: status.error && !status.phase ? "Sync failed" : "Pending sync",
 		synced: "Synced",
@@ -94,24 +99,30 @@ export function DraftList({
 				const date = new Date(draft.updated);
 				const access = [
 					draft.agentCreated && "Agent-created",
-					draft.shared && (status.agentDrafts ? "Shared with agents" : "Sharing paused"),
+					!draft.submission && draft.shared && (status.agentDrafts ? "Shared with agents" : "Sharing paused"),
 				]
 					.filter(Boolean)
 					.join(" · ");
-				const state = draft.state ? labels[draft.state] : access ? "" : "Private";
+				const state = draft.submission
+					? frozen[draft.submission]
+					: draft.state
+						? labels[draft.state]
+						: access
+							? ""
+							: "Private";
 				const description = [state, access].filter(Boolean).join(" · ");
 				return (
 					<div key={draft.id} className={s.entry}>
 						<button
 							type="button"
 							className={s.row}
-							aria-label={`Edit draft: ${subject} — ${to}`}
+							aria-label={`${draft.submission ? "View" : "Edit"} draft: ${subject} — ${to}`}
 							aria-description={description}
 							title={`${subject} — ${to} · ${description}`}
 							onClick={() => open(draft.id)}
 						>
 							<span className={s.sender}>
-								<EditSquareIcon />
+								{draft.submission ? <LockIcon /> : <EditSquareIcon />}
 								<strong>{subject}</strong>
 							</span>
 							{Number.isFinite(date.getTime()) && (

@@ -9,18 +9,27 @@ import { type Account, draftBox } from "./sync.ts";
 
 // mbsync appends ,U= to the Maildir name. This is a local UID, not
 // proof of an upload. Require a completed pair in this mailbox's state.
-async function copies(path: string) {
+export async function copies(path: string, sent = false) {
 	const state = await readFile(join(path, ".mbsyncstate"), "utf8");
 	const epoch = (await readFile(join(path, ".uidvalidity"), "utf8")).split("\n")[0];
 	if (!epoch || !state.includes(`NearUidValidity ${epoch}\n`))
-		throw new MailError("Refresh Drafts before publishing.");
+		throw new MailError(sent ? "Refresh Sent before retrying filing." : "Refresh Drafts before publishing.");
 	const paired = new Set(Array.from(state.matchAll(/^[1-9]\d* ([1-9]\d*) /gm), (m) => m[1]));
 	const files = new Map<string, { name: string; flags: string; paired: boolean }>();
 	for (const name of await readdir(join(path, "cur"))) {
-		const match = /^\d+\.([a-f0-9-]{36})\.pidraft(?:,U=(\d+))?:2,([A-Za-z]*)$/.exec(name);
+		const match = (
+			sent
+				? /^\d+\.([a-f0-9-]{36})\.pisent(?:,U=(\d+))?:2,([A-Za-z]*)$/
+				: /^\d+\.([a-f0-9-]{36})\.pidraft(?:,U=(\d+))?:2,([A-Za-z]*)$/
+		).exec(name);
 		if (!match) continue;
 		const [, key, uid, flags] = match;
-		if (files.has(key)) throw new MailError("Duplicate local draft. Check Drafts before retrying.");
+		if (files.has(key))
+			throw new MailError(
+				sent
+					? "Duplicate local Sent copy. Check Sent before retrying."
+					: "Duplicate local draft. Check Drafts before retrying.",
+			);
 		files.set(key, { name, flags, paired: paired.has(uid) });
 	}
 	return files;
@@ -73,7 +82,7 @@ export async function publishDrafts(
 		try {
 			await modify(ref, async (saved) => {
 				const sync = saved.sync!;
-				if (sync.folder !== folder || sync.paused) return;
+				if (saved.delivery || sync.folder !== folder || sync.paused) return;
 				if (sync.retire) {
 					pending.push(ref);
 					return;
@@ -178,4 +187,13 @@ export async function publishDrafts(
 			return "save" as const;
 		});
 	if (failed) throw new MailError("Some drafts could not be synchronized. Check the sender and Drafts, then refresh.");
+}
+
+// Retire only this linked draft after SMTP acceptance. No other pending
+// draft is published ahead of its normal mailbox refresh.
+export async function retireSentDraft(root: string, folder: string, key: string, push: () => Promise<void>) {
+	await requireFolder(root, folder);
+	const path = join(root, "Maildir", folder);
+	const files = await copies(path);
+	if (await mark(path, key, files)) await push();
 }

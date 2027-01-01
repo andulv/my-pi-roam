@@ -79,15 +79,8 @@ function GoogleSignIn({
 	return (
 		<>
 			{picker}
-			<small>
-				{missing && "Your previous registration is unavailable. "}
-				Your site admin manages registrations in Settings. If the app is in Google’s testing mode, reconnect after
-				seven days.
-			</small>
-			<p>
-				Google asks to read, compose, send and permanently delete mail. Organizing is off by default. Mail never
-				sends messages. {status.gmail && "Use the same Google account. "}Keep this page open.
-			</p>
+			{missing && <small>Your previous registration is unavailable. Choose another application.</small>}
+			{!status.gmail && <p>Google asks to read, compose, send and permanently delete mail.</p>}
 			{current && minutes !== undefined && (
 				<SignInResume value="started-here">
 					<SignInForm
@@ -209,8 +202,8 @@ export function GmailConnection({ held, thing, status, onDone }: Props & { onDon
 						>
 							Get a Google app password
 						</a>
-						. Name it “Pi Mail”, choose Create, then paste the code below. This requires 2-Step Verification and
-						may be unavailable for your account. Never paste your normal Google password or a passkey.
+						{!status.gmail &&
+							". Name it “Pi Mail”, choose Create, then paste the code below. This requires 2-Step Verification and may be unavailable for your account. Never paste your normal Google password or a passkey."}
 					</p>
 					<label>
 						Google app password
@@ -230,8 +223,13 @@ export function GmailConnection({ held, thing, status, onDone }: Props & { onDon
 			) : (
 				<>
 					{refresh}
-					{status.gmail && (
-						<button type="button" disabled={!valid || !!status.phase} onClick={() => save(status.user, "")}>
+					{status.gmail && minutes !== status.minutes && (
+						<button
+							className={s.primary}
+							type="button"
+							disabled={!valid || !!status.phase}
+							onClick={() => save(status.user, "")}
+						>
 							Save changes
 						</button>
 					)}
@@ -248,14 +246,6 @@ export function GmailConnection({ held, thing, status, onDone }: Props & { onDon
 						}}
 					/>
 				</>
-			)}
-			{status.gmail && (
-				<small>
-					Permanently deleting this mailbox removes the local copy, not your mail at Google.{" "}
-					{mode === "oauth"
-						? "Revoking access is separate and may affect other apps in the same Google project."
-						: "Revoke the app password separately in your Google account."}
-				</small>
 			)}
 			{!valid && <small>Enter a whole number from 0 to 1440 minutes.</small>}
 			{status.phase && <small>Wait for the current sync to finish before saving account changes.</small>}

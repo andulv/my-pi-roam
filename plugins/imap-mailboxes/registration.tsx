@@ -50,8 +50,8 @@ export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeo
 						<p>Use a Web application for work, school and personal accounts. Register this exact redirect URI:</p>
 						<Callback />
 						<p>
-							Delegated permissions: openid, profile, email, offline_access and IMAP.AccessAsUser.All. No SMTP or
-							Graph mail permissions are needed.
+							Delegated permissions: openid, profile, email, offline_access and IMAP.AccessAsUser.All. Add
+							SMTP.Send only for optional sending. No Graph mail permissions are needed.
 						</p>
 					</details>
 					<label>

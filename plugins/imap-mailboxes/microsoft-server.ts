@@ -198,7 +198,7 @@ export async function renew(thing: ThingId, account: Account, signal: AbortSigna
 		ref,
 		async (bytes) => {
 			const refresh: string = JSON.parse(new TextDecoder().decode(bytes));
-			const next = await ms.renew(client, refresh, signal);
+			const next = await ms.renew(client, refresh, signal, account.microsoft?.smtp ? "imapSmtp" : "imap");
 			if (next.refresh !== refresh) {
 				const value = Buffer.from(JSON.stringify(next.refresh));
 				try {

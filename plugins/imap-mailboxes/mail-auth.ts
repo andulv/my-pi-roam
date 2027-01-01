@@ -49,7 +49,8 @@ export function serveMailAuth(host: FacetHost<PiRoamPrincipal>) {
 	});
 }
 type Metadata = { fields: Omit<Account, "token">; access: ms.Access | gmail.Cached; check?: () => Promise<void> };
-type Start = { method: string; user: string; email?: string; minutes: number; registration?: string };
+type Start = { method: string; user: string; email?: string; minutes: number; registration?: string; smtp?: boolean };
+const reconnect = "Sending is enabled. Reconnect with Microsoft SMTP.Send consent.";
 export function connection({ self, thing, caller, workspace }: ThingImplementArgs<typeof Mailbox.contract>) {
 	const current = googleOAuth(self);
 	function by() {
@@ -58,12 +59,13 @@ export function connection({ self, thing, caller, workspace }: ThingImplementArg
 	}
 	return {
 		registrations: (ctx: Context) => gmail.choices(by(), current, ctx),
-		start: async (old: Account | null, { method, user, email, minutes, registration }: Start, ctx: Context) => {
+		start: async (old: Account | null, { method, user, email, minutes, registration, smtp }: Start, ctx: Context) => {
 			const authorizer = by();
 			const signIns = await ctx.get(CredentialSignIns, { person: authorizer.person });
 			const { admittedOrigin } = ctx;
 			let target: { key: string; value: gmail.Target | ms.Target };
 			if (method === "google") {
+				if (smtp) throw invalid("args", "SMTP.Send consent is for Microsoft mailboxes only.");
 				try {
 					target = {
 						key: "google",
@@ -81,7 +83,11 @@ export function connection({ self, thing, caller, workspace }: ThingImplementArg
 					throw invalid("args", "Enter your Microsoft email address.");
 				if (old && (!old.microsoft || old.user !== user))
 					throw invalid("args", "Use a new Mailbox for another account.");
-				target = { key: "microsoft", value: { user, email: email ?? "", minutes } };
+				if (old?.sending && !smtp) throw invalid("args", reconnect);
+				target = {
+					key: smtp ? "microsoft-smtp" : "microsoft",
+					value: { user, email: email ?? "", minutes, smtp },
+				};
 			}
 			return signIns.start(
 				{ flow, method, thing, target, ...(admittedOrigin === undefined ? {} : { browserOrigin: admittedOrigin }) },
@@ -99,7 +105,15 @@ export function connection({ self, thing, caller, workspace }: ThingImplementArg
 					if (client !== (await clientId(ctx))) throw new MailError("Microsoft app changed. Sign in again.");
 					if (old && (old.microsoft?.identity !== identity || old.user !== target.user))
 						throw new MailError("This mailbox belongs to a different account. Use a new Mailbox.");
-					const fields = { ...target, host: "outlook.office365.com", port: 993, microsoft: { client, identity } };
+					const { smtp, ...mailbox } = target;
+					// Sending may have been enabled while an earlier, IMAP-only sign-in was pending.
+					if (old?.sending && !smtp) throw new MailError(reconnect);
+					const fields = {
+						...mailbox,
+						host: "outlook.office365.com",
+						port: 993,
+						microsoft: { client, identity, smtp },
+					};
 					syncConfig(fields);
 					return { value: refresh, metadata: { fields, access } };
 				},
