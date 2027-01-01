@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Use the native mailbox tab icon without storing mailbox IDs or injecting styles. Replace the Pi, browser and IMAP test setups with offline regression tests and one optional SMTP check.
+
 Resume the current folder, search, results page, preview, scroll positions and tab layout when returning to a mailbox within the same page. Remember grouping and list/split preferences across reloads. Pause UI polling and the read timer while the mailbox tab is hidden.
 
 Group Connection and Sending under Account settings. Show saved settings as compact rows and expand only the controls and help you need. Keep Sending open after Microsoft authorization without enabling it automatically.

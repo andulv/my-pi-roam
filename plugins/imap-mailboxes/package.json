@@ -15,8 +15,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
 		"@earendil-works/pi-roam": "1.11.0",
-		"@testing-library/dom": "10.4.2",
-		"@testing-library/user-event": "14.6.14",
 		"@types/node": "22.19.19",
 		"jsdom": "31.0.1",
 		"typescript": "7.1.2"
@@ -24,9 +22,8 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=3 --test-timeout=120000 \"test/*.test.ts\"",
-		"test:browser": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit test/gmail.e2e.ts",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-isolation=none --test-timeout=10000 \"test/*.test.*\"",
+		"test:smtp": "node --test --test-timeout=10000 test/smtp.local.ts"
 	},
 	"overrides": {
 		"semver": "7.8.6"

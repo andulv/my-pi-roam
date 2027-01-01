@@ -2,50 +2,46 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { kindServer } from "@earendil-works/pi-roam/v1/testing";
+import { ids, kindServer } from "@earendil-works/pi-roam/v1/testing";
 import { Mailbox } from "../contract.ts";
 import { mailPlugin } from "../plugin.ts";
 import server from "../server.ts";
 
-it("viewers cannot organize; editors can organize but not configure or refresh", async () => {
+// Test the mailbox's effective grants, including inherited ticks, without starting a Pi.
+it("only human admins get Send by role; agents never get private drafts", async (t) => {
 	const k = await kindServer(
 		{ name: mailPlugin.name, root: fileURLToPath(new URL("../", import.meta.url)), server },
 		Mailbox,
 		context,
 	);
-	try {
-		const ann = await k.person("Ann");
-		const id = await k.thingIn(k.pi);
-		await k.role(k.pi, id, { kind: "person", person: ann.person }, "viewer");
-		await k.holding(ann, k.pi, id, async (ref, _ctx) => {
-			assert.equal(ref.configure, undefined);
-			assert.equal(ref.googleRegistrations, undefined);
-			assert.equal(ref.move, undefined);
-			assert.equal(ref.mark_read, undefined);
-			assert.equal(ref.move_folder, undefined);
-			assert.equal(ref.trash, undefined);
-			assert.equal(ref.create_folder, undefined);
-			assert.equal(ref.setOrganizing, undefined);
-			assert.equal(ref.startSignIn, undefined);
-			assert.equal(ref.finishSignIn, undefined);
-			assert.equal(ref.refresh, undefined);
-			assert.ok(ref.run);
-			assert.ok(ref.status);
-		});
-		await k.role(k.pi, id, { kind: "person", person: ann.person }, "editor");
-		await k.holding(ann, k.pi, id, async (ref) => {
-			assert.ok(ref.move);
-			assert.ok(ref.mark_read);
-			assert.ok(ref.move_folder);
-			assert.ok(ref.trash);
-			assert.ok(ref.create_folder);
-			assert.ok(ref.status);
-			assert.equal(ref.refresh, undefined);
-			assert.equal(ref.configure, undefined);
-			assert.equal(ref.googleRegistrations, undefined);
-			assert.equal(ref.setOrganizing, undefined);
-		});
-	} finally {
-		await k.close();
+	t.after(() => k.close());
+	const ann = await k.person("Ann");
+	const id = await k.thingIn(k.pi);
+	const session = ids.session("assistant");
+	for (const role of ["viewer", "editor", "admin"] as const) {
+		await k.role(k.pi, id, { kind: "person", person: ann.person }, role);
+		const human = await k.granted(ann, k.pi, id);
+		assert.equal(human.includes("saveDraft"), role !== "viewer");
+		assert.equal(human.includes("move"), role !== "viewer");
+		assert.equal(human.includes("sendDraft"), role === "admin");
+		assert.equal(human.includes("configure"), role === "admin");
+		await k.role(k.pi, id, { kind: "agent", session }, role);
+		const agent = await k.granted({ kind: "worker", session }, k.pi, id);
+		assert.equal(agent.includes("agentUpdateDraft"), role !== "viewer");
+		for (const name of [
+			"listDrafts",
+			"loadDraft",
+			"saveDraft",
+			"discardDraft",
+			"shareDraft",
+			"sendDraft",
+			"retryFiling",
+			"configure",
+			"testSending",
+			"setSending",
+			"setAgentDrafts",
+			"setDrafts",
+		])
+			assert.ok(!agent.includes(name), `${role} agent: ${name}`);
 	}
 });

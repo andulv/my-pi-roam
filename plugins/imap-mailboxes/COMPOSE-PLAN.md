@@ -96,4 +96,4 @@ Add file attachments, forwarding with attachment selection, per-account signatur
 
 - **UI:** `web.tsx`, `reader.tsx`, `mail-layout.tsx`, `compose-pane.tsx`, `draft-edit.tsx`, `connect.tsx`, `mail.module.css`; keep the composer in its own component.
 - **Shared/server:** `contract.ts`, `server.ts`, `worker.ts`, `sync.ts`, `folder-server.ts`, `microsoft.ts`. Keep draft storage, MIME construction and SMTP submission separate so drafting does not depend on SMTP.
-- **Checks:** Add focused tests for recipients and threading, MIME round-trips, autosave during sync, stale revisions, permissions and send failure handling. Run `npm run check`, `npm test` and `npm run test:page` in the plugin directory. Use synthetic messages for automated tests and the two real providers for approved interoperability checks. Update `README.md` and `CHANGELOG.md` as each phase ships.
+- **Checks:** See [Development](README.md#development) for offline tests and the optional SMTP check. Use synthetic messages for automated tests and real providers only for approved interoperability checks.

@@ -28,7 +28,7 @@ import { ImportView, syncActivity } from "./import-view.tsx";
 import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager, useScrollPosition } from "./layout.tsx";
 import s from "./mail.module.css";
 import { useMailDrag } from "./mail-drag.ts";
-import { MailIcon, MailTabIcons, useMailTab } from "./mail-icon.tsx";
+import { MailIcon } from "./mail-icon.tsx";
 import { MailLayout, type OpenMessage } from "./mail-layout.tsx";
 import { syncStamp, useMailboxStatus } from "./mailbox-status.ts";
 import { MessageList, useSelection } from "./message-list.tsx";
@@ -58,7 +58,6 @@ export default defineFacet((_host, self) => {
 			},
 		],
 	});
-	pageHold(self, MailTabIcons);
 	pageHold(self, DraftGuard);
 	self.contribute(Translations, messages.translations);
 });
@@ -69,7 +68,6 @@ export type MailView = Pick<Props, "workspace" | "thing" | "held"> & {
 	pollError: string | undefined;
 };
 function MailPage({ held, thing, workspace }: Props) {
-	useMailTab(thing);
 	if (!held.data.ready || !held.can.read) return null;
 	return <Client key={thing} {...{ held, thing, workspace }} />;
 }

@@ -62,7 +62,7 @@ Keep existing Notmuch read tools unchanged. Use search to find IDs, not a live q
 
 ## 5. Try it on the servers we use
 
-- [x] Run the plugin checks and existing tests: `npm run check`, `npm test`, `npm run test:page`.
+- [x] Verified the plugin, server and UI during development. See [Development](README.md#development) for current checks.
 - [ ] Start with one existing Domeneshop account and two selected, nonessential messages. Create a folder and subfolder in Pi, move the messages there and refresh. Check the pending indicator in Pi. In webmail, check that the destination is usable and whether originals disappear, show as deleted or still look like ordinary duplicates.
 - [ ] Move one message to Trash, refresh and check webmail. Move both messages back to their original folders and verify after refresh. Do not empty Trash.
 - [ ] Repeat on the actual Microsoft account when connected. Fix problems observed on each provider. No new test server or simulated failure suite required.
