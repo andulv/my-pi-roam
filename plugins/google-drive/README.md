@@ -4,8 +4,6 @@ Each Google account is a Pi Roam Thing. Browse and edit files without a chat, or
 
 ## Connect an account
 
-**Upgrading from Google sign-in?** Make new registrations, import each Google OAuth client JSON again, then reconnect your accounts. Pi does not migrate the old client slots or grants, and Drive does not fall back to them.
-
 1. Install or enable [Google App Registrations](../google-auth/) to sign in. Drive can load without it: account settings remain available, but you can’t connect or use a saved sign-in.
 2. In the place whose sessions need the account, choose **+ New → Google account**. Check who has access first: anyone who can read the account can read its files through Pi.
 3. Choose a registration for the Drive view, agents or both. The account’s manager needs **Use** on each registration. The site admin normally sets up two registrations under **Global → Settings → Things**. If a registration is missing, ask your admin for access and reopen the account. You don’t need a client JSON file to connect your own account. Each account gets its own grants, even if several use the same registration.

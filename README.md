@@ -58,7 +58,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
 | [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
-| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with optional folder creation, moves and Trash. |
+| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, optional organizing and human-only sending. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
 | [Provider Quotas](plugins/provider-quotas/) | Shows remaining provider allowances and reset times. |
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
@@ -77,7 +77,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 
 ## Authentication
 
-See [authentication](docs/AUTH.md) for provider setup and [app registrations](docs/APP-REGISTRATIONS.md) for the architecture. Google Drive uses [Google App Registrations](plugins/google-auth/) for sign-in. After upgrading from the former Global **Google sign-in**, import your client JSON into new registrations and connect each account again. Disconnect in Pi forgets only that account’s local grants.
+See [authentication](docs/AUTH.md) for registration ownership, account permissions and provider setup.
 
 ## Maintaining the plugin list
 
