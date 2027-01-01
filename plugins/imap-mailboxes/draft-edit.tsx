@@ -1,13 +1,13 @@
-import { nullable, obj, type Static, type ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { plugin, type SlotHandle, slotOf, useAction, useHost, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Composer } from "./composer.tsx";
-import { type Draft, type DraftState, MailboxId, type Status } from "./contract.ts";
+import type { Draft, DraftState, Mailbox, Status } from "./contract.ts";
 import s from "./mail.module.css";
 import type { Held } from "./web.tsx";
 
 const mail = plugin("catherder.imap-mailboxes");
-// One status poll per open mailbox, even when only compose tabs remain.
+// One status poll per open mailbox, shared by readers and editors.
 // A manual refresh from any view supersedes older status requests.
 const mailbox = mail.pageSlot<{ views: string[]; status?: Status; pollError?: string }>("mailbox-status", {
 	initial: { views: [] },
@@ -74,14 +74,7 @@ export function draftStamp(status: Status) {
 	return JSON.stringify([syncStamp(status), status.agentDrafts, status.draftVersion]);
 }
 
-const Account = obj({ workspace: WorkspaceId, thing: MailboxId });
-export type Account = Static<typeof Account>;
-// The UUID in a pane route is the draft ID. Only the account needed to
-// reopen that draft after a reload goes into browser storage, never the text.
-export const reference = mail.pageSlot<Account | null>("draft-account", {
-	initial: null,
-	stored: { version: 1, schema: nullable(Account) },
-});
+export type Account = { workspace: WorkspaceId; thing: IdOf<typeof Mailbox> };
 export type Copy = Account & {
 	draft: Draft;
 	revision: number;
@@ -122,19 +115,17 @@ export function DraftGuard() {
 const writes = new WeakMap<SlotHandle<Copy | undefined>, Promise<boolean>>();
 const views = new WeakMap<SlotHandle<Copy | undefined>, number>();
 
-type Props = Account & { id: string; held: Held; back?: (() => void) | undefined; close: () => void };
+type Props = Account & { id: string; held: Held; rename?: (id: string, subject: string) => void; close: () => void };
 export function DraftEditor(props: Props) {
 	const [item, set] = usePageSlot(copies, props.id);
-	const { held, id, workspace, thing, back } = props;
+	const { held, id, workspace, thing, close, rename } = props;
 	const api = held.can.compose!;
 	const { overlap } = useAction(held);
 	const [error, fail] = useState("");
-	// A hot update can find a still-open Phase 1 preview in the page slot.
-	useLayoutEffect(() => {
-		if (!item || item.revision !== undefined) return;
-		const { dirty, ...draft } = item.draft as Draft & { dirty?: boolean };
-		set({ ...item, draft, dirty, revision: 0 });
-	}, [item, set]);
+	const subject = item?.draft.subject;
+	useEffect(() => {
+		if (subject !== undefined) rename?.(id, subject.trim().slice(0, 160));
+	}, [id, rename, subject]);
 	const loaded = !!item;
 	useEffect(() => {
 		if (loaded || error) return;
@@ -159,11 +150,9 @@ export function DraftEditor(props: Props) {
 						<button type="button" onClick={() => fail("")}>
 							Retry
 						</button>{" "}
-						{back && (
-							<button type="button" onClick={back}>
-								Back to mail
-							</button>
-						)}
+						<button type="button" onClick={close}>
+							Back to mail
+						</button>
 					</>
 				) : (
 					"Opening draft…"
@@ -174,13 +163,12 @@ export function DraftEditor(props: Props) {
 	return <Editing {...props} item={item} />;
 }
 
-function Editing({ id, held, item, workspace, thing, back, close }: Props & { item: Copy }) {
+function Editing({ id, held, item, workspace, thing, close }: Props & { item: Copy }) {
 	const host = useHost();
 	const { overlap } = useAction(held);
 	const api = held.can.compose!;
 	const cell = slotOf(host, copies, id);
 	const { status, pollError } = useMailboxStatus(held, thing);
-	const ref = slotOf(host, reference, id);
 	const failures = slotOf(host, failed, thing);
 	const unsaved = slotOf(host, pending);
 	useLayoutEffect(() => {
@@ -280,7 +268,6 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 			const dirty = latest.draft !== draft;
 			const { state, shared, agentCreated } = r.value;
 			cell.set({ ...latest, revision: r.value.revision, state, shared, agentCreated, dirty, saving: false });
-			if (!revision) ref.set({ workspace, thing });
 			if (!dirty) clearError();
 			refresh();
 		}
@@ -314,7 +301,6 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 			refresh();
 		}
 		clearError();
-		ref.remove();
 		cell.remove();
 		close();
 	}
@@ -339,10 +325,10 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 			if (!current || current.closing || current.error) return;
 			void save.current().then((ok) => {
 				const last = cell.read();
-				if (ok && !views.get(cell) && last?.revision && !last.dirty && ref.read()) cell.remove();
+				if (ok && !views.get(cell) && last?.revision && !last.dirty) cell.remove();
 			});
 		};
-	}, [cell, ref]);
+	}, [cell]);
 	useEffect(() => {
 		if (!item.dirty || item.error) return;
 		// Also checkpoint a minute of uninterrupted typing.
@@ -368,18 +354,14 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 			reload={() => void reload(item)}
 			discard={() => void finish("discard")}
 			copy={() => void finish("copy")}
-			back={
-				back
-					? () => {
-							void flush().then((ok) => {
-								if (ok && !cell.read()?.dirty) {
-									if (!cell.read()?.revision) cell.remove();
-									back();
-								}
-							});
-						}
-					: undefined
-			}
+			back={() => {
+				void flush().then((ok) => {
+					if (ok && !cell.read()?.dirty) {
+						if (!cell.read()?.revision) cell.remove();
+						close();
+					}
+				});
+			}}
 		/>
 	);
 }

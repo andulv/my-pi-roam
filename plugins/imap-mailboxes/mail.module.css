@@ -1,3 +1,19 @@
+.layout {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0px;
+	height: 100%;
+	min-height: 0;
+	min-width: 0;
+}
+.layout > [data-pane-layout] {
+	flex: 1 1 0px;
+}
+/* Keep the browser mounted when the first tab opens and the last one closes. */
+.layout[data-single] [data-pane-tabs],
+.layout[data-single] :has(> [data-pane-chips]) {
+	display: none;
+}
 .folderDialog,
 .folderPopup,
 .help,

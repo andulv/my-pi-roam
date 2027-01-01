@@ -12,10 +12,8 @@ import {
 	thingPage,
 	useAction,
 } from "@earendil-works/pi-roam/v1/web";
-import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AttachmentHost, attachmentPart } from "./attachment-pane.tsx";
-import { ComposeHost, composePart, useCompose } from "./compose-pane.tsx";
+import { useCompose } from "./compose-pane.tsx";
 import { MicrosoftConnection, OrganizingSettings } from "./connect.tsx";
 import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
 import { DraftGuard, syncStamp, useMailboxStatus } from "./draft-edit.tsx";
@@ -29,8 +27,8 @@ import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager } from "./
 import s from "./mail.module.css";
 import { useMailDrag } from "./mail-drag.ts";
 import { MailIcon, MailTabIcons, useMailTab } from "./mail-icon.tsx";
+import { MailLayout, type OpenMessage } from "./mail-layout.tsx";
 import { MessageList, useSelection } from "./message-list.tsx";
-import { MessagePane, mailRoute, messagePart, useOpenMessage } from "./message-pane.tsx";
 import { messages } from "./messages.ts";
 import { NewFolder, Organize, useOrganize } from "./organize-view.tsx";
 import { Detail } from "./reader.tsx";
@@ -52,29 +50,20 @@ export default defineFacet((_host, self) => {
 				title: messages.message("view"),
 				area: "main",
 				component: MailPage,
-				route: mailRoute,
 				read: ["ready"],
 			},
 		],
 	});
 	pageHold(self, MailTabIcons);
 	pageHold(self, DraftGuard);
-	self.contribute(SessionParts, [attachmentPart, messagePart, composePart]);
 	self.contribute(Translations, messages.translations);
 });
-type Props = ThingViewProps<typeof Mailbox, ["ready"], string | undefined>;
+type Props = ThingViewProps<typeof Mailbox, ["ready"]>;
 export type Held = Props["held"];
-function MailPage({ held, thing, workspace, route }: Props) {
+function MailPage({ held, thing, workspace }: Props) {
 	useMailTab(thing);
-	if (!held.data.ready) return null;
-	if (route.value) return <MessagePane token={route.value} account={{ thing, workspace }} />;
-	return (
-		<ComposeHost key={thing} {...{ held, thing, workspace }}>
-			<AttachmentHost {...{ held, thing, workspace }}>
-				<Client held={held} thing={thing} workspace={workspace} />
-			</AttachmentHost>
-		</ComposeHost>
-	);
+	if (!held.data.ready || !held.can.read) return null;
+	return <Client key={thing} {...{ held, thing, workspace }} />;
 }
 function syncLabel(status?: Status) {
 	if (status?.phase) return `${status.phase}…`;
@@ -87,10 +76,10 @@ function syncLabel(status?: Status) {
 	return `Synced ${time} · ${status.minutes ? `Every ${status.minutes} min` : "Manual"}`;
 }
 function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "workspace">) {
+	const { status, syncing, poll, pollError } = useMailboxStatus(held, thing);
 	const [provider, setProvider] = useState("password");
 	const read = held.can.read,
 		manage = held.can.manage;
-	const { status, syncing, poll, pollError } = useMailboxStatus(held, thing);
 	const [settings, setSettings] = useState(false);
 	const [expanded, expand] = useState(false);
 	const [folders, setFolders] = useState<Folder[]>();
@@ -245,10 +234,10 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 			)}
 		</>
 	);
-	return (
+	const content = (openMessage: OpenMessage) => (
 		<section className={s.shell}>
 			{status && !setup && status.available && read ? (
-				<Browser {...{ thing, workspace, held, stamp, toolbar, status, folders, poll }} />
+				<Browser {...{ thing, openMessage, held, stamp, toolbar, status, folders, poll }} />
 			) : (
 				toolbar()
 			)}
@@ -426,17 +415,19 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				))}
 		</section>
 	);
+	return <MailLayout {...{ held, thing, workspace, status, poll }}>{content}</MailLayout>;
 }
 function Browser({
 	thing,
-	workspace,
+	openMessage,
 	held,
 	stamp,
 	status,
 	folders: items,
 	poll,
 	toolbar,
-}: Pick<Props, "thing" | "held" | "workspace"> & {
+}: Pick<Props, "thing" | "held"> & {
+	openMessage: OpenMessage;
 	stamp: string;
 	status: Status;
 	folders: Folder[] | undefined;
@@ -466,7 +457,6 @@ function Browser({
 	}, [layout, id, focusRow]);
 	const destination = useRef<HTMLSelectElement>(null);
 	const sidebar = useFolderSidebar(thing);
-	const openMessage = useOpenMessage({ thing, workspace });
 	const compose = useCompose();
 
 	const read = held.can.read!;
@@ -660,11 +650,6 @@ function Browser({
 				</div>
 			)}
 			<div ref={actions.drag.badge} className={s.dragBadge} aria-hidden="true" />
-			{openMessage.error && (
-				<div role="alert" className={s.failure}>
-					{openMessage.error}
-				</div>
-			)}
 			<div ref={drag.badge} className={s.dragBadge} aria-hidden="true" />
 			{local.error && (
 				<div role="alert" className={s.failure}>

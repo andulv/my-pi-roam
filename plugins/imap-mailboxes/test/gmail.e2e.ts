@@ -77,6 +77,7 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await browser.type("input[name=password]", "abcd efgh ijkl mnop");
 		await browser.click("form button[type=submit]");
 		await shows("Gmail test");
+		await browser.wait(`document.querySelector('[data-pane-chips]')?.offsetHeight === 0`);
 		await browser.click("button[aria-label=Settings][title=Settings]");
 		await shows("Gmail · Google app password");
 		assert.doesNotMatch(await text(), /Sign in with Google/);
@@ -87,6 +88,35 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await browser.click("form:has(input[type=checkbox]) button[type=submit]");
 		await shows("Gmail test");
 		await browser.size(DESKTOP);
+		// Stock standalone Thing: the tab band appears only when a second pane exists.
+		const mail = '[data-pane-tab="mail"] [role=tab]';
+		const first = '[data-pane-tab]:has([aria-label="Close Gmail test"]) [role=tab]';
+		const second = '[data-pane-tab]:has([aria-label="Close Second letter"]) [role=tab]';
+		await browser.wait(`document.querySelector('${mail}')?.offsetHeight === 0`);
+		await browser.click('button[title$="— Gmail test"]');
+		await shows("Hello");
+		await browser.click('button[aria-label="Open in new tab"]');
+		await browser.wait(`document.querySelector('${first}')?.offsetHeight > 0`);
+		const body = await browser.box("[data-pane-body]");
+		await browser.drag(first, body.x + body.width - 12, body.y + body.height / 2);
+		await browser.wait(`document.querySelectorAll('[data-pane-group]').length === 2`);
+		await browser.click('button[title$="— Second letter"]');
+		await shows("Greetings");
+		await browser.click('button[aria-label="Open in new tab"]');
+		await browser.wait(`document.querySelector('${second}')?.offsetHeight > 0`);
+		await shows("Hello");
+		await shows("Greetings");
+		await photo("mail-side-by-side");
+		const right = await browser.box(first);
+		await browser.drag(second, right.x + right.width / 2, right.y + right.height / 2);
+		await browser.wait(
+			`document.querySelector('${second}')?.closest('[data-pane-group]')?.querySelector('${first}') != null`,
+		);
+		await photo("mail-regrouped");
+		await browser.click(first);
+		await browser.click('[aria-label="Close Gmail test"]');
+		await browser.click('[aria-label="Close Second letter"]');
+		await browser.wait(`document.querySelector('${mail}')?.offsetHeight === 0`);
 		await browser.click("button[aria-label=Settings][title=Settings]");
 		await shows("Enable organizing");
 		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), true);

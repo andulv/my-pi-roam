@@ -32,3 +32,4 @@ echo "pull $grant" >> calls
 if [ -d Maildir/Inbox ]; then exit 0; fi
 mkdir -p Maildir/Inbox/cur Maildir/Inbox/new Maildir/Inbox/tmp
 printf 'From: Test <t@example.org>\nSubject: Gmail test\nMessage-ID: <local@example.org>\n\nHello\n' >Maildir/Inbox/new/test
+printf 'From: Pat <pat@example.org>\nSubject: Second letter\nMessage-ID: <second@example.org>\n\nGreetings\n' >Maildir/Inbox/cur/second:2,S

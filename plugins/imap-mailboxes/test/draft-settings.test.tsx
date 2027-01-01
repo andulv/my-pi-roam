@@ -88,7 +88,7 @@ async function settings(t: TestContext, names: string[], gmail?: Status["gmail"]
 					download: unexpected,
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
 			address: `/w/${pi}/t/${id}?view=${Reader}`,
 		},

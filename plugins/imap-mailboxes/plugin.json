@@ -4,5 +4,5 @@
 	"version": "0.1.0",
 	"title": "IMAP Mailboxes",
 	"description": "IMAP mailboxes with local search and opt-in folder and message organization for people and agents.",
-	"requires": ["pi.auth", "pi.harness", "pi.secrets"]
+	"requires": ["pi.auth", "pi.harness", "pi.layout", "pi.secrets"]
 }

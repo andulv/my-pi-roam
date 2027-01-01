@@ -4,7 +4,7 @@ import { useCompose } from "./compose-pane.tsx";
 import type { Row } from "./contract.ts";
 import s from "./mail.module.css";
 import type { MailDrag } from "./mail-drag.ts";
-import type { OpenMessage } from "./message-pane.tsx";
+import type { OpenMessage } from "./mail-layout.tsx";
 
 const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const dated = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -81,13 +81,11 @@ export type Selection = ReturnType<typeof useSelection>;
 function MessageMenu({
 	children,
 	action,
-	label,
 	id,
 	threads,
 }: {
 	children: ReactElement;
 	action: () => void;
-	label: string;
 	id: string;
 	threads: boolean;
 }) {
@@ -100,7 +98,7 @@ function MessageMenu({
 			<ContextMenu.Portal>
 				<ContextMenu.Positioner>
 					<ContextMenu.Popup aria-label="Message actions">
-						<ContextMenu.Item onClick={action}>{label}</ContextMenu.Item>
+						<ContextMenu.Item onClick={action}>Open in new tab</ContextMenu.Item>
 						{compose && (
 							<>
 								<ContextMenu.Item onClick={() => compose("reply", source)}>Reply</ContextMenu.Item>
@@ -185,7 +183,7 @@ export function MessageList({
 				buttons.current.get(next.id)?.focus();
 			}
 		} else if (key === "Enter" && mod) {
-			if (!e.repeat) openMessage.open(row.id, threads);
+			if (!e.repeat) openMessage(row.id, threads, row.subject);
 		} else if (key === "Enter" && !mod) {
 			selection?.mark(row.id);
 			open(row.id);
@@ -205,7 +203,7 @@ export function MessageList({
 		const checked = selection?.checked.includes(row.id) ?? false;
 		const detach = () => {
 			clearTimeout(delayed.current);
-			openMessage.open(row.id, threads);
+			openMessage(row.id, threads, row.subject);
 		};
 		const subject = row.subject || "(No subject)";
 		const from = correspondents(row);
@@ -231,7 +229,7 @@ export function MessageList({
 						/>
 					</label>
 				)}
-				<MessageMenu id={row.id} threads={threads} label={openMessage.label} action={detach}>
+				<MessageMenu id={row.id} threads={threads} action={detach}>
 					<button
 						{...navigation}
 						ref={(el) => {

@@ -6,16 +6,12 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { Components, componentOf, PageView, useLinks, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
-import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { useState } from "react";
-import { composePart } from "../compose-pane.tsx";
 import { type Change, type Draft, type DraftState, Mailbox, MicrosoftApp, type Progress, Reader } from "../contract.ts";
 import { displayHtml } from "../display-html.ts";
 import { ImportView } from "../import-view.tsx";
 import { emptyFrame, framePath, sandbox } from "../mail-frame.ts";
 import { cleanBody, safeMarkup } from "../markup.ts";
-import { mailRoute, messagePart } from "../message-pane.tsx";
 import { readerStyle } from "../reader-style.ts";
 import web from "../web.tsx";
 
@@ -251,7 +247,7 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 					},
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
 			address: `/w/${pi}/t/${id}?view=${Reader}`,
 		},
@@ -390,6 +386,7 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 		assert.deepEqual(requested, []);
 		await page.user.click(screen.getByLabelText("Preview list.csv"));
 		await screen.findByText("Widget,2");
+		assert.ok(screen.getByRole("tab", { name: "list.csv" }));
 		assert.deepEqual(requested, [2]);
 		assert.ok(!screen.queryByRole("dialog"));
 		await page.user.click(screen.getByLabelText("Expand preview"));
@@ -463,7 +460,7 @@ it("only admins can store the Microsoft app, and the secret field clears immedia
 					},
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [
 				{ name: "catherder.imap-mailboxes", facet: web },
 				{
@@ -694,7 +691,7 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 					},
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
 			address: `/w/${pi}/t/${id}?view=${Reader}`,
 		},
@@ -901,13 +898,7 @@ function draftFixture() {
 	};
 	return { api, drafts, state };
 }
-async function editablePage(
-	address = `/w/${pi}/t/${id}?view=${Reader}`,
-	storage?: Record<string, string>,
-	local = draftFixture(),
-	draftFolder?: string,
-	syncEnabled = false,
-) {
+async function editablePage(local = draftFixture(), draftFolder?: string, syncEnabled = false) {
 	const ready = standInValue(true);
 	let revision = 0;
 	let inbox = Array.from({ length: 42 }, (_, i) => `Item ${i + 1}`);
@@ -1030,10 +1021,9 @@ async function editablePage(
 					},
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
-			address,
-			storage,
+			address: `/w/${pi}/t/${id}?view=${Reader}`,
 		},
 		context,
 	);
@@ -1225,7 +1215,7 @@ it("offers folder properties and subfolders, moves folders by drag, and confirms
 	}
 });
 
-it("marks only an unread message continuously visible for three seconds, not quick previews or list-only views", async () => {
+it("marks only messages visible for three seconds, not quick previews, hidden tabs or list-only views", async () => {
 	const { page, seen } = await editablePage();
 	const original = window.IntersectionObserver;
 	try {
@@ -1254,6 +1244,9 @@ it("marks only an unread message continuously visible for three seconds, not qui
 		const { screen, user } = page;
 		await user.click(await screen.findByText("Item 1"));
 		await screen.findByText("Body Item 1");
+		await user.click(screen.getByLabelText("Open in new tab"));
+		await activePane().findByText("Body Item 1");
+		await user.click(screen.getByRole("tab", { name: "Mail" }));
 		await user.click(screen.getByText("Item 2"));
 		await screen.findByText("Body Item 2");
 		await user.click(screen.getByLabelText("List only"));
@@ -1270,124 +1263,61 @@ it("marks only an unread message continuously visible for three seconds, not qui
 	}
 });
 
-it("opens independent Pi message panes by double click, menu and reader button without publishing Message-IDs", async () => {
+function activePane() {
+	const pane = document.querySelector<HTMLElement>("[data-pane-element]:not([data-pane-kept])");
+	assert.ok(pane);
+	return within(pane);
+}
+it("opens and reuses mailbox tabs from the list, reader and menu without changing the URL", async () => {
 	const { page } = await editablePage();
-	const opened: string[] = [];
-	const names = new Map<string, string | undefined>();
-	function Area() {
-		const [tabs, setTabs] = useState<string[]>([]);
-		const [mail, show] = useState(true);
-		if (messagePart.slot !== "side") throw new Error("Missing side entry");
-		const Part = messagePart.component;
-		const Name = messagePart.tabName;
-		const side: SessionSide = {
-			area: "test",
-			open: (entry: unknown, value?: unknown) => {
-				assert.deepEqual(entry, { part: messagePart.part });
-				assert.equal(typeof value, "string");
-				opened.push(String(value));
-				setTabs((old) => [...new Set([...old, String(value)])]);
-			},
-		};
-		return (
-			<SessionSideProvider value={side}>
-				{mail && (
-					<>
-						<button type="button" onClick={() => show(false)}>
-							Close mailbox
-						</button>
-						<Page />
-					</>
-				)}
-				{tabs.map((key, i) => (
-					<div key={key} data-testid={`pane-${i}`}>
-						{Name && (
-							<Name
-								session={ids.session("test")}
-								piece={mailRoute.format(key)}
-								onName={(title) => {
-									names.set(key, title);
-								}}
-							/>
-						)}
-						<Part
-							session={ids.session("test")}
-							conversation={ids.conversation("main")}
-							piece={mailRoute.format(key)}
-							onPiece={() => {}}
-						/>
-					</div>
-				))}
-			</SessionSideProvider>
-		);
-	}
 	try {
-		assert.ok(messagePart.slot === "side" && messagePart.tabs === "each");
-		page.render(<Area />);
+		page.render(<Page />);
 		const { user, screen } = page;
-		await user.dblClick(await screen.findByText("Item 1"));
-		const first = within(await screen.findByTestId("pane-0"));
-		await first.findByText("Body Item 1");
-		await waitFor(() => assert.equal(names.get(opened[0]), "Reading"));
-		await user.click(screen.getByLabelText("Open in new pane"));
-		assert.equal(opened[0], opened[1]);
+		const row = await screen.findByText("Item 1");
+		const address = window.location.href;
+		await user.dblClick(row);
+		await activePane().findByText("Body Item 1");
+		const mail = screen.getByRole("tab", { name: "Mail" });
+		await user.click(mail);
+		assert.ok(row.isConnected);
+		await user.click(screen.getByLabelText("Open in new tab"));
+		assert.equal(screen.getAllByRole("tab").length, 2);
+		assert.ok(activePane().getByText("Body Item 1"));
+		await user.click(mail);
 		fireEvent.contextMenu(screen.getByText("Item 2"), { button: 2, clientX: 44, clientY: 55 });
-		await user.click(await screen.findByRole("menuitem", { name: "Open in new pane" }));
-		const second = within(await screen.findByTestId("pane-1"));
-		await second.findByText("Body Item 2");
-		assert.notEqual(opened[0], opened[2]);
-		assert.doesNotMatch(opened.join(""), /Item/);
-		await user.click(screen.getByText("Close mailbox"));
-		assert.ok(first.getByText("Body Item 1"));
-		await user.click(first.getByText("Forward"));
-		const edit = await first.findByLabelText("Locked forwarded message");
+		await user.click(await screen.findByRole("menuitem", { name: "Open in new tab" }));
+		await activePane().findByText("Body Item 2");
+		assert.equal(screen.getAllByRole("tab").length, 3);
+		await user.click(screen.getByRole("tab", { name: "Item 1" }));
+		await user.click(activePane().getByText("Forward"));
+		const edit = await activePane().findByLabelText("Locked forwarded message");
 		assert.match(edit.textContent || "", /Body Item 1/);
-		assert.equal(opened.length, 3);
-		assert.ok(second.getByText("Body Item 2"));
-		assert.ok(!screen.queryByLabelText("Notmuch search"));
+		assert.equal(window.location.href, address);
+		assert.doesNotMatch(JSON.stringify(window.localStorage), /Item 1|Body Item|Reading/);
+		await user.click(screen.getByLabelText("Close Item 1"));
+		await user.click(screen.getByLabelText("Close Item 2"));
+		assert.ok(row.isConnected);
+		assert.equal(screen.getAllByRole("tab").length, 1);
 		page.behavior.setTicks(id, []);
-		await first.findByText("Mailbox unavailable.");
-		await waitFor(() => assert.equal(names.get(opened[0]), undefined));
-		assert.ok(!second.queryByText("Body Item 2"));
+		await waitFor(() => assert.ok(!screen.queryByText("Body Item 1")));
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
 	}
 });
-
-it("opens a standalone message tab from list-only mode and reloads from a local reference, not a stored body", async () => {
+it("keeps list-only mode when double-clicking a message", async () => {
 	const { page } = await editablePage();
-	const opened: string[] = [];
-	let storage: Record<string, string> = {};
 	try {
-		window.open = (url, target, features) => {
-			assert.equal(target, "_blank");
-			assert.match(features ?? "", /noopener/);
-			opened.push(String(url));
-			return null;
-		};
 		page.render(<Page />);
 		await page.user.click(await page.screen.findByLabelText("List only"));
 		await page.user.dblClick(await page.screen.findByText("Item 3"));
-		assert.equal(opened.length, 1);
-		assert.match(opened[0], /\/message\/[0-9a-f-]{36}/);
-		assert.doesNotMatch(opened[0], /Item|Reading/);
+		await activePane().findByText("Body Item 3");
 		await new Promise((resolve) => setTimeout(resolve, 360));
+		await page.user.click(page.screen.getByRole("tab", { name: "Mail" }));
 		assert.equal(page.screen.getByLabelText("List only").ariaPressed, "true");
-		storage = { ...window.localStorage };
-		assert.doesNotMatch(JSON.stringify(storage), /Body Item|Reading/);
+		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);
-	}
-	const { page: tab } = await editablePage(opened[0], storage);
-	try {
-		tab.render(<Page />);
-		await tab.screen.findByText("Body Item 3");
-		assert.ok(!tab.screen.queryByLabelText("Notmuch search"));
-		assert.ok(!tab.screen.queryByLabelText("Open in new tab"));
-		assert.deepEqual(tab.errors, []);
-	} finally {
-		await tab.close(context);
 	}
 });
 
@@ -1448,66 +1378,33 @@ it("saves an inline reply on Back with incomplete recipients and discards only o
 	}
 });
 
-it("flushes on compose tab close, keeping independent tabs across remounts without storing subjects in the browser", async () => {
+it("flushes on compose tab close, keeping independent drafts without storing subjects in the browser", async () => {
 	const { page, drafts, state } = await editablePage();
-	function Area() {
-		const [tabs, setTabs] = useState<string[]>([]);
-		const [visible, show] = useState(true);
-		if (composePart.slot !== "side") throw new Error("missing compose pane");
-		const Part = composePart.component;
-		const side: SessionSide = {
-			area: "test",
-			open(entry: unknown, value?: unknown) {
-				assert.deepEqual(entry, { part: composePart.part });
-				assert.match(String(value), /^[a-f0-9-]{36}$/);
-				setTabs((old) => [...old, String(value)]);
-			},
-		};
-		return (
-			<SessionSideProvider value={side}>
-				<Page />
-				<button type="button" onClick={() => show(!visible)}>
-					Toggle editors
-				</button>
-				{visible &&
-					tabs.map((key) => (
-						<Part
-							key={key}
-							session={ids.session("test")}
-							conversation={ids.conversation("main")}
-							piece={[key]}
-							onPiece={() => {}}
-						/>
-					))}
-			</SessionSideProvider>
-		);
-	}
 	try {
-		page.render(<Area />);
-		const { screen, user } = page;
+		page.render(<Page />);
+		const { user, screen } = page;
 		const button = await screen.findByLabelText("New mail");
 		await user.click(button);
 		await user.type(await screen.findByLabelText("Subject"), "secret subject");
 		await user.type(screen.getByLabelText("To"), "private@example.org{Enter}");
+		await user.click(screen.getByRole("tab", { name: "Mail" }));
 		await user.click(button);
 		await waitFor(() => assert.equal(screen.getAllByLabelText("Compose mail").length, 2));
-		const toggle = screen.getByText("Toggle editors");
-		await user.click(toggle);
-		await waitFor(() => assert.equal(drafts.size, 1));
-		await user.click(toggle);
-		await screen.findByText("private@example.org");
-		assert.deepEqual(
-			screen.getAllByLabelText("Subject").map((el) => (el as HTMLInputElement).value),
-			["secret subject", ""],
-		);
-		assert.equal(screen.getAllByText("private@example.org").length, 1);
+		assert.equal((activePane().getByLabelText("Subject") as HTMLInputElement).value, "");
+		await user.click(screen.getByRole("tab", { name: "secret subject" }));
+		assert.ok(activePane().getByText("private@example.org"));
 		assert.doesNotMatch(JSON.stringify(window.localStorage), /secret subject|private@example/);
+		await user.click(screen.getByLabelText("Close secret subject"));
+		await waitFor(() => assert.equal(drafts.size, 1));
+		await user.click(screen.getByRole("tab", { name: "Mail" }));
+		await user.click(screen.getByLabelText("Folders · Inbox"));
+		await user.click(await screen.findByLabelText("Drafts · 1 saved on Pi"));
+		await user.click(await screen.findByRole("button", { name: /Edit draft: secret subject/ }));
 		state.error = "Draft was changed elsewhere.";
-		await user.type(screen.getAllByLabelText("Subject")[0], " changed");
-		await user.click(toggle);
-		await screen.findByText("Reopen unsaved draft");
-		await user.click(toggle);
-		assert.equal((screen.getAllByLabelText("Subject")[0] as HTMLInputElement).value, "secret subject changed");
+		await user.type(await activePane().findByLabelText("Subject"), " changed");
+		await user.click(screen.getByLabelText("Close secret subject changed"));
+		await user.click(await screen.findByText("Reopen unsaved draft"));
+		assert.equal((activePane().getByLabelText("Subject") as HTMLInputElement).value, "secret subject changed");
 		assert.equal([...drafts.values()][0].draft.subject, "secret subject");
 		state.error = "";
 		await user.click(screen.getByText("Save as new draft"));
@@ -1527,42 +1424,13 @@ it("flushes on compose tab close, keeping independent tabs across remounts witho
 
 it("switches only the reader to edit and composes separately for a right-clicked row with safe original formatting", async () => {
 	const { page } = await editablePage();
-	const opened: string[] = [];
-	function Area() {
-		const [tab, show] = useState<string>();
-		if (composePart.slot !== "side") throw new Error("missing compose pane");
-		const Part = composePart.component;
-		const side: SessionSide = {
-			area: "inline",
-			open(entry: unknown, value?: unknown) {
-				assert.deepEqual(entry, { part: composePart.part });
-				opened.push(String(value));
-				show(String(value));
-			},
-		};
-		return (
-			<SessionSideProvider value={side}>
-				<Page />
-				{tab && (
-					<div data-testid="extra">
-						<Part
-							session={ids.session("test")}
-							conversation={ids.conversation("main")}
-							piece={[tab]}
-							onPiece={() => {}}
-						/>
-					</div>
-				)}
-			</SessionSideProvider>
-		);
-	}
 	try {
-		page.render(<Area />);
+		page.render(<Page />);
 		const { screen, user } = page;
 		await user.click(await screen.findByText("Item 1"));
 		await user.click(await screen.findByText("Reply"));
 		const body = await screen.findByLabelText("Message body");
-		assert.equal(opened.length, 0);
+		assert.equal(screen.getAllByRole("tab").length, 1);
 		assert.ok(body.closest("article"));
 		assert.match(body.querySelector("blockquote")?.textContent || "", /Body Item 1/);
 		await user.type(screen.getByLabelText("Subject"), " draft");
@@ -1574,8 +1442,9 @@ it("switches only the reader to edit and composes separately for a right-clicked
 		await screen.findByRole("menuitem", { name: "Reply" });
 		assert.ok(screen.getByRole("menuitem", { name: "Reply all" }));
 		await user.click(screen.getByRole("menuitem", { name: "Forward" }));
-		const pane = within(await screen.findByTestId("extra"));
-		assert.equal(opened.length, 1);
+		await screen.findByLabelText("Locked forwarded message");
+		const pane = activePane();
+		assert.equal(screen.getAllByRole("tab").length, 2);
 		const forwarded = await pane.findByLabelText("Message body");
 		assert.equal((pane.getByLabelText("Subject") as HTMLInputElement).value, "Fwd: Reading");
 		assert.ok(pane.getByLabelText("Locked forwarded message").querySelector("iframe"));
@@ -1614,7 +1483,7 @@ it("switches only the reader to edit and composes separately for a right-clicked
 
 it("autosaves locally and reopens a locked forward alongside provider drafts after a fresh page", async () => {
 	const local = draftFixture();
-	const first = await editablePage(undefined, undefined, local, "Utkast");
+	const first = await editablePage(local, "Utkast");
 	try {
 		const { page } = first;
 		page.render(<Page />);
@@ -1634,7 +1503,7 @@ it("autosaves locally and reopens a locked forward alongside provider drafts aft
 	} finally {
 		await first.page.close(context);
 	}
-	const { page } = await editablePage(undefined, undefined, local, "Utkast");
+	const { page } = await editablePage(local, "Utkast");
 	try {
 		page.render(<Page />);
 		const { screen, user } = page;
@@ -1716,7 +1585,7 @@ it("shows sync status in a custom Drafts folder and offers to keep both versions
 		draft: { mode: "new", from: "me@example.org", subject: "Continue here", to: [], cc: [], bcc: [] },
 	});
 	fixture.state.sync = "synced";
-	const { page } = await editablePage(undefined, undefined, fixture, "My writing", true);
+	const { page } = await editablePage(fixture, "My writing", true);
 	try {
 		page.render(<Page />);
 		const { screen, user } = page;
@@ -1749,7 +1618,7 @@ it("shows sync status in a custom Drafts folder and offers to keep both versions
 it("shares only a saved draft, follows clean agent edits and protects simultaneous typing", async () => {
 	const fixture = draftFixture();
 	fixture.state.agents = true;
-	const { page, state, drafts } = await editablePage(undefined, undefined, fixture);
+	const { page, state, drafts } = await editablePage(fixture);
 	try {
 		page.render(<Page />);
 		const { screen, user } = page;

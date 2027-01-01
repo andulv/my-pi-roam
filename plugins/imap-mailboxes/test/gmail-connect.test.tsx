@@ -96,7 +96,7 @@ async function mailbox(t: TestContext, choices: (typeof work)[], origin = "") {
 					download: unexpected,
 				})),
 			],
-			builtIns: ["things", "transcript", "mentions", "preferences", "files"],
+			builtIns: ["things", "layout", "transcript", "mentions", "preferences", "files"],
 			facets: [{ name: "catherder.imap-mailboxes", facet: web }],
 			components: [
 				componentOf(SignInForm, ({ name, methods, flow, forThing, label, onDone }) => {

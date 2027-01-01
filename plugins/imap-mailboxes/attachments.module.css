@@ -169,10 +169,6 @@
 	border-left: 1px solid var(--line);
 	flex: none;
 }
-.host {
-	display: contents;
-}
-.split,
 .pane {
 	display: flex;
 	flex: 1 1 0px;
@@ -181,21 +177,8 @@
 	min-height: 0;
 	min-width: 0;
 	overflow: hidden;
-}
-.split {
-	container-type: size;
-}
-.local {
-	width: 46%;
-	border-inline-start: 1px solid var(--semantic-color-border-secondary);
-}
-.pane {
 	flex-direction: column;
 	container-type: size;
-}
-.note {
-	padding: 14px;
-	color: var(--semantic-color-text-secondary);
 }
 .pane .bar {
 	gap: 0;

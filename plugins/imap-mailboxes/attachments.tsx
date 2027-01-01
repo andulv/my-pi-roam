@@ -34,7 +34,7 @@ function formatSize(bytes: number) {
 			: `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function filename(file: FilePart) {
+export function filename(file: FilePart) {
 	return file.name.replace(/[\\/\r\n\t\u202a-\u202e\u2066-\u2069]/g, "_");
 }
 function save(file: FilePart, content: Uint8Array) {
@@ -76,7 +76,7 @@ export function Attachments({ held, message }: Source) {
 					<div className={s.row} key={file.part}>
 						<button
 							type="button"
-							title={open ? `Open ${filename(file)} in pane · Shift-click for dialog` : filename(file)}
+							title={open ? `Open ${filename(file)} in tab · Shift-click for dialog` : filename(file)}
 							aria-label={`Preview ${filename(file)}`}
 							onClick={(e) => (open && !e.shiftKey ? open(message, i) : dialog(i))}
 						>

@@ -1,11 +1,12 @@
 import { OpenInNewIcon, ReplyIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { useEffect, useState } from "react";
 import { Attachments } from "./attachments.tsx";
 import { useReaderCompose } from "./compose-pane.tsx";
 import type { Letter } from "./contract.ts";
 import s from "./mail.module.css";
+import type { OpenMessage } from "./mail-layout.tsx";
 import { MessageBody } from "./message-body.tsx";
-import type { OpenMessage } from "./message-pane.tsx";
 import { useReadDelay } from "./read-delay.ts";
 import type { Held } from "./web.tsx";
 
@@ -15,7 +16,6 @@ export function Detail({
 	threads,
 	poll,
 	autoRead,
-	title,
 	openMessage,
 }: {
 	held: Held;
@@ -23,11 +23,10 @@ export function Detail({
 	threads: boolean;
 	poll: () => Promise<void>;
 	autoRead: boolean;
-	title?: (s: string | undefined) => void;
 	openMessage?: OpenMessage;
 }) {
 	const read = held.can.read!;
-	const { edit: compose, editor } = useReaderCompose(id, threads);
+	const { edit: compose, editor } = useReaderCompose(id, threads, !openMessage);
 	const { overlap } = useAction(held);
 	const [letters, setLetters] = useState<Letter[]>(),
 		[error, setError] = useState("");
@@ -39,14 +38,14 @@ export function Detail({
 			else {
 				setError(r.value.error);
 				setLetters(r.value.letters);
-				title?.(r.value.letters.length ? (r.value.letters[0].subject || "(No subject)").slice(0, 160) : undefined);
 			}
 		});
 		return () => {
 			active = false;
 		};
-	}, [id, threads, overlap, read, title]);
-	const receipt = useReadDelay(held, letters, autoRead && !editor, poll);
+	}, [id, threads, overlap, read]);
+	const shown = usePaneShown();
+	const receipt = useReadDelay(held, letters, shown && autoRead && !editor, poll);
 	if (editor) return editor;
 	return (
 		<>
@@ -78,9 +77,9 @@ export function Detail({
 								<button
 									type="button"
 									className={`${s.icon} ${s.detach}`}
-									title={openMessage.label}
-									aria-label={openMessage.label}
-									onClick={() => openMessage.open(id, threads)}
+									title="Open in new tab"
+									aria-label="Open in new tab"
+									onClick={() => openMessage(id, threads, m.subject)}
 								>
 									<OpenInNewIcon />
 								</button>

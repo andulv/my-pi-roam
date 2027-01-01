@@ -18,10 +18,10 @@ Read is available to viewers, including granted agents, regardless of mail provi
 - Start typing to create a draft. Pi saves two seconds after the last edit, or after a minute of continuous typing. **Save**, Ctrl/⌘+S, the back arrow and closing a compose tab flush edits immediately. Simply opening a new message, reply or forward creates no saved draft. Local saves work during sync and with manual refresh.
 - Open **Drafts** and choose a row under **Saved on Pi** to resume, even after restarting Pi. Pi uses the existing Drafts folder, including common localized names, or displays a Drafts entry while local drafts exist. Provider messages below them open in the reader, not the editor. Private copies do not appear in All mail, search, message counts or Move to. **Discard draft** asks before removing a saved draft.
 - Wait for **Saved on Pi** before leaving the page. If a save fails, retry or **Save as new draft** to keep both versions after an edit in another window. If closing a tab fails to save, choose **Reopen unsaved draft** in the mailbox. Unsaved changes only exist in that page; reloading it can lose them.
-- Each working copy is a JSON file (up to 12 MiB) under `drafts/<person>/` or `drafts/agents/` in the mailbox data directory, outside Maildir and Notmuch. Like downloaded mail it is plaintext on disk; protect the host and backups. The browser stores only an opaque draft reference and mailbox identifiers for recovery.
+- Each working copy is a JSON file (up to 12 MiB) under `drafts/<person>/` or `drafts/agents/` in the mailbox data directory, outside Maildir and Notmuch. Like downloaded mail it is plaintext on disk; protect the host and backups.
 
 - Choose **Reply**, **Reply all** or **Forward** in the reader to edit in place. The back arrow returns to the message. Select a different row and come back to resume your edit.
-- For a separate compose tab in a session, right-click the message in the list and choose **Reply**, **Reply all** or **Forward**. On a thread this uses the newest message. **New mail** (pencil icon next to Search) also opens a tab. Outside sessions these actions use the inline editor.
+- For a separate compose tab in Mail, right-click the message in the list and choose **Reply**, **Reply all** or **Forward**. On a thread this uses the newest message. **New mail** (pencil icon next to Search) also opens a tab.
 - Type an address or choose a suggestion from this mailbox with ↓ and Enter. Commas and Enter finish addresses. Click an address to edit, or × to remove it. **Cc** and **Bcc** reveal optional fields. Reply prefers Reply-To; Reply all also includes visible recipients, excluding the configured account addresses. Forward starts with no recipients. Attachments aren't copied.
 - Press Tab or Enter in Subject to start writing. Use the formatting bar or Ctrl/⌘ with B, I, U, K (link), Z or Shift+Z. Reply and Reply all include an editable quote directly below the cursor. Select text in that message’s body before replying to quote only the selection. Without a selection you get the whole message. Quotes and pastes keep basic emphasis, headings, lists, links and data tables. They simplify layout tables, discard sender styling and use image descriptions when available. Check complex tables and hidden content before sharing.
 - **Forward** starts with the original visible but locked below an optional note. The original body is stored separately and unchanged with the draft. **Edit forwarded message** converts it once to the same editable format as a reply. This keeps any note already typed. There is no automatic switch back.
@@ -72,9 +72,9 @@ After the first sync, a human administrator can open the mailbox gear → **Orga
 
 ### Open a message separately
 
-Double-click a message or thread, right-click it and choose **Open in new pane**, or use the arrow in the reader header. Single-click still previews. In a Pi Roam session each opens its own draggable tab with the subject and attachments, without the folder list or toolbar. You can close Mail and keep reading. Opening the same item again focuses its tab. Outside a session, **Open in new tab** opens the message-only reader in a separate browser tab instead.
+Single-click to preview. Double-click a message or thread, choose **Open in new tab** from its context menu, or use the arrow in the reader header to open a tab inside Mail. Opening the same item again focuses its tab.
 
-The tab reads the original message using your current mailbox permissions. It creates no new Thing. The URL and layout contain only an opaque message key. Pi stores a reference (mailbox, workspace and message or thread ID) in your browser’s per-person page storage to restore the reader, not the subject, body or attachments. These links are not shareable. If that reference is cleared or the mail is removed, reopen from Mail if available.
+Drag a tab to an edge to split the mailbox, or onto another tab bar to regroup. The **Mail** tab keeps your list and search available. In Tiles, move the whole mailbox by its outer tab. Messages, attachments and drafts stay within that mailbox. The layout lasts for the current page only; reloading clears the tabs, not saved drafts.
 
 ### Keyboard shortcuts
 
@@ -83,7 +83,7 @@ The keyboard icon in the selection bar shows the shortcuts. List shortcuts apply
 | Keys | Action |
 | --- | --- |
 | ↑ / ↓ · Home / End | Browse messages on this page. Hold Ctrl/⌘ to move focus without opening. |
-| Ctrl/⌘ + Enter | Open the focused message or thread in its own pane or tab. |
+| Ctrl/⌘ + Enter | Open the focused message or thread in its own Mail tab. |
 | Enter | Open the focused message. In List only, Escape from the reader returns to the list. |
 | Space | Toggle the focused message. |
 | Shift + ↑ / ↓ · Shift + Home / End | Extend or shrink a selection. |
@@ -137,7 +137,7 @@ The `pi.auth` browser flow uses state, PKCE (S256), a nonce and a signed ID toke
 
 ## Preview attachments
 
-On desktop, click a filename to open or update the **Attachment** pane. In a session, resize, move or close it like any other Pi Roam pane. Mail opened on its own has a preview on the right. Selection is temporary: pick a file again after a page reload. No message IDs or filenames go in the page address or the saved layout.
+On desktop, click a filename to open or update the mailbox’s attachment tab. Drag it to an edge to keep the preview beside a message. No message IDs or filenames go in the page address or browser storage.
 
 Shift-click a filename or click its expand icon to use the dialog directly. On phones, tapping a filename opens the dialog. You can also expand a docked preview and return with Escape, × or browser Back. Use the arrow buttons or Left/Right to move through that message’s attachments. Inside an embedded viewer, keys may go to the viewer instead; use the toolbar. Click the download arrow beside a filename to save directly, or Download inside the preview. Unsupported files (including Office documents and archives) never download automatically.
 

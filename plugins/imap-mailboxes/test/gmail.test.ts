@@ -434,7 +434,7 @@ it("binds Gmail consent to a person, mailbox, Google subject and current registr
 	assert.ok(expired.available);
 	assert.equal(JSON.parse(await file("history.json")).reconnect, true);
 	assert.deepEqual(google.renewals, ["fixture-refresh-first", "fixture-rotated", "fixture-rotated"]);
-	assert.equal((await again.run!({ command: "count", args: ["*"] }, ctx)).output.trim(), "1");
+	assert.equal((await again.run!({ command: "count", args: ["*"] }, ctx)).output.trim(), "2");
 	assert.equal(await file("calls"), `${checked}pull new\npull next\n`);
 	assert.doesNotMatch(
 		JSON.stringify([server.errors, restarted.errors, await file("history.json"), await file("account.json")]),
