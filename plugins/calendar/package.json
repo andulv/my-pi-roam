@@ -1,0 +1,41 @@
+{
+	"name": "catherder-calendar",
+	"version": "0.2.0",
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.2"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=120000 \"test/*.test.ts\"",
+		"test:browser": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=60000 --test-force-exit test/calendar.e2e.ts"
+	},
+	"overrides": {
+		"semver": "7.8.6"
+	},
+	"dependencies": {
+		"@js-temporal/polyfill": "0.5.1",
+		"catherder-google-auth": "file:../google-auth",
+		"catherder-imap-mailboxes": "file:../imap-mailboxes",
+		"ical.js": "2.2.1",
+		"parse5": "8.1.1"
+	},
+	"description": "Independent local calendars and appointments with optional Google Calendar or Outlook connections.",
+	"license": "MIT",
+	"keywords": [
+		"pi-roam-plugin"
+	]
+}

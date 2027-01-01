@@ -19,7 +19,7 @@ import { authPlugin } from "./plugin.ts";
 
 export type Context = Ctx<PiRoamPrincipal>;
 export type Choice = { id: ThingId; name: string; clientId: string; agentMarked: boolean; web: boolean };
-export const Purpose = oneOf("drive-view", "drive-agents", "gmail-imap");
+export const Purpose = oneOf("drive-view", "drive-agents", "gmail-imap", "google-contacts", "google-calendar");
 export type Purpose = Static<typeof Purpose>;
 export const Authorizer = obj({ person: PersonId, workspace: WorkspaceId, consumer: ThingId });
 export type Authorizer = Static<typeof Authorizer>;

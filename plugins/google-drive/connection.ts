@@ -1,6 +1,7 @@
 // Drive owns the grant. The optional server backend owns the app secret and every Google authorization round.
 import {
 	arr,
+	bool,
 	contribute,
 	type FacetHost,
 	invalid,
@@ -10,7 +11,7 @@ import {
 	type PiRoamPrincipal,
 	type Static,
 	str,
-	type ThingId,
+	ThingId,
 	union,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
@@ -20,9 +21,8 @@ import { CredentialFlows, CredentialSignIns, saveSignInCredential } from "@earen
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	type Access,
-	type Authorizer,
+	Authorizer,
 	type Backend,
-	Binding,
 	type Context,
 	type Grant,
 	googleOAuth,
@@ -38,6 +38,14 @@ import { accessIn, type Service, type Access as ServiceAccess, scopesFor } from 
 const FLOW = flowOf(AccountKind);
 const USES = ["view", "agents"] as const;
 const PURPOSE = { view: "drive-view", agents: "drive-agents" } as const;
+// Keep the version 3 schema fixed even as Google App Registrations adds purposes for other plugins.
+const Binding = obj({
+	by: Authorizer,
+	registration: ThingId,
+	purpose: oneOf("drive-view", "drive-agents", "gmail-imap"),
+	client: str(),
+	web: bool(),
+});
 const Kept = union([nul(), obj({ binding: Binding, scopes: arr(str()), status: oneOf("connected", "expired") })]);
 // One pointer selects both refresh tokens together. A failed second round can never replace just the first grant.
 const State = obj({ revision: str(), token: str(), email: str(), identity: str(), agents: Kept, view: Kept });
@@ -293,7 +301,7 @@ export function connections(host: FacetHost<PiRoamPrincipal>) {
 									);
 								next.email = email;
 								next.identity = identity;
-								next[use] = { binding, scopes, status: "connected" };
+								next[use] = { binding: { ...binding, purpose: PURPOSE[use] }, scopes, status: "connected" };
 								refresh[use] = grant.refresh;
 								cache[use] = { generation, revision: grant.revision, access };
 							}

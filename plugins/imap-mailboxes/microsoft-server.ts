@@ -1,4 +1,5 @@
 import {
+	callerKeyOf,
 	contribute,
 	type FacetHost,
 	invalid,
@@ -8,11 +9,20 @@ import {
 	type PiRoamPrincipal,
 	str,
 	type ThingId,
+	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { OneThing, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Gives, OneThing, ThingBlocks, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import {
+	type Authorizer,
+	type Backend,
+	OutlookCalendar,
+	OutlookContacts,
+	type Pin,
+	type Result,
+} from "./contract.server.ts";
 import { MicrosoftApp } from "./contract.ts";
 import { messages } from "./messages.ts";
 import * as ms from "./microsoft.ts";
@@ -73,6 +83,15 @@ export function serveMicrosoft(host: FacetHost<PiRoamPrincipal>) {
 	});
 	let saving = false;
 	let revision = 0;
+	const generation = uuidv7();
+	for (const registry of [OutlookContacts, OutlookCalendar]) {
+		host.serve(registry, { compose: (entries) => new Map(entries.map(({ plugin, value }) => [plugin, value])) });
+	}
+	contribute(host, mailPlugin.id("outlook-auth"), (self) => {
+		const version = () => `${generation}:${revision}`;
+		self.contribute(OutlookContacts, graphBackend("contacts", version));
+		self.contribute(OutlookCalendar, graphBackend("calendar", version));
+	});
 	thingServer(host, MicrosoftApp, {
 		implement: ({ thing, self, caller }) => {
 			const store = self.get(Store, {});
@@ -192,4 +211,58 @@ export async function renew(thing: ThingId, account: Account, signal: AbortSigna
 		},
 		ctx,
 	);
+}
+
+// Each registry selects a fixed Graph scope. The original person must still manage the consumer.
+function graphBackend(resource: "contacts" | "calendar", revision: () => string): Backend {
+	async function safely<T>(work: () => Promise<T>): Promise<Result<T>> {
+		try {
+			return { ok: true, value: await work() };
+		} catch (error) {
+			return {
+				ok: false,
+				message: error instanceof MailError ? error.message : "Microsoft sign-in is unavailable. Try again later.",
+			};
+		}
+	}
+	async function pin(by: Authorizer, ctx: Ctx): Promise<Pin> {
+		const callerKey = callerKeyOf({ kind: "person", person: by.person });
+		const answers = (await ctx.get(Gives, { workspace: by.workspace, callerKey })).answers.value;
+		const consumer = answers[by.consumer];
+		// A Contacts sign-in can precede Make. Only the actual book can renew a grant.
+		const making = resource === "contacts" && by.consumer === `make:catherder.contacts.book:${by.workspace}`;
+		const allowed = making
+			? answers[by.workspace]?.makes?.some((kind) => kind === "catherder.contacts.book")
+			: consumer?.ticks.includes("manage") &&
+				!(await ctx.get(ThingBlocks, { thing: by.consumer, kind: consumer.kind })).judged.value.block;
+		const app = (await ctx.get(OneThing, { kind: MicrosoftApp.name })).thing.value;
+		if (!allowed || (await ctx.get(ThingBlocks, { thing: app, kind: MicrosoftApp.name })).judged.value.block)
+			throw new MailError("Check Microsoft Mail sign-in and the connecting person’s permissions.");
+		const client = await clientId(ctx);
+		if (!client) throw new MailError("Set up Microsoft Mail sign-in in Global settings first.");
+		return { binding: { by, client, purpose: `outlook-${resource}` }, revision: revision() };
+	}
+	async function pinned({ binding, revision: expected }: Pin, ctx: Ctx) {
+		const current = await pin(binding.by, ctx);
+		const client = await clientNow(ctx);
+		if (binding.purpose !== current.binding.purpose || client.id !== binding.client || revision() !== expected)
+			throw new MailError("Microsoft Mail sign-in changed. Try again.");
+		return client;
+	}
+	return {
+		pin: (by, ctx) => safely(() => pin(by, ctx)),
+		signIn: (request, email, interaction, ctx) =>
+			safely(async () => ms.grant(await pinned(request, ctx), email, interaction, resource)),
+		renew: (request, refresh, ctx) =>
+			safely(async () => {
+				if (request.binding.by.consumer.startsWith("make:"))
+					throw new MailError("Finish creating the address book first.");
+				return ms.renew(
+					await pinned(request, ctx),
+					refresh,
+					ctx.abortSignal ?? new AbortController().signal,
+					resource,
+				);
+			}),
+	};
 }

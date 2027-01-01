@@ -1,0 +1,739 @@
+.shell {
+	--line: var(--semantic-color-border-secondary, #8884);
+	--muted: var(--semantic-color-text-secondary, #888);
+	--accent: light-dark(#11695e, #75d7c6);
+	--wash: color-mix(in srgb, var(--accent) 10%, transparent);
+	--quiet: color-mix(in srgb, currentColor 4%, transparent);
+	container-type: size;
+	container-name: calendarMain;
+	display: flex;
+	flex: 1 1 0px;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	color: var(--semantic-color-text-primary, inherit);
+	font: var(--semantic-typography-ui-primary, 14px / 1.45 system-ui);
+}
+.shell * {
+	box-sizing: border-box;
+}
+.shell :is(button, input, select, textarea) {
+	font: inherit;
+	font-size: 13px;
+	line-height: 18px;
+	min-width: 0;
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	background: transparent;
+	color: inherit;
+}
+.shell option,
+.shell optgroup {
+	background: var(--semantic-color-background-canvas, Canvas);
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+.shell button {
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	font-weight: 500;
+}
+.shell button:has(> svg:only-child) {
+	padding: 6px;
+}
+.shell button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+.shell button:hover:not(:disabled),
+.shell button[aria-pressed="true"] {
+	background: var(--wash);
+	color: var(--accent);
+}
+.shell .primary {
+	color: light-dark(white, #0b2823);
+	background: var(--accent);
+	border-color: transparent;
+}
+.shell .primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--accent), black 12%);
+	color: light-dark(white, #0b2823);
+}
+.shell svg {
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+.shell :focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.shell small,
+.datum dt {
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--muted);
+	display: block;
+}
+.shell strong {
+	font-size: 13px;
+	font-weight: 600;
+}
+.shell h2 {
+	font-size: 20px;
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+	margin: 0;
+}
+.shell a {
+	color: var(--accent);
+	text-decoration: none;
+}
+.shell a:hover {
+	text-decoration: underline;
+}
+.bar,
+.actions,
+.pager,
+.filters,
+.search,
+.shortcuts,
+.identity,
+.notice,
+.tags {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.bar,
+.pager,
+.notice,
+.shortcuts {
+	flex: none;
+	padding: 5px 8px;
+	border-bottom: 1px solid var(--line);
+}
+.shortcuts {
+	flex-wrap: wrap;
+	gap: 8px 14px;
+	font-size: 12px;
+}
+.shortcuts kbd {
+	padding: 1px 4px;
+	border-radius: 4px;
+	border: 1px solid var(--line);
+	background: var(--quiet);
+}
+.spacer {
+	flex: 1;
+}
+.notice {
+	justify-content: space-between;
+	background: var(--wash);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+.notice[role="alert"],
+.shell .danger {
+	color: light-dark(#9b2634, #ffa2a2);
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.settings {
+	overflow: auto;
+	padding-top: 20px;
+}
+.settings section {
+	margin-top: 20px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+	font-size: 13px;
+}
+.settings p {
+	margin: 6px 0 16px;
+	line-height: 1.55;
+	color: var(--muted);
+}
+.settings section > .actions {
+	margin-bottom: 16px;
+}
+.confirm {
+	font-size: 13px;
+	line-height: 1.5;
+	padding: 14px;
+	background: var(--quiet);
+	margin-top: 12px;
+	border-radius: 6px;
+	overflow-wrap: anywhere;
+}
+.confirm .actions {
+	margin-top: 10px;
+	justify-content: flex-end;
+}
+.shell {
+	--canvas: var(--semantic-color-background-canvas, Canvas);
+	--accent: light-dark(#295bc0, #97bcff);
+	--aqua: light-dark(#0a7166, #89d9be);
+	--tint: color-mix(in srgb, var(--aqua) 12%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+.shell:focus-visible {
+	outline: none;
+}
+.shell .primary,
+.shell .primary:hover:not(:disabled) {
+	color: light-dark(white, #0b2047);
+}
+.shell .actions {
+	flex-wrap: wrap;
+}
+.navigation,
+.footer {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 6px 8px;
+	flex: none;
+	flex-wrap: wrap;
+	border-bottom: 1px solid var(--line);
+}
+.navigation h2 {
+	font-size: 18px;
+	padding-left: 6px;
+}
+.footer {
+	border-top: 1px solid var(--line);
+	border-bottom: none;
+}
+.source {
+	min-width: 0;
+	overflow: hidden;
+}
+.source > * {
+	display: block;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.switches {
+	display: flex;
+	gap: 1px;
+	align-items: center;
+	background: var(--quiet);
+	padding: 2px;
+	border-radius: 6px;
+}
+.switches button {
+	border: none;
+	padding: 4px 10px;
+}
+.shell .compact {
+	display: none;
+}
+.search {
+	padding: 6px 10px;
+	background: var(--quiet);
+}
+.search input {
+	flex: 1;
+	background: var(--canvas);
+}
+.month {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(216px, 24%, 328px);
+	min-height: 0;
+	flex: 1;
+	overflow: auto;
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	min-height: 0;
+	overflow: auto;
+}
+.weekday {
+	align-content: center;
+	text-align: center;
+	font-size: 12px;
+	color: var(--muted);
+}
+.cell {
+	position: relative;
+	border-top: 1px solid var(--line);
+	border-right: 1px solid var(--line);
+	overflow: hidden;
+	container-type: size;
+}
+.cell:nth-child(7n),
+.cell:nth-child(7n - 1) {
+	background: var(--quiet);
+}
+:where(.cell)[data-outside="true"] .pick {
+	color: var(--muted);
+	opacity: 0.63;
+}
+.cell[data-selected="true"] {
+	background: var(--wash);
+	box-shadow: inset 0 0 0 1px var(--accent);
+}
+.shell .pick {
+	border: none;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border-radius: 0;
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding: 2px 4px;
+	background: transparent;
+}
+.shell .pick span:first-child {
+	min-width: 24px;
+	line-height: 24px;
+	border-radius: 16px;
+}
+.shell .pick[aria-current="date"] span:first-child {
+	background: var(--accent);
+	color: light-dark(white, #12234a);
+}
+.dots {
+	display: none;
+	color: var(--aqua);
+	font-size: 18px;
+	letter-spacing: 1px;
+}
+.chips {
+	position: absolute;
+	top: 28px;
+	left: 3px;
+	right: 3px;
+	pointer-events: none;
+}
+.shell .chip,
+.shell .more {
+	display: block;
+	text-align: left;
+	line-height: 17px;
+	padding: 1px 4px;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	margin-bottom: 2px;
+	border: none;
+	border-radius: 3px;
+	width: 100%;
+	pointer-events: auto;
+}
+.shell .chip {
+	border-left: 2px solid var(--accent);
+	background: var(--wash);
+}
+.chip b {
+	font-weight: 500;
+	color: var(--accent);
+}
+.shell .chip[data-all="true"] {
+	border-color: var(--aqua);
+	background: var(--tint);
+	color: var(--aqua);
+}
+.shell .more {
+	color: var(--muted);
+	padding: 0 3px;
+}
+@container (width < 95px) {
+	.chip b {
+		display: none;
+	}
+}
+@container (height < 92px) {
+	.chips button:nth-child(3) {
+		display: none;
+	}
+}
+@container (height < 72px) {
+	.chips button:nth-child(2) {
+		display: none;
+	}
+}
+@container (height < 50px) {
+	.chips {
+		display: none;
+	}
+}
+.side {
+	overflow: auto;
+	min-height: 0;
+	min-width: 0;
+	padding: 10px;
+}
+.shell .dateTitle,
+.shell .dayHead {
+	font-weight: 600;
+	border: none;
+	font-size: 14px;
+	padding: 3px 4px;
+}
+.list {
+	min-width: 0;
+}
+.list button {
+	border: none;
+	border-radius: 0;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	width: 100%;
+	display: flex;
+	justify-content: start;
+	align-items: stretch;
+	gap: 9px;
+	padding: 12px 6px;
+	overflow-wrap: anywhere;
+}
+.list button span:last-child {
+	min-width: 0;
+}
+.list strong {
+	display: block;
+	line-height: 1.4;
+	margin-block: 3px;
+}
+.marker {
+	flex: none;
+	display: block;
+	width: 3px;
+	border-radius: 3px;
+	background: var(--accent);
+}
+.marker[data-all="true"] {
+	background: var(--aqua);
+}
+.empty {
+	text-align: center;
+	padding: 18px 4px;
+	color: var(--muted);
+	font-size: 13px;
+}
+.agenda {
+	overflow: auto;
+	flex: 1;
+	min-height: 0;
+	padding: 0 12px;
+}
+.group {
+	margin: 0 auto;
+	max-width: 920px;
+	display: grid;
+	grid-template-columns: 180px minmax(0, 1fr);
+	border-bottom: 1px solid var(--line);
+	align-items: start;
+}
+.group .dateTitle {
+	margin: 8px 0;
+	justify-self: start;
+}
+.group .list button:last-child {
+	border: none;
+}
+.dateTitle[aria-current="date"],
+.dayHead[aria-current="date"] {
+	color: var(--accent);
+	background: var(--wash);
+}
+.timetable {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+}
+.table,
+.timehead {
+	display: grid;
+}
+.timehead {
+	grid-column: 1 / -1;
+	position: sticky;
+	top: 0;
+	background: var(--canvas);
+	z-index: 1;
+	border-bottom: 1px solid var(--line);
+}
+.timehead > small {
+	align-self: end;
+	margin: 4px;
+}
+.timehead > div {
+	padding: 4px;
+	border-left: 1px solid var(--line);
+	min-width: 0;
+}
+.shell .dayHead {
+	width: 100%;
+	font-size: 13px;
+}
+.hrs small {
+	padding: 3px 4px;
+	height: 54px;
+}
+.column {
+	position: relative;
+	border-left: 1px solid var(--line);
+	min-width: 0;
+	overflow: hidden;
+}
+.column[data-selected="true"] {
+	background: color-mix(in srgb, var(--accent) 3%, transparent);
+}
+.shell .slot {
+	display: block;
+	border: none;
+	border-radius: 0;
+	border-bottom: 1px solid var(--line);
+	height: 54px;
+	width: 100%;
+}
+.shell .block {
+	position: absolute;
+	display: block;
+	overflow: hidden;
+	border: none;
+	box-shadow: 0 0 0 1px var(--canvas);
+	border-left: 3px solid var(--accent);
+	border-radius: 4px;
+	padding: 0 3px;
+	text-align: left;
+	background: color-mix(in srgb, var(--accent) 16%, var(--canvas));
+}
+.shell .block:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--accent) 22%, var(--canvas));
+}
+.block > * {
+	display: block;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.now {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: light-dark(#cb3742, #ff988d);
+	pointer-events: none;
+}
+.panel,
+.settings {
+	padding: 16px 20px 32px;
+	overflow: auto;
+	margin: 0 auto;
+	width: 100%;
+	max-width: 650px;
+	overflow-wrap: anywhere;
+}
+.panel .title {
+	font-size: 24px;
+	margin: 28px 0 10px;
+}
+.when {
+	font-weight: 500;
+	color: var(--accent);
+}
+.notes {
+	white-space: pre-wrap;
+}
+.panel fieldset,
+.settings fieldset {
+	border: none;
+	padding: 0;
+	min-width: 0;
+	margin: 0;
+}
+.panel fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.inputs {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.inputs label {
+	flex: 1 1 125px;
+	min-width: 0;
+}
+.panel label,
+.settings label {
+	font-size: 13px;
+	font-weight: 500;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.panel label.check {
+	flex-direction: row;
+	align-items: center;
+}
+.panel :is(input, textarea, select),
+.settings :is(input, select) {
+	display: block;
+	width: 100%;
+	min-height: 34px;
+}
+.panel input[type="checkbox"] {
+	min-height: auto;
+	width: auto;
+	accent-color: var(--accent);
+}
+.panel textarea {
+	resize: vertical;
+}
+.panel input[name="title"] {
+	font-size: 17px;
+	padding-block: 8px;
+}
+.settings select,
+.settings input {
+	margin: 5px 0 10px;
+}
+.hint {
+	background: var(--quiet);
+	color: var(--muted);
+	padding: 8px;
+}
+@container calendarMain (max-width: 860px) {
+	.month {
+		grid-template-columns: 1fr;
+		grid-template-rows: minmax(260px, 65%) minmax(140px, 1fr);
+	}
+	.side {
+		border-top: 1px solid var(--line);
+		padding: 6px 12px;
+	}
+	.cell:nth-child(7n) {
+		border-right: none;
+	}
+	.shell .compact {
+		display: block;
+	}
+	.switches {
+		display: none;
+	}
+}
+@container calendarMain (max-width: 620px) {
+	.shell .helpButton {
+		display: none;
+	}
+	.shell .primary span {
+		display: none;
+	}
+	.navigation h2 {
+		font-size: 16px;
+		padding-left: 2px;
+	}
+	.navigation input {
+		width: 34px;
+		padding: 4px;
+		font-size: 0;
+	}
+	.navigation input::-webkit-calendar-picker-indicator {
+		margin: auto;
+		width: 19px;
+		height: 19px;
+	}
+	.group {
+		grid-template-columns: 1fr;
+	}
+	.group .dateTitle {
+		margin: 8px 0 0;
+	}
+	.month {
+		grid-template-rows: minmax(224px, 50%) minmax(140px, 1fr);
+	}
+	.chips {
+		display: none;
+	}
+	.shell .pick {
+		justify-content: center;
+		align-items: center;
+		flex-direction: column;
+		gap: 0;
+		padding: 0 0 6px;
+	}
+	.dots {
+		display: block;
+		position: absolute;
+		top: calc(50% + 6px);
+		line-height: 8px;
+	}
+	.panel,
+	.settings {
+		padding: 12px;
+	}
+}
+@container calendarMain (max-width: 380px) {
+	.bar {
+		flex-wrap: wrap;
+	}
+	.source {
+		display: none;
+	}
+	.bar .spacer {
+		order: 1;
+	}
+	.navigation input {
+		display: none;
+	}
+}
+@container calendarMain (max-width: 620px) {
+	.grid {
+		--min-day: 32px;
+	}
+}
+.counter {
+	display: none;
+	position: absolute;
+	left: 6px;
+	top: 4px;
+	color: var(--muted);
+	font-size: 11px;
+}
+@container (height < 92px) {
+	.counter {
+		display: block;
+	}
+	.shell .more {
+		display: none;
+	}
+}
+@container calendarMain (max-width: 620px) {
+	.cell .counter {
+		display: none;
+	}
+}
+
+.shell.inline {
+	container-type: inline-size;
+	flex: none;
+	height: auto;
+	overflow: visible;
+}
+.inline .settings {
+	max-width: none;
+	padding: 0;
+	overflow: visible;
+}
+.inline .settings h2 {
+	font-size: 16px;
+}
+.inline .settings section:first-of-type {
+	margin-top: 0;
+	border: none;
+	padding-top: 4px;
+}

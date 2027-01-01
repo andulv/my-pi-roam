@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Allow Contacts sign-in in the creation dialog for people who can make an address book. Renewals still require management access to the created book.
+
+Allow Calendar and Contacts to reuse the Microsoft application registration with their own consent, without sharing mailbox tokens or changing mail permissions.
+
 Let authorized agents and people take turns on new messages and replies. Agent drafting is off by default. Share individual working copies, edit agent-created drafts in Drafts, and resolve competing edits without overwriting them. No sending.
 
 Add opt-in draft sync alongside the Trash settings. On ordinary refresh mbsync publishes new and edited drafts to the configured IMAP folder, confirms replacements before retiring prior revisions and keeps an editable working copy on Pi. Synced drafts are visible to mailbox readers. Keep unsupported external drafts read-only and warn on conflicting changes. Gmail remains local-only for drafts. No SMTP or sending.

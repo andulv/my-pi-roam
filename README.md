@@ -4,7 +4,7 @@ Custom plugins and installation tools for Pi Roam. This list covers only additio
 
 ## First run — for you or your agent
 
-Start a fresh Pi with the same Docker image and a trusted checkout at `/my-pi-roam`. Sign in as owner and connect one model provider if you want an agent to run setup. The agent needs permission to run commands on This device. Setup needs npm registry access for Browser and OpenUI dependencies and GitHub access for Session Tree.
+Start a fresh Pi with the same Docker image and a trusted checkout at `/my-pi-roam`. Sign in as owner and connect one model provider if you want an agent to run setup. The agent needs permission to run commands on This device. Setup needs npm registry access for plugin dependencies and GitHub access for Session Tree.
 
 When asked to set up this instance, run:
 
@@ -13,7 +13,7 @@ cd /my-pi-roam
 python3 scripts/install.py --apply
 ```
 
-This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all 17 loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
+This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all listed plugins loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
 
 ### Finish setup with a welcome session
 
@@ -29,10 +29,12 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 17 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 19 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
+> - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
+> - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
 > - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
 > - **Google Drive:** the site admin sets up separate Google app registrations for users and AI agents under **Global → Settings → Things**. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
@@ -49,8 +51,10 @@ We develop these plugins here. Each name links to its source and setup instructi
 | Plugin | What it does |
 | --- | --- |
 | [Agent Messages](plugins/agent-messages/) | Shows the messages an agent sends to other sessions in its own chat, in full, with a link to the recipient. |
+| [Calendar](plugins/calendar/) | Local appointments with month, week, day and agenda views, iCalendar exchange and optional Google Calendar or Outlook connections. |
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
 | [Compact Layout](plugins/compact-layout/) | Adjusts horizontal pane spacing. Choose 0–16 px in Your settings → Preferences → Appearance → Pane inset (default 4 px). |
+| [Contacts](plugins/contacts/) | Independent Local, Google Contacts, Outlook and CardDAV address books with vCard exchange. |
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
 | [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |

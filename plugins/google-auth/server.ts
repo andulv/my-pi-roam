@@ -25,8 +25,13 @@ const denied = () =>
 	);
 
 // Permission comes from the person who delegated access, not from the calling agent or a scheduler's server principal.
-async function authorized({ workspace, person, consumer }: Authorizer, ctx: Context) {
+async function authorized({ workspace, person, consumer }: Authorizer, ctx: Context, purpose?: Purpose) {
 	const { answers } = await ctx.get(Gives, { workspace, callerKey: callerKeyOf({ kind: "person", person }) });
+	// Before Make there is no book to manage. Only a Contacts draft can use Make authority.
+	if (consumer === `make:catherder.contacts.book:${workspace}` && (!purpose || purpose === "google-contacts")) {
+		if (!answers.value[workspace]?.makes?.some((kind) => kind === "catherder.contacts.book")) throw denied();
+		return answers;
+	}
 	const account = answers.value[consumer];
 	if (
 		!account?.ticks.includes("manage") ||
@@ -36,7 +41,7 @@ async function authorized({ workspace, person, consumer }: Authorizer, ctx: Cont
 	return answers;
 }
 async function entryFor(by: Authorizer, registration: ThingId, purpose: Purpose, ctx: Context) {
-	const answers = await authorized(by, ctx);
+	const answers = await authorized(by, ctx, purpose);
 	const block = await ctx.get(ThingBlocks, { thing: registration, kind: Registration.name });
 	const entries = (await ctx.get(Store, {})).entries.value;
 	const answer = answers.value[registration];
@@ -79,6 +84,10 @@ function scopesFor({ binding, scopes }: Request) {
 			return [...identity, `${scope}drive`];
 		case "gmail-imap":
 			return [...identity, "https://mail.google.com/"];
+		case "google-contacts":
+			return [...identity, `${scope}contacts`];
+		case "google-calendar":
+			return [...identity, `${scope}calendar.events.owned`];
 		case "drive-agents": {
 			const services = scopes.filter((s) => !identity.includes(s));
 			if (!services.length || !services.every((s) => agentScopes.has(s))) throw denied();
@@ -163,6 +172,7 @@ function backend(hops: Hops, lifetime: AbortSignal): Backend {
 			}),
 		renew: (request, refresh, ctx) =>
 			safely(async () => {
+				if (request.binding.by.consumer.startsWith("make:")) throw denied();
 				const scopes = scopesFor(request);
 				const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, lifetime]) : lifetime;
 				const renewed = await renew(await client(request, ctx), refresh, signal, scopes).catch(async (error) => {

@@ -2,8 +2,16 @@
 
 ## 2027-01-01
 - Added [Agent Messages](plugins/agent-messages/): messages an agent sends to another session now show in its own chat with the recipient, full text and time, including those sent earlier. History copied from another session shows a short preview.
+- Contacts 0.6.0 completes setup in New. Each book has one source. Convert to local keeps downloaded contacts, groups and favorites without touching the remote book.
+- Contacts 0.5.0 uses one CardDAV form for all servers. Enter a URL directly or use an optional preset.
+- Contacts 0.4.1 follows public HTTPS CardDAV discovery across hosts without provider-specific exceptions.
+- Contacts 0.4.0 offers CardDAV with Domeneshop, iCloud, Nextcloud, Fastmail and custom public HTTPS servers. Existing Domeneshop books stay connected.
+- Contacts 0.3.0 adds Domeneshop CardDAV: test the mailbox login, choose an address book, sync external changes and safely resolve conflicting edits.
+- Calendar 0.2.0 offers Local, Google and Outlook in New. Remote calendars open the selected sign-in form after creation and resume unfinished setup on reopening.
 
 ## 2026-12-31
+- Added [Calendar](plugins/calendar/): schedules per Thing, with keyboard navigation, local repeating appointments, time zones, iCalendar exchange and optional Google Calendar and Outlook connections.
+- Added [Contacts](plugins/contacts/): a local address book per Thing, with keyboard navigation, vCard import/export and optional Google Contacts and Outlook connections.
 - Added Session Icons: every session in the sidebar starts with a blue chat bubble in both Things layouts, so sessions stand out from places and things. Pinned sessions get it too; archived rows are unchanged.
 - Pinned Tabs 0.2.0 keeps any chat, mailbox, document, terminal or browser in view while you open other things, including a second chat side by side. Chats pinned earlier need pinning again.
 - Added OpenUI cards, forms and multi-step questions in chat, with Inbox support for questions that wait for an answer.

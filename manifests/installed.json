@@ -12,6 +12,16 @@
       }
     },
     {
+      "name": "catherder.calendar",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/calendar",
+        "version": "0.2.0"
+      }
+    },
+    {
       "name": "catherder.chat-bylines",
       "enabled": true,
       "source": {
@@ -29,6 +39,16 @@
         "kind": "dir",
         "path": "plugins/compact-layout",
         "version": "0.1.0"
+      }
+    },
+    {
+      "name": "catherder.contacts",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/contacts",
+        "version": "0.6.0"
       }
     },
     {

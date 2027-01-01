@@ -6,7 +6,13 @@ import { guid } from "./validation.ts";
 
 const authority = "https://login.microsoftonline.com";
 const endpoint = `${authority}/common/oauth2/v2.0`;
-const scope = "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All";
+const imap = "openid profile email offline_access https://outlook.office.com/IMAP.AccessAsUser.All";
+const scopes = {
+	imap,
+	contacts: "openid profile email offline_access https://graph.microsoft.com/Contacts.ReadWrite",
+	calendar: "openid profile email offline_access https://graph.microsoft.com/Calendars.ReadWrite",
+};
+type Resource = keyof typeof scopes;
 
 export type Client = { id: string; secret: string };
 export type Target = { user: string; email: string; minutes: number };
@@ -82,7 +88,13 @@ async function request(url: string, signal: AbortSignal, form?: Record<string, s
 				"Microsoft did not accept this sign-in code. Start sign-in again and finish it in the same browser.",
 			);
 		if (body.error === "invalid_grant" || body.error === "interaction_required" || body.error === "consent_required")
-			throw new MailError("Microsoft requires a new sign-in. Reconnect this mailbox in Settings.");
+			throw new MailError(
+				form?.scope === scopes.calendar
+					? "Microsoft requires a new sign-in. Reconnect this calendar."
+					: form?.scope === scopes.contacts
+						? "Microsoft requires a new sign-in. Reconnect this address book."
+						: "Microsoft requires a new sign-in. Reconnect this mailbox in Settings.",
+			);
 	} catch (e) {
 		if (e instanceof MailError) throw e;
 		if (signal.aborted) throw new MailError("Microsoft sign-in was stopped. Try again.");
@@ -96,11 +108,11 @@ async function request(url: string, signal: AbortSignal, form?: Record<string, s
 		"Microsoft refused the request. Check the app’s Web redirect URI and delegated permissions, then retry.",
 	);
 }
-async function exchange(client: Client, fields: Record<string, string>, signal: AbortSignal) {
+async function exchange(client: Client, fields: Record<string, string>, signal: AbortSignal, resource: Resource) {
 	const body = await request(`${endpoint}/token`, signal, {
 		client_id: client.id,
 		client_secret: client.secret,
-		scope,
+		scope: scopes[resource],
 		...fields,
 	});
 	const token = text(body.access_token),
@@ -114,13 +126,20 @@ async function exchange(client: Client, fields: Record<string, string>, signal: 
 		lifetime <= 0
 	)
 		throw new MailError("Microsoft did not issue a valid access token.");
-	if (
-		body.scope &&
-		!text(body.scope)
-			.split(" ")
-			.some((s) => /^(?:https:\/\/outlook\.office(?:365)?\.com\/)?IMAP\.AccessAsUser\.All$/i.test(s))
-	)
-		throw new MailError("Microsoft did not grant IMAP access. Check consent and reconnect.");
+	const granted = text(body.scope).split(" ");
+	if (resource === "contacts" || resource === "calendar") {
+		const permission = resource === "contacts" ? "Contacts.ReadWrite" : "Calendars.ReadWrite";
+		if (
+			!granted.some(
+				(s) => s.replace(/^https:\/\/graph\.microsoft\.com\//i, "").toLowerCase() === permission.toLowerCase(),
+			)
+		)
+			throw new MailError(`Microsoft did not grant ${permission}. Check consent and reconnect.`);
+	} else if (body.scope) {
+		const outlook = granted.map((s) => s.replace(/^https:\/\/outlook\.office(?:365)?\.com\//i, "").toLowerCase());
+		if (!outlook.includes("imap.accessasuser.all"))
+			throw new MailError("Microsoft did not grant IMAP access. Check consent and reconnect.");
+	}
 	return { access: { token, until: Date.now() + (lifetime - 120) * 1000 }, refresh, idToken: text(body.id_token) };
 }
 
@@ -190,6 +209,7 @@ export async function authorize(
 	clientId: string,
 	user: string | undefined,
 	{ signal, catchRedirect, notify }: CredentialInteraction,
+	resource: Resource = "imap",
 ) {
 	const state = random(),
 		verifier = random(),
@@ -202,7 +222,7 @@ export async function authorize(
 		redirect_uri: redirect.uri,
 		response_type: "code",
 		response_mode: "query",
-		scope: user ? scope : "openid",
+		scope: user ? scopes[resource] : "openid",
 		state,
 		nonce,
 		...(user ? { login_hint: user } : {}),
@@ -245,16 +265,20 @@ export async function verifyApp(client: Client, approval: Approval, signal: Abor
 	});
 	await identityOf(text(body.id_token), client.id, approval.nonce, undefined, signal);
 }
-export async function signIn(client: Client, target: Target, interaction: CredentialInteraction): Promise<Grant> {
+export async function grant(client: Client, user: string, interaction: CredentialInteraction, resource: Resource) {
 	const { signal } = interaction;
-	const { nonce, fields } = await authorize(client.id, target.user, interaction);
-	const { access, refresh, idToken } = await exchange(client, fields, signal);
+	const { nonce, fields } = await authorize(client.id, user, interaction, resource);
+	const { access, refresh, idToken } = await exchange(client, fields, signal, resource);
 	if (!refresh) throw new MailError("Microsoft did not grant offline access. Check consent and try again.");
-	const identity = await identityOf(idToken, client.id, nonce, target.user, signal);
-	return { target, client: client.id, identity, access, refresh };
+	const identity = await identityOf(idToken, client.id, nonce, user, signal);
+	return { identity, access, refresh };
+}
+export async function signIn(client: Client, target: Target, interaction: CredentialInteraction): Promise<Grant> {
+	return { target, client: client.id, ...(await grant(client, target.user, interaction, "imap")) };
 }
 
-export async function renew(client: Client, refresh: string, signal: AbortSignal) {
-	const next = await exchange(client, { grant_type: "refresh_token", refresh_token: refresh }, signal);
+export async function renew(client: Client, refresh: string, signal: AbortSignal, resource: Resource = "imap") {
+	const fields = { grant_type: "refresh_token", refresh_token: refresh };
+	const next = await exchange(client, fields, signal, resource);
 	return { access: next.access, refresh: next.refresh || refresh };
 }

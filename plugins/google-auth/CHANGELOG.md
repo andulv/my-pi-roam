@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Allow Contacts sign-in in the creation dialog for people who can make an address book. Renewals still require management access to the created book.
+
+- Support separate Google Calendar and Google Contacts grants for people using the same client registration.
+
 ## [0.3.0]
 
 - Admins can edit a Web registration’s exact Pi redirect URIs without handling the secret or reconnecting accounts. Concurrent stale edits are refused.
