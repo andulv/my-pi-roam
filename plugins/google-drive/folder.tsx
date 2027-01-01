@@ -100,7 +100,7 @@ export function FolderView({
 	const press = (event: MouseEvent, file: File) => {
 		event.preventDefault();
 		if (event.ctrlKey || event.metaKey) return toggle(file);
-		if (!event.shiftKey) return onPick(file);
+		if (!event.shiftKey) return acts.pick(event, file, onPick);
 		const [from, to] = [files.findIndex((one) => entryOf(one) === last), files.indexOf(file)].sort((a, b) => a - b);
 		mark(new Set([...marked, ...files.slice(Math.max(from ?? 0, 0), (to ?? 0) + 1).map(entryOf)]));
 	};

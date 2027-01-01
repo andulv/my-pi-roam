@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Open files in independent, draggable session tabs and keep browsing Drive. Double-click, use Ctrl/⌘ + Enter, or choose Open in new pane. On standalone pages the file opens in a separate Google tab.
 - Connect Google explains the site admin’s role and offers existing registrations only. Registration setup stays in Settings.
 
 - **Breaking setup change:** Google App Registrations replaces Drive’s Google sign-in settings. Import each client JSON into a named registration and reconnect accounts. Old clients and grants are not migrated.

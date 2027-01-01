@@ -16,6 +16,7 @@ import {
 	useMessages,
 	usePopup,
 	useSheet,
+	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	createContext,
@@ -24,10 +25,12 @@ import {
 	type MouseEvent,
 	type ReactNode,
 	useContext,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
 import type { AccountKind, Answer, File } from "./contract.ts";
+import type { useOpenFile } from "./file-pane.tsx";
 import css from "./google.module.css";
 import { CopyIcon } from "./icons.tsx";
 import { entryOf, isPlace, type Listings, place } from "./listings.ts";
@@ -45,6 +48,7 @@ type Props = HTMLAttributes<HTMLElement>;
 /** What rows, entries and folders spread on their elements to take part. */
 type Acts = {
 	readonly write: boolean;
+	readonly pick: (event: MouseEvent, file: File, show: (file: File) => void) => void;
 	/** The menu of these files at `anchor`. */
 	readonly menu: (files: readonly File[], anchor: Anchor) => void;
 	/** For one file's element: a right press opens its menu, and it can be dragged. `files`: with those selected. */
@@ -57,6 +61,7 @@ type Acts = {
 };
 const NONE: Acts = {
 	write: false,
+	pick: (_event, file, show) => show(file),
 	menu: () => {},
 	fileProps: () => ({}),
 	folderProps: () => ({}),
@@ -80,6 +85,7 @@ export function FileActs({
 	listings,
 	onGone,
 	path,
+	separate,
 	work,
 }: {
 	/** What a person can do when Google refuses, shown under its words. */
@@ -93,6 +99,7 @@ export function FileActs({
 	/** The files went to the trash: `path` may lead through one. */
 	readonly onGone: (file: File) => void;
 	readonly path: readonly File[];
+	readonly separate: ReturnType<typeof useOpenFile>;
 	readonly work: Work;
 }) {
 	const { t } = useMessages(messages);
@@ -251,19 +258,45 @@ export function FileActs({
 		setAbout({ files: some });
 		sheet.open(id);
 	};
+	// The first click would replace the whole list before a double click reaches its link.
+	// Folders, touch and keyboard navigation don't have to wait.
+	const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const cancelPick = () => clearTimeout(pending.current);
+	useEffect(() => () => clearTimeout(pending.current), []);
 	const menu: Acts["menu"] = (some, anchor) => {
+		cancelPick();
 		setAbout({ files: some, anchor });
 		popup.onOpenChange(true);
 	};
 	const acts: Acts = {
 		write: write !== undefined,
+		pick: (event, file, show) => {
+			cancelPick();
+			if (file.mimeType === FOLDER || !event.detail || (event.nativeEvent as PointerEvent).pointerType === "touch")
+				show(file);
+			else if (event.detail === 1) pending.current = setTimeout(() => show(file), 300);
+		},
 		menu,
 		move: (some) => ask("move", some),
 		rename: (file) => ask("rename", [file]),
 		trash: (some) => ask("trash", some),
 		fileProps: (file, some = [file]) => {
-			if (isPlace(file.id)) return {};
+			if (isPlace(file.id)) return { onPointerDown: cancelPick };
 			return {
+				onPointerDown: cancelPick,
+				onDoubleClick: (event) => {
+					if (file.mimeType === FOLDER || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0)
+						return;
+					event.preventDefault();
+					cancelPick();
+					separate.open(file);
+				},
+				onKeyDown: (event) => {
+					if (file.mimeType === FOLDER || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+					event.preventDefault();
+					cancelPick();
+					if (!event.repeat) separate.open(file);
+				},
 				onContextMenu: (event: MouseEvent<HTMLElement>) => {
 					event.preventDefault();
 					const { clientX: x, clientY: y, currentTarget } = event;
@@ -322,6 +355,11 @@ export function FileActs({
 				<Menu.Portal>
 					<Menu.Positioner anchor={about.anchor ?? null} align="start" sideOffset={2}>
 						<Menu.Popup className={css.menu} aria-label={t("actions")}>
+							{only && only.mimeType !== FOLDER && separate.inSession && (
+								<Menu.Item icon={<ViewColumn2Icon />} onClick={() => separate.open(only)}>
+									{t("openPane")}
+								</Menu.Item>
+							)}
 							{only && (
 								<Menu.LinkItem
 									icon={<OpenInNewIcon />}

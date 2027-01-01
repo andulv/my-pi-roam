@@ -72,7 +72,7 @@ function Item({ above, file, ...shared }: Shared & { readonly file: File; readon
 						if (event.ctrlKey || event.metaKey || event.shiftKey) return;
 						event.preventDefault();
 						if (here && holds) onToggle(file.id, !open);
-						else onPick(file);
+						else acts.pick(event, file, onPick);
 					}}
 				>
 					<FileIcon mimeType={file.mimeType} />

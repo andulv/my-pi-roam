@@ -27,6 +27,18 @@ export const place = (id: PlaceId, t: (key: (typeof PLACES)[PlaceId]) => string)
 	shortcut: "",
 });
 
+/** A file as an address names it: by its ID alone. */
+export const unnamed = (id: string, mimeType: string): File => ({
+	id,
+	mimeType,
+	title: "",
+	parentId: "",
+	owner: "",
+	modified: "",
+	size: 0,
+	shortcut: "",
+});
+
 /** The ID of what a list shows: a shortcut's own, not the one of what it leads to. */
 export const entryOf = (file: File) => file.shortcut || file.id;
 const same = (a: File, b: File) => entryOf(a) === entryOf(b);

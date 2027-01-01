@@ -2,55 +2,38 @@
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
-	AddIcon,
 	ChevronLeftIcon,
 	ErrorLine,
 	MoreHorizIcon,
 	OpenInNewIcon,
-	plugin,
 	RefreshIcon,
 	type RouteShape,
 	SettingsIcon,
 	type ThingViewProps,
 	useMessages,
-	usePageSlot,
 	useSheet,
 	ViewAgendaIcon,
+	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
-import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FileActs, useActs } from "./acts.tsx";
-import { AccountSettings, Ask } from "./connect.tsx";
+import { AccountSettings } from "./connect.tsx";
 import type { AccountKind, File } from "./contract.ts";
+import { canBrowse, useOpenFile } from "./file-pane.tsx";
 import { FolderView } from "./folder.tsx";
 import css from "./google.module.css";
-import { answerTo, isPlace, type Listings, place, useListings } from "./listings.ts";
+import { isPlace, place, unnamed, useListings } from "./listings.ts";
 import { messages } from "./messages.ts";
 import { NewFile, NewMenu, useUploads } from "./new.tsx";
 import { type Access, FOLDER, linkTo, type NewType, readLink, readPlace } from "./services.ts";
 import { useTabIcon } from "./tab-icon.ts";
 import { Tree } from "./tree.tsx";
+import { useMention, useWholePlace, Viewer } from "./viewer.tsx";
 import { AllowMore, useWork } from "./work.tsx";
 
 type Props = ThingViewProps<typeof AccountKind, readonly ["info"], File | undefined>;
 
-/** The file open in the view, for the composer beside it. */
-const Open = plugin("catherder.google-drive").pageSlot<{ title: string; url: string } | null>("open", {
-	initial: null,
-});
-
 const NATIVE = "application/vnd.google-apps.";
-/** A file as an address names it: by its ID alone. */
-const unnamed = (id: string, mimeType: string): File => ({
-	id,
-	mimeType,
-	title: "",
-	parentId: "",
-	owner: "",
-	modified: "",
-	size: 0,
-	shortcut: "",
-});
 /** The address carries the file: its type where the address needs it, and its ID. */
 export const DriveRoute: RouteShape<File | undefined> = {
 	parse: ([type, id, ...inner]) => {
@@ -67,7 +50,7 @@ export function Drive({ held, route, thing, workspace }: Props) {
 	const { t } = useMessages(messages);
 	// With no separate grant for the view, use what agents have.
 	const noDrive = view === "off" && status === "connected" && !access.includes("drive");
-	if (view === "off" ? status !== "connected" || noDrive : view !== "connected")
+	if (!canBrowse(held.data.info))
 		return (
 			<div className={css.start}>
 				{noDrive && <p>{t("noDrive")}</p>}
@@ -82,35 +65,15 @@ export function Drive({ held, route, thing, workspace }: Props) {
 	return <Browser held={held} route={route} thing={thing} workspace={workspace} />;
 }
 
-/** Lets the view reach over the padding around it: Pi's page and a pane each have their own. */
-function useWholePlace() {
-	const view = useRef<HTMLElement>(null);
-	useLayoutEffect(() => {
-		const root = view.current;
-		let around = root?.parentElement;
-		while (around && getComputedStyle(around).display === "contents") around = around.parentElement;
-		if (!root || !around) return;
-		const reach = (padded: Element) => {
-			const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(padded);
-			root.style.margin = [paddingTop, paddingRight, paddingBottom, paddingLeft].map((one) => `-${one}`).join(" ");
-		};
-		reach(around);
-		// The page's padding shrinks in a low window.
-		const watch = new ResizeObserver(([entry]) => entry && reach(entry.target));
-		watch.observe(around);
-		return () => watch.disconnect();
-	}, []);
-	return view;
-}
-
 /** The one sheet of this view. */
 const NEW = "new";
 
-function Browser({ held, route, thing }: Props) {
+function Browser({ held, route, thing, workspace }: Props) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
 	const whole = useWholePlace();
+	const separate = useOpenFile(workspace, thing, email);
 	const [tree, showTree] = useState(true);
 	/** The folders open in the tree. */
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set(["root"]));
@@ -188,13 +151,7 @@ function Browser({ held, route, thing }: Props) {
 		if (link.id !== file.id) route.go(unnamed(link.id, link.mimeType));
 	};
 
-	const [, setMentioned] = usePageSlot(Open);
-	const mentioned = file.title && !isPlace(file.id) ? file.title : "";
-	useEffect(() => {
-		setMentioned(mentioned ? { title: mentioned, url: plainUrl } : null);
-		return () => setMentioned(null);
-	}, [mentioned, plainUrl, setMentioned]);
-
+	useMention(file);
 	const actions = (
 		<>
 			{held.can.write && (
@@ -216,6 +173,7 @@ function Browser({ held, route, thing }: Props) {
 	return (
 		<section className={css.shell} data-tree={tree} ref={whole}>
 			<FileActs
+				separate={separate}
 				allow={allow}
 				current={folder ?? target}
 				email={email}
@@ -279,6 +237,16 @@ function Browser({ held, route, thing }: Props) {
 							</Button>
 						)}
 					</form>
+					{separate.inSession && !isFolder && file.mimeType && (
+						<IconButton
+							density="compact"
+							aria-label={t("openPane")}
+							title={t("openPane")}
+							onClick={() => separate.open(file)}
+						>
+							<ViewColumn2Icon />
+						</IconButton>
+					)}
 					<a
 						href={linkTo(file, email)}
 						target="_blank"
@@ -385,55 +353,5 @@ function Actions({ file }: { readonly file: File }) {
 		>
 			<MoreHorizIcon />
 		</IconButton>
-	);
-}
-
-/** The file in Google's own page. The frame is signed in as whoever the browser is signed in as at Google. */
-function Viewer({
-	email,
-	file,
-	listings,
-}: {
-	readonly email: string;
-	readonly file: File;
-	readonly listings: Listings;
-}) {
-	const { t } = useMessages(messages);
-	const { find, found } = listings;
-	const named = file.title !== "";
-	// A pasted address or a reload names the file by its ID alone.
-	useEffect(() => {
-		if (!named) find(file.id);
-	}, [named, find, file.id]);
-	const about = found[file.id];
-	if (file.mimeType)
-		return (
-			<iframe
-				src={linkTo(file, email, true)}
-				title={file.title || t("drive")}
-				allow="clipboard-read; clipboard-write; fullscreen"
-			/>
-		);
-	if (about?.kind === "ask")
-		return <Ask question={about.question} onAnswer={(choice) => find(file.id, answerTo(about.question, choice))} />;
-	return about?.kind === "failed" ? <ErrorLine text={about.text} /> : <p className={css.note}>{t("loading")}</p>;
-}
-
-/** Under the message box while a file is open: puts its name and address into the message, for the agent. */
-export function OpenFile({ insert }: ComposerButtonProps) {
-	const [open] = usePageSlot(Open);
-	const { t } = useMessages(messages);
-	if (!open) return null;
-	return (
-		<Button
-			hierarchy="tertiary"
-			density="compact"
-			iconStart={<AddIcon />}
-			className={css.mention}
-			title={t("mention", open.title)}
-			onClick={() => insert(`[${open.title.replace(/[[\]]/g, "")}](${open.url}) `)}
-		>
-			{open.title}
-		</Button>
 	);
 }

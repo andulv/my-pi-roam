@@ -29,6 +29,8 @@ Drive checks the saved registration and the connecting person’s permissions ev
 
 A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files from your computer as they are.
 
+**Keep browsing while you work.** In a session, double-click a file in the list or tree, press **Ctrl/⌘ + Enter** on its name, or choose **Open in new pane** from its right-click or ⋯ menu. The same pane button is beside the address when a file is open. Each file gets a draggable tab with just the Google editor or preview. Reopening a file focuses its tab. Switch tabs, keep browsing or close the Drive browser without closing your files. A single click still opens a file in place. On a standalone Drive page, double-click and the shortcut open the file directly at Google in a new browser tab instead.
+
 A right click or ⋯ on a file offers Rename, Make a copy, Move, Move to trash, Download and Copy link. Select several with their boxes, or with Ctrl and Shift, and drag files onto a folder to move them. In the list, F2 renames and Delete moves to the trash.
 
 The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.

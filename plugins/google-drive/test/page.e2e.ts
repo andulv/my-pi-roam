@@ -622,3 +622,85 @@ it("shows Google's question in the chat, and goes on with the choice pressed the
 	assert.equal(google.shared.length, 1);
 	await page.browser.wait(`!${button("Allow once")}`);
 });
+
+const doubleClick = async (file: string) => {
+	const point = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
+		const link = ${row(file)}.querySelector("a");
+		link.scrollIntoView({ block: "nearest" });
+		const r = link.getBoundingClientRect();
+		return { x: r.left + 30, y: r.top + r.height / 2 };
+	})()`);
+	for (const clickCount of [1, 2])
+		for (const type of ["mousePressed", "mouseReleased"])
+			await page.browser.call("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount });
+};
+
+it("opens independent Drive file panes without navigating the folder or losing a hidden editor", async () => {
+	const { thing, ref } = await ann.connected(["drive", "docs", "sheets"]);
+	const home = await ann.project(await mkdtemp(join(tmpdir(), "google-file-")));
+	const session = await ann.sessionRunning(home, "return 1");
+	await page.open(`/w/${ann.pi}/${home}/${session}/-/~thing/${thing}?app=pi.coding.app`);
+	await page.browser.wait(`!!${row("Class Data")}`);
+	await doubleClick("Class Data");
+	const sheet = `document.querySelector('iframe[title="Class Data"]')`;
+	const sheetTab = `[...document.querySelectorAll('[data-pane-tab] [role=tab]')].find(tab => tab.innerText.includes("Class Data"))`;
+	await frame(`https://docs.google.com/spreadsheets/d/${SAMPLE}/edit?authuser=ann%40example.com`);
+	await page.browser.wait(`!!${sheetTab} && ${sheet}.getBoundingClientRect().height > 100`);
+	await address("https://drive.google.com/drive/my-drive");
+	await crumbs("My Drive");
+	await page.browser.wait(
+		`!!${button("Class Data")} && !!document.querySelector('[title="Add “Class Data” to the message"]')`,
+	);
+	await page.browser.evaluate(`${sheet}.dataset.original = "yes"`);
+	await still("drive-file-pane");
+	await hit(`${row("Contracts")}.querySelector("a")`);
+	await lists("Signed | Kick-off | Lease.pdf");
+	await choose("Open in new pane", "More actions for Kick-off");
+	await page.browser.wait(
+		`document.querySelector('iframe[title="Kick-off"]')?.src.includes("/presentation/d/slides0000001/edit")`,
+	);
+	await page.browser.wait(`!!document.querySelector('[title="Add “Kick-off” to the message"]')`);
+	await page.browser.wait(`!!${sheetTab} && ${sheet}?.dataset.original === "yes"`);
+	// The same file from the tree focuses the existing tab, not a second editor.
+	await page.browser.evaluate(
+		`document.querySelector('nav a[title="Class Data"]').dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",ctrlKey:true,bubbles:true,cancelable:true}))`,
+	);
+	await page.browser.wait(`${sheet}.offsetHeight > 0 && ${sheet}.dataset.original === "yes"`);
+	assert.equal(await page.browser.evaluate(`document.querySelectorAll('iframe[title="Class Data"]').length`), 1);
+	await lists("Signed | Kick-off | Lease.pdf");
+	await hit(`${row("Lease.pdf")}.querySelector("a")`);
+	await address("https://drive.google.com/file/d/pdf0000000001/view");
+	await press("Open in new pane");
+	await page.browser.wait(`document.querySelectorAll('iframe[title="Lease.pdf"]').length === 2`);
+	await press("Back to the folder");
+	await lists("Signed | Kick-off | Lease.pdf");
+	const driveTab = `document.querySelector("[data-pane-tab$='${thing}']")`;
+	await hit(`${driveTab}.querySelector('button:not([role=tab])')`);
+	await page.browser.wait(`!document.querySelector(${js(BAR)}) && document.querySelectorAll('iframe').length === 3`);
+	await hit(sheetTab);
+	await page.browser.wait(`${sheet}.offsetHeight > 0 && ${sheet}.dataset.original === "yes"`);
+	await page.browser.reload();
+	await page.browser.wait(`${sheet}?.src.includes("${SAMPLE}") && !!${sheetTab}`);
+	await ref.disconnect!({}, context);
+	await shows("This Drive file is unavailable.");
+	await page.browser.wait(`!document.querySelector("iframe") && !${sheetTab}`);
+});
+
+it("opens a standalone Drive file at Google and keeps the original folder in place", async () => {
+	const { thing } = await ann.connected(["drive"]);
+	await view(thing);
+	await page.browser.wait(`!!${row("Class Data")}`);
+	await page.browser.evaluate(`window.open = (...args) => {window.lastOpen = args; return null;}`);
+	await doubleClick("Class Data");
+	await page.browser.wait(`!!window.lastOpen`);
+	assert.deepEqual(await page.browser.evaluate("window.lastOpen"), [
+		`https://docs.google.com/spreadsheets/d/${SAMPLE}/edit?authuser=ann%40example.com`,
+		"_blank",
+		"noopener,noreferrer",
+	]);
+	await press("More actions for Class Data");
+	await page.browser.wait(`!!document.querySelector('[role=menuitem][href*="${SAMPLE}"]')`);
+	assert.equal(await page.browser.evaluate(`document.body.innerText.includes("Open in new pane")`), false);
+	await address("https://drive.google.com/drive/my-drive");
+	await crumbs("My Drive");
+});

@@ -57,6 +57,8 @@ export const messages = googlePlugin.messages({
 		go: "Go",
 		notALink: "Enter the address or ID of a file in Google Drive.",
 		openTab: "Open in new tab",
+		openPane: "Open in new pane",
+		fileUnavailable: "This Drive file is unavailable.",
 		hideTree: "Hide Drive panel",
 		showTree: "Show Drive panel",
 		create: "New",
