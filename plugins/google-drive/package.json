@@ -1,7 +1,7 @@
 {
 	"name": "catherder-google-drive",
 	"version": "0.1.0",
-	"description": "Google Drive beside your sessions: connect a Google account, browse and edit its files in Pi, and let agents work with Drive, Docs, Sheets and Slides through Google's own MCP servers.",
+	"description": "Browse and edit Google Drive files in tabs and split panes. Optionally give agents access to Drive, Docs, Sheets and Slides.",
 	"keywords": [
 		"pi-roam-plugin"
 	],
@@ -26,7 +26,7 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node test/run.mjs \"test/*.test.ts\"",
+		"test": "node --test \"test/*.test.ts\"",
 		"test:page": "node test/run.mjs \"test/*.e2e.ts\""
 	},
 	"dependencies": {

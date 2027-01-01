@@ -1,6 +1,6 @@
 # Google Drive
 
-Google Drive in Pi Roam: connect a Google account, browse its files and edit them in Google's own editors beside the chat, and let agents work with Drive, Docs, Sheets and Slides. Successor of CatHerder's Google Drive browser. No CatHerder installation is needed.
+Each Google account is a Pi Roam Thing. Browse and edit files without a chat, or give agents access to Drive, Docs, Sheets and Slides. The two grants are independent.
 
 ## Connect an account
 
@@ -27,15 +27,24 @@ Drive checks the saved registration and the connecting person’s permissions ev
 
 ## Use
 
-A connected account is named after its address, until you rename it. The tree has My Drive, Shared with me and Shared drives. A folder shows its files with owner, date and size: click a heading to sort, a name to open it. **New** makes a folder, document, spreadsheet, presentation or form in that folder, or in the open file's, and uploads files from your computer as they are.
+| Action | Result |
+| --- | --- |
+| Click a name, paste a Google URL or enter a file ID | Navigate in **Google Drive**. The Pi address links to this file or folder; Back retraces navigation. |
+| Double-click a file, press **Ctrl/⌘ + Enter** on its name, or choose **Open in new tab** | Open an editor or preview inside this account without changing the browser’s address. Reopening focuses the same tab. |
+| Drag a tab to an edge / onto another tab bar | Split / regroup. Once split, new files open beside the browser. In Tiles, drag the **account** tab to move the entire layout. |
+| **Open in Google** | Open a separate browser tab. Embedded editors use the Google sign-in and cookies of your browser, not Pi’s grant. |
+| **New** | Create a folder, document, spreadsheet, presentation or form, or upload files, in the current folder. |
+| Right-click or **⋯** | Rename, copy, move, trash, download or copy a link. Select several with checkboxes, Ctrl or Shift. Drag onto a folder to move. F2 renames; Delete moves to trash. |
 
-**Keep browsing while you work.** In a session, double-click a file in the list or tree, press **Ctrl/⌘ + Enter** on its name, or choose **Open in new pane** from its right-click or ⋯ menu. The same pane button is beside the address when a file is open. Each file gets a draggable tab with just the Google editor or preview. Reopening a file focuses its tab. Switch tabs, keep browsing or close the Drive browser without closing your files. A single click still opens a file in place. On a standalone Drive page, double-click and the shortcut open the file directly at Google in a new browser tab instead.
+A session’s message box can insert the focused file’s name and link. The account and its tabs belong to Drive, not the session.
 
-A right click or ⋯ on a file offers Rename, Make a copy, Move, Move to trash, Download and Copy link. Select several with their boxes, or with Ctrl and Shift, and drag files onto a folder to move them. In the list, F2 renames and Delete moves to the trash.
+### What survives navigation?
 
-The address bar has the Google address of what is open; paste another one, or a file ID, to open that. While a file is open, a button under the message box puts its name and address into your message; agents take either.
-
-The editor in the frame is Google's page, signed in as whoever this **browser** is signed in as at Google, not through Pi. If it asks for a sign-in, sign in to Google in the same browser and allow its cookies for Pi's page (Safari, Brave and strict modes block them). "Open in new tab" always works.
+| Lifetime | State |
+| --- | --- |
+| While mounted (`keepMounted`) | Google editor frames, listings and selection. A remount can reload Google’s editor. |
+| Same page (`pageSlot`, per workspace and account) | File tabs, split layout, focus, expanded folders, scroll positions and unfinished address. A link or Back takes precedence over the last location. |
+| After reload | The primary address, plus stored display preferences per account: sort, tree visibility and width. No secondary file tabs or listings in browser storage. |
 
 ## Agents
 
@@ -59,4 +68,12 @@ Pi Secrets stores refresh tokens under each Google account and the client secret
 
 ## Work on it
 
-Use Node 26.15.1 or newer. Keep `../google-auth/` beside this plugin for the build and tests. Drive’s `.npmrc` makes npm install the local contracts as a physical copy, not a symlink. Repeat the Drive install after editing the shared contracts. Run `npm ci --ignore-scripts` in both folders, then here run `npm run check`, `npm test`, and `npm run test:page` (Chrome or Chromium; `PI_ROAM_SHOTS=<folder>` photographs each step). The tests use a stand-in for Google and need no account. `services.ts` has the services and access levels, `rest.ts` the Drive API, `files.ts` what the view does over either, `mcp.ts` Google's protocol with its [questions](https://developers.google.com/workspace/guides/mcp-elicitation), `docs.ts` the editing by words. Another Google service with an MCP server, such as Calendar, is one entry in `SERVICES`, one in `ACCESS` and its text.
+Use Node 26.15.1 or newer. Keep [Google App Registrations](../google-auth/) beside Drive. Run `npm ci --ignore-scripts` in both directories. Repeat the Drive install after changing the shared contracts: `.npmrc` installs a physical copy.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run check` | TypeScript, Biome and Pi Roam plugin checks. |
+| `npm test` | Offline examples: granted scopes, shortcut vs target IDs, ambiguous and overlapping Docs edits, UTF-16 offsets and paragraph boundaries. No Pi, Chromium or network. |
+| `npm run test:page` | Optional, after changing layout or account binding. One temporary Pi and Chromium (`CHROMIUM_BIN`), local Google responses. Verifies native split/tab behaviour, rejection of cached access after registration deletion and closing editors on disconnect. |
+
+`drive.tsx` owns primary navigation, `drive-layout.tsx` the account’s `PaneLayout`, and `browse-state.ts` scroll and sizing. `files.ts` maps both the Drive API (`rest.ts`) and Google’s agent tools (`mcp.ts`) to the same file operations. `docs.ts` plans document edits.

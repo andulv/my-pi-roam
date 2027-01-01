@@ -2,9 +2,10 @@
 
 ## [Unreleased]
 
-- Open files in independent, draggable session tabs and keep browsing Drive. Double-click, use Ctrl/⌘ + Enter, or choose Open in new pane. On standalone pages the file opens in a separate Google tab.
+- Open files in native tabs and split panes inside each Drive account, with or without a session. Double-click, press Ctrl/⌘ + Enter or choose **Open in new tab**. **Open in Google** opens a separate browser tab. Old session file tabs are not migrated.
+- Resume the layout and folder context during page navigation. Remember tree visibility, width and sort order per account across reloads.
+- Run offline regression examples by default. Keep one optional Pi/Chromium check for layout and access loss.
 - Connect Google explains the site admin’s role and offers existing registrations only. Registration setup stays in Settings.
-
 - **Breaking setup change:** Google App Registrations replaces Drive’s Google sign-in settings. Import each client JSON into a named registration and reconnect accounts. Old clients and grants are not migrated.
 - Choose a registration for the Drive view, agents or both. The view and agents use separate client IDs. Desktop clients work locally; Web clients support remote sign-in and two consent screens in one flow.
 - Drive can load without the registration plugin. Sign-in and subsequent access require an available registration and the connecting person’s permissions.

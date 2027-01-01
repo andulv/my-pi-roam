@@ -1,34 +1,37 @@
-// Google Drive beside the chat: the tree, a folder's files, a file in Google's own editor, and its name for the message.
+// One Drive browser per account, with optional editor tabs in the same view.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
+import { bool } from "@earendil-works/pi-roam/v1";
 import {
 	ChevronLeftIcon,
 	ErrorLine,
 	MoreHorizIcon,
 	OpenInNewIcon,
+	plugin,
 	RefreshIcon,
 	type RouteShape,
 	SettingsIcon,
 	type ThingViewProps,
 	useMessages,
+	usePageSlot,
 	useSheet,
 	ViewAgendaIcon,
 	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
-import { type FormEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { FileActs, useActs } from "./acts.tsx";
+import { useScroll, useTreePanel } from "./browse-state.ts";
 import { AccountSettings } from "./connect.tsx";
 import type { AccountKind, File } from "./contract.ts";
-import { canBrowse, useOpenFile } from "./file-pane.tsx";
+import { DriveLayout } from "./drive-layout.tsx";
 import { FolderView } from "./folder.tsx";
 import css from "./google.module.css";
 import { isPlace, place, unnamed, useListings } from "./listings.ts";
 import { messages } from "./messages.ts";
 import { NewFile, NewMenu, useUploads } from "./new.tsx";
 import { type Access, FOLDER, linkTo, type NewType, readLink, readPlace } from "./services.ts";
-import { useTabIcon } from "./tab-icon.ts";
 import { Tree } from "./tree.tsx";
-import { useMention, useWholePlace, Viewer } from "./viewer.tsx";
+import { Viewer } from "./viewer.tsx";
 import { AllowMore, useWork } from "./work.tsx";
 
 type Props = ThingViewProps<typeof AccountKind, readonly ["info"], File | undefined>;
@@ -50,7 +53,8 @@ export function Drive({ held, route, thing, workspace }: Props) {
 	const { t } = useMessages(messages);
 	// With no separate grant for the view, use what agents have.
 	const noDrive = view === "off" && status === "connected" && !access.includes("drive");
-	if (!canBrowse(held.data.info))
+	if (!held.can.read) return null;
+	if (view === "off" ? status !== "connected" || noDrive : view !== "connected")
 		return (
 			<div className={css.start}>
 				{noDrive && <p>{t("noDrive")}</p>}
@@ -62,21 +66,25 @@ export function Drive({ held, route, thing, workspace }: Props) {
 				/>
 			</div>
 		);
-	return <Browser held={held} route={route} thing={thing} workspace={workspace} />;
+	const scope = JSON.stringify([workspace, thing, held.data.info.email]);
+	return <Browser key={scope} held={held} route={route} thing={thing} scope={scope} />;
 }
 
 /** The one sheet of this view. */
 const NEW = "new";
 
-function Browser({ held, route, thing, workspace }: Props) {
+const drive = plugin("catherder.google-drive");
+const treeVisible = drive.pageSlot("show-tree", { initial: true, stored: { version: 1, schema: bool() } });
+const expanded = drive.pageSlot<readonly string[]>("expanded", { initial: ["root"] });
+const editing = drive.pageSlot<{ over: string; text: string } | undefined>("address", { initial: undefined });
+
+function Browser({ held, route, thing, scope }: Pick<Props, "held" | "route" | "thing"> & { scope: string }) {
 	const { email } = held.data.info;
 	const { t } = useMessages(messages);
 	const listings = useListings(held);
-	const whole = useWholePlace();
-	const separate = useOpenFile(workspace, thing, email);
-	const [tree, showTree] = useState(true);
-	/** The folders open in the tree. */
-	const [open, setOpen] = useState<ReadonlySet<string>>(new Set(["root"]));
+	const panel = useTreePanel(scope, thing);
+	const [tree, showTree] = usePageSlot(treeVisible, thing);
+	const [open, setOpen] = usePageSlot(expanded, scope);
 	const [settings, showSettings] = useState(false);
 	/** What the settings offer to add, after Google refused for want of it. */
 	const [wanted, want] = useState<Access>();
@@ -84,12 +92,13 @@ function Browser({ held, route, thing, workspace }: Props) {
 	const [making, setMaking] = useState<NewType>("document");
 	const picker = useRef<HTMLInputElement>(null);
 	/** What is being typed over the address of the file with this ID; gone once another one is open. */
-	const [typed, setTyped] = useState<{ readonly over: string; readonly text: string }>();
+	const [typed, setTyped] = usePageSlot(editing, scope);
 	const [problem, setProblem] = useState("");
 
 	const file = listings.fileOf(route.value ?? place("root", t));
 	const isFolder = file.mimeType === FOLDER;
 	const path = listings.pathOf(file);
+	const scroll = useScroll(`${scope}:${file.id}`);
 	/** Where a new file goes: the folder shown, or the open file's; My Drive for what is no folder of its own. */
 	const folder = isFolder ? file : path.at(-2);
 	const target = folder && !isPlace(folder.id) ? folder : place("root", t);
@@ -111,27 +120,19 @@ function Browser({ held, route, thing, workspace }: Props) {
 		);
 	const work = useWork(allow);
 	const upload = useUploads({ held, work }, (into, sent) => listings.add(into || "root", sent));
-	useTabIcon(thing);
 	/** Where one is by the time something is done. */
 	const now = useRef(path);
 	useLayoutEffect(() => {
 		now.current = path;
 	});
 
-	const toggle = useCallback(
-		(id: string, on: boolean) =>
-			setOpen((before) => {
-				const next = new Set(before);
-				if (on) next.add(id);
-				else next.delete(id);
-				return next;
-			}),
-		[],
-	);
+	const toggle = (id: string, on: boolean) =>
+		setOpen((before) => (on ? [...before, id] : before.filter((one) => one !== id)));
 	const show = (next: File) => {
 		listings.remember(next);
 		// The tree follows into a folder opened from its list.
-		if (next.mimeType === FOLDER) setOpen((before) => new Set([...before, next.id, ...(isFolder ? [file.id] : [])]));
+		if (next.mimeType === FOLDER)
+			setOpen((before) => [...new Set([...before, next.id, ...(isFolder ? [file.id] : [])])]);
 		route.go(next);
 		showSettings(false);
 		setTyped(undefined);
@@ -151,7 +152,6 @@ function Browser({ held, route, thing, workspace }: Props) {
 		if (link.id !== file.id) route.go(unnamed(link.id, link.mimeType));
 	};
 
-	useMention(file);
 	const actions = (
 		<>
 			{held.can.write && (
@@ -171,171 +171,182 @@ function Browser({ held, route, thing, workspace }: Props) {
 		</>
 	);
 	return (
-		<section className={css.shell} data-tree={tree} ref={whole}>
-			<FileActs
-				separate={separate}
-				allow={allow}
-				current={folder ?? target}
-				email={email}
-				held={held}
-				listings={listings}
-				path={path}
-				work={work}
-				onGone={(gone) => {
-					// Out of what went to the trash, into the folder it was in.
-					const at = gone.shortcut ? -1 : now.current.findIndex(({ id }) => id === gone.id);
-					if (at >= 0) show(now.current[at - 1] ?? place("root", t));
-				}}
-			>
-				<header className={css.bar}>
-					<IconButton
-						density="compact"
-						className={css.toggle}
-						aria-label={t(tree ? "hideTree" : "showTree")}
-						title={t(tree ? "hideTree" : "showTree")}
-						aria-pressed={tree}
-						onClick={() => showTree(!tree)}
+		<DriveLayout route={route} scope={scope} current={settings ? undefined : file} email={email} listings={listings}>
+			{(openFile, goneFromTabs) => (
+				<section className={css.shell} data-tree={tree}>
+					<FileActs
+						openFile={openFile}
+						allow={allow}
+						current={folder ?? target}
+						email={email}
+						held={held}
+						listings={listings}
+						path={path}
+						work={work}
+						onGone={(gone) => {
+							goneFromTabs(gone);
+							// Out of what went to the trash, into the folder it was in.
+							const at = gone.shortcut ? -1 : now.current.findIndex(({ id }) => id === gone.id);
+							if (at >= 0) show(now.current[at - 1] ?? place("root", t));
+						}}
 					>
-						<ViewAgendaIcon />
-					</IconButton>
-					{!isFolder && (
-						<IconButton
-							density="compact"
-							className={css.back}
-							aria-label={t("explorer")}
-							title={t("explorer")}
-							onClick={() => show(folder ?? place("root", t))}
-						>
-							<ChevronLeftIcon />
-						</IconButton>
-					)}
-					<span className={css.account} title={email}>
-						{email}
-					</span>
-					<form onSubmit={openInput}>
+						<header className={css.bar}>
+							<IconButton
+								density="compact"
+								className={css.toggle}
+								aria-label={t(tree ? "hideTree" : "showTree")}
+								title={t(tree ? "hideTree" : "showTree")}
+								aria-pressed={tree}
+								onClick={() => showTree(!tree)}
+							>
+								<ViewAgendaIcon />
+							</IconButton>
+							{!isFolder && (
+								<IconButton
+									density="compact"
+									className={css.back}
+									aria-label={t("explorer")}
+									title={t("explorer")}
+									onClick={() => show(folder ?? place("root", t))}
+								>
+									<ChevronLeftIcon />
+								</IconButton>
+							)}
+							<span className={css.account} title={email}>
+								{email}
+							</span>
+							<form onSubmit={openInput}>
+								<input
+									aria-label={t("paste")}
+									placeholder={t("paste")}
+									spellCheck={false}
+									value={address}
+									onChange={({ target }) => setTyped({ over: file.id, text: target.value })}
+									onKeyDown={({ key }) => {
+										if (key !== "Escape") return;
+										setTyped(undefined);
+										setProblem("");
+									}}
+									// As a browser's address bar: the first press selects all of it, to copy or to paste over.
+									onMouseDown={(event) => {
+										if (document.activeElement === event.currentTarget) return;
+										event.preventDefault();
+										event.currentTarget.select();
+									}}
+								/>
+								{address.trim() !== "" && address !== plainUrl && (
+									<Button type="submit" density="compact">
+										{t("go")}
+									</Button>
+								)}
+							</form>
+							{!isFolder && file.mimeType && (
+								<IconButton
+									density="compact"
+									aria-label={t("openTab")}
+									title={t("openTab")}
+									onClick={() => openFile(file)}
+								>
+									<ViewColumn2Icon />
+								</IconButton>
+							)}
+							<a
+								href={linkTo(file, email)}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label={t("external")}
+								title={t("external")}
+							>
+								<OpenInNewIcon />
+							</a>
+							<Actions file={file} />
+							<IconButton
+								density="compact"
+								aria-label={t("account")}
+								title={t("account")}
+								aria-pressed={settings}
+								onClick={() => {
+									want(undefined);
+									showSettings(!settings);
+								}}
+							>
+								<SettingsIcon />
+							</IconButton>
+						</header>
+						<ErrorLine {...(problem ? { text: problem } : {})} />
 						<input
-							aria-label={t("paste")}
-							placeholder={t("paste")}
-							spellCheck={false}
-							value={address}
-							onChange={({ target }) => setTyped({ over: file.id, text: target.value })}
-							onKeyDown={({ key }) => {
-								if (key !== "Escape") return;
-								setTyped(undefined);
-								setProblem("");
-							}}
-							// As a browser's address bar: the first press selects all of it, to copy or to paste over.
-							onMouseDown={(event) => {
-								if (document.activeElement === event.currentTarget) return;
-								event.preventDefault();
-								event.currentTarget.select();
+							ref={picker}
+							type="file"
+							multiple
+							hidden
+							aria-label={t("upload")}
+							onChange={({ target: { files }, currentTarget }) => {
+								const picked = [...(files ?? [])];
+								currentTarget.value = "";
+								if (picked.length === 0) return;
+								// Where they arrive.
+								if (file.id !== target.id) show(target);
+								upload(picked, parentId);
 							}}
 						/>
-						{address.trim() !== "" && address !== plainUrl && (
-							<Button type="submit" density="compact">
-								{t("go")}
-							</Button>
-						)}
-					</form>
-					{separate.inSession && !isFolder && file.mimeType && (
-						<IconButton
-							density="compact"
-							aria-label={t("openPane")}
-							title={t("openPane")}
-							onClick={() => separate.open(file)}
-						>
-							<ViewColumn2Icon />
-						</IconButton>
-					)}
-					<a
-						href={linkTo(file, email)}
-						target="_blank"
-						rel="noopener noreferrer"
-						aria-label={t("openTab")}
-						title={t("openTab")}
-					>
-						<OpenInNewIcon />
-					</a>
-					<Actions file={file} />
-					<IconButton
-						density="compact"
-						aria-label={t("account")}
-						title={t("account")}
-						aria-pressed={settings}
-						onClick={() => {
-							want(undefined);
-							showSettings(!settings);
-						}}
-					>
-						<SettingsIcon />
-					</IconButton>
-				</header>
-				<ErrorLine {...(problem ? { text: problem } : {})} />
-				<input
-					ref={picker}
-					type="file"
-					multiple
-					hidden
-					aria-label={t("upload")}
-					onChange={({ target: { files }, currentTarget }) => {
-						const picked = [...(files ?? [])];
-						currentTarget.value = "";
-						if (picked.length === 0) return;
-						// Where they arrive.
-						if (file.id !== target.id) show(target);
-						upload(picked, parentId);
-					}}
-				/>
-				{sheet.isOpen(NEW) && (
-					<NewFile
-						allow={() => allow(sheet.close)}
-						folder={parentId}
-						held={held}
-						path={listings.pathOf(target).flatMap(({ title }) => title || [])}
-						type={making}
-						onClose={sheet.close}
-						onMade={(made) => {
-							listings.add(target.id, made);
-							show(made);
-						}}
-					/>
-				)}
-				<div className={css.panes}>
-					<nav className={css.tree} aria-label={t("drive")}>
-						<div className={css.actions}>{actions}</div>
-						<Tree listings={listings} open={open} selected={file.id} onPick={show} onToggle={toggle} />
-					</nav>
-					{work.card}
-					<div className={css.viewer}>
-						{settings && (
-							<AccountSettings
-								key={wanted}
+						{sheet.isOpen(NEW) && (
+							<NewFile
+								allow={() => allow(sheet.close)}
+								folder={parentId}
 								held={held}
-								readOnly={false}
-								thing={thing}
-								{...(wanted ? { wanted } : {})}
+								path={listings.pathOf(target).flatMap(({ title }) => title || [])}
+								type={making}
+								onClose={sheet.close}
+								onMade={(made) => {
+									listings.add(target.id, made);
+									show(made);
+								}}
 							/>
 						)}
-						{/* Kept under the settings: what is being written in the frame stays. */}
-						<div className={css.file} hidden={settings}>
-							{isFolder ? (
-								<FolderView
-									key={file.id}
-									actions={actions}
-									email={email}
-									folder={file}
+						<div className={css.panes}>
+							<nav {...panel} className={css.tree} aria-label={t("drive")}>
+								<div className={css.actions}>{actions}</div>
+								<Tree
 									listings={listings}
-									path={path}
+									open={new Set(open)}
+									selected={file.id}
 									onPick={show}
+									onToggle={toggle}
 								/>
-							) : (
-								<Viewer key={file.id} email={email} file={file} listings={listings} />
-							)}
+							</nav>
+							{work.card}
+							<div className={css.viewer}>
+								{settings && (
+									<AccountSettings
+										key={wanted}
+										held={held}
+										readOnly={false}
+										thing={thing}
+										{...(wanted ? { wanted } : {})}
+									/>
+								)}
+								{/* Kept under the settings: what is being written in the frame stays. */}
+								<div className={css.file} key={file.id} ref={scroll} hidden={settings}>
+									{isFolder ? (
+										<FolderView
+											actions={actions}
+											thing={thing}
+											email={email}
+											folder={file}
+											listings={listings}
+											path={path}
+											onPick={show}
+										/>
+									) : (
+										<Viewer email={email} file={file} listings={listings} />
+									)}
+								</div>
+							</div>
 						</div>
-					</div>
-				</div>
-			</FileActs>
-		</section>
+					</FileActs>
+				</section>
+			)}
+		</DriveLayout>
 	);
 }
 

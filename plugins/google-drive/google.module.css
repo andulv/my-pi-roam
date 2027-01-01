@@ -1,3 +1,18 @@
+.layout {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0px;
+	min-height: 0;
+	min-width: 0;
+}
+.layout > [data-pane-layout] {
+	flex: 1 1 0px;
+}
+/* Keep the same host (and live iframes) when the first editor tab opens. */
+.layout[data-single] [data-pane-tabs],
+.layout[data-single] :has(> [data-pane-chips]) {
+	display: none;
+}
 .shell,
 .folders,
 .panel,
@@ -10,6 +25,7 @@
 	color: var(--semantic-color-text-primary);
 }
 .shell {
+	height: 100%;
 	/* As high as its place, never as its files: a pane would grow with them and scroll the bar away. */
 	container-type: size;
 	display: flex;
@@ -425,6 +441,10 @@
 	/* Google's pages are light and expect a light page behind them. */
 	background: #fff;
 	color-scheme: light;
+}
+/* A cross-origin frame must not swallow a tab drop on its edge. */
+:root:has([role="tab"]:active) .file iframe {
+	pointer-events: none;
 }
 .row {
 	display: flex;

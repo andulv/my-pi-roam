@@ -1,10 +1,10 @@
 // What the Drive view does with files, two ways: over the Drive API once the view has a client of its own, and until
 // then over Google's MCP server, which asks before each file goes to the trash and can't bring one back.
-import { type Answer, DRIVES, type File, SHARED } from "./contract.ts";
+import type { Answer, File } from "./contract.ts";
 import { type Json, records, text } from "./json.ts";
 import type { Question, Round } from "./mcp.ts";
 import { beginUpload, type Drive, sendBytes } from "./rest.ts";
-import { byName, FILE_MAX, FOLDER, mimeOf, type NewType } from "./services.ts";
+import { byName, DRIVES, FILE_MAX, FOLDER, mimeOf, type NewType, SHARED } from "./services.ts";
 
 type Not = { readonly kind: "failed"; readonly text: string } | { readonly kind: "ask"; readonly question: Question };
 type One = { readonly kind: "file"; readonly file: File } | Not;

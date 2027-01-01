@@ -1,14 +1,12 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { pageHold, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { composerPart, SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { AccountSettings, Ask } from "./connect.tsx";
 import { AccountKind, Approval, DriveView } from "./contract.ts";
 import { Drive, DriveRoute } from "./drive.tsx";
-import { filePart } from "./file-pane.tsx";
 import { DriveIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { googlePlugin } from "./plugin.ts";
-import { TabIcons } from "./tab-icon.ts";
 import { OpenFile } from "./viewer.tsx";
 
 export default defineFacet((_host, self) => {
@@ -39,8 +37,6 @@ export default defineFacet((_host, self) => {
 			settled={status !== "open"}
 		/>
 	));
-	self.contribute(SessionParts, [filePart]);
-	pageHold(self, TabIcons);
 	composerPart(self, { slot: "below", part: googlePlugin.id("open-file"), component: OpenFile });
 	self.contribute(Translations, messages.translations);
 });

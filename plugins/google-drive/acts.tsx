@@ -30,7 +30,6 @@ import {
 	useState,
 } from "react";
 import type { AccountKind, Answer, File } from "./contract.ts";
-import type { useOpenFile } from "./file-pane.tsx";
 import css from "./google.module.css";
 import { CopyIcon } from "./icons.tsx";
 import { entryOf, isPlace, type Listings, place } from "./listings.ts";
@@ -85,7 +84,7 @@ export function FileActs({
 	listings,
 	onGone,
 	path,
-	separate,
+	openFile,
 	work,
 }: {
 	/** What a person can do when Google refuses, shown under its words. */
@@ -99,7 +98,7 @@ export function FileActs({
 	/** The files went to the trash: `path` may lead through one. */
 	readonly onGone: (file: File) => void;
 	readonly path: readonly File[];
-	readonly separate: ReturnType<typeof useOpenFile>;
+	readonly openFile: (file: File) => void;
 	readonly work: Work;
 }) {
 	const { t } = useMessages(messages);
@@ -289,13 +288,13 @@ export function FileActs({
 						return;
 					event.preventDefault();
 					cancelPick();
-					separate.open(file);
+					openFile(file);
 				},
 				onKeyDown: (event) => {
 					if (file.mimeType === FOLDER || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
 					event.preventDefault();
 					cancelPick();
-					if (!event.repeat) separate.open(file);
+					if (!event.repeat) openFile(file);
 				},
 				onContextMenu: (event: MouseEvent<HTMLElement>) => {
 					event.preventDefault();
@@ -355,9 +354,9 @@ export function FileActs({
 				<Menu.Portal>
 					<Menu.Positioner anchor={about.anchor ?? null} align="start" sideOffset={2}>
 						<Menu.Popup className={css.menu} aria-label={t("actions")}>
-							{only && only.mimeType !== FOLDER && separate.inSession && (
-								<Menu.Item icon={<ViewColumn2Icon />} onClick={() => separate.open(only)}>
-									{t("openPane")}
+							{only && only.mimeType !== FOLDER && (
+								<Menu.Item icon={<ViewColumn2Icon />} onClick={() => openFile(only)}>
+									{t("openTab")}
 								</Menu.Item>
 							)}
 							{only && (
@@ -368,7 +367,7 @@ export function FileActs({
 									rel="noopener noreferrer"
 									closeOnClick
 								>
-									{t("openTab")}
+									{t("external")}
 								</Menu.LinkItem>
 							)}
 							{download && (

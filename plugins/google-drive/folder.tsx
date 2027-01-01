@@ -1,6 +1,6 @@
 // A folder as Drive shows it: the way to it, and its files with owner, date and size.
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { bool, formatBytes, obj, oneOf, type Static } from "@earendil-works/pi-roam/v1";
+import { bool, formatBytes, obj, oneOf, type Static, type ThingId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowDownwardIcon,
 	ArrowUpwardIcon,
@@ -58,6 +58,7 @@ function dateOf(modified: string): string {
 }
 
 export function FolderView({
+	thing,
 	actions,
 	email,
 	folder,
@@ -67,6 +68,7 @@ export function FolderView({
 }: {
 	/** New and Refresh, shown here while there is no tree beside it. */
 	readonly actions: ReactNode;
+	readonly thing: ThingId;
 	readonly email: string;
 	readonly folder: File;
 	readonly listings: Listings;
@@ -74,7 +76,7 @@ export function FolderView({
 	readonly path: readonly File[];
 }) {
 	const { t } = useMessages(messages);
-	const [order, setOrder] = usePageSlot(Sorted);
+	const [order, setOrder] = usePageSlot(Sorted, thing);
 	const { find, list } = listings;
 	const listing = listings.folders[folder.id];
 	useEffect(() => {

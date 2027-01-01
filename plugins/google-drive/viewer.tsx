@@ -12,7 +12,7 @@ import { FOLDER, linkTo } from "./services.ts";
 
 /** Lets the view reach over the padding around it: Pi's page and a pane each have their own. */
 export function useWholePlace() {
-	const view = useRef<HTMLElement>(null);
+	const view = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		const root = view.current;
 		let around = root?.parentElement;
@@ -62,21 +62,22 @@ export function Viewer({
 	return about?.kind === "failed" ? <ErrorLine text={about.text} /> : <p className={css.note}>{t("loading")}</p>;
 }
 
-// Each visible pane contributes its own file, so closing one can't clear another's mention.
+// Only the chat shortcut needs session context. Never offer a standalone file to an unrelated chat.
 type Mention = { key: string; title: string; url: string; folder: boolean };
 const Shown = plugin("catherder.google-drive").pageSlot<readonly Mention[]>("shown-files", { initial: [] });
 export function useMention(file: File | undefined) {
 	const key = useId();
 	const visible = usePaneShown();
-	const [, setShown] = usePageSlot(Shown, useSessionSide()?.area);
+	const area = useSessionSide()?.area;
+	const [, setShown] = usePageSlot(Shown, area);
 	const title = file && !isPlace(file.id) ? file.title : "";
 	const url = file ? linkTo(file) : "";
 	const folder = file?.mimeType === FOLDER;
 	useEffect(() => {
-		if (!visible || !title) return;
+		if (!area || !visible || !title) return;
 		setShown((before) => [...before, { key, title, url, folder }]);
 		return () => setShown((before) => before.filter((one) => one.key !== key));
-	}, [key, visible, title, url, folder, setShown]);
+	}, [area, key, visible, title, url, folder, setShown]);
 }
 
 /** Under the message box while a file is open: puts its name and address into the message, for the agent. */
