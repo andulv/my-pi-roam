@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Resume the current folder, search, results page, preview, scroll positions and tab layout when returning to a mailbox within the same page. Remember grouping and list/split preferences across reloads. Pause UI polling and the read timer while the mailbox tab is hidden.
+
 Group Connection and Sending under Account settings. Show saved settings as compact rows and expand only the controls and help you need. Keep Sending open after Microsoft authorization without enabling it automatically.
 
 Allow Contacts sign-in in the creation dialog for people who can make an address book. Renewals still require management access to the created book.

@@ -115,6 +115,8 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await browser.drag(first, body.x + body.width - 12, body.y + body.height / 2);
 		await browser.wait(`document.querySelectorAll('[data-pane-group]').length === 2`);
 		// Double-click another row: both readers share the other group and the list stays usable.
+		// Wait for the narrow pane to collapse its sidebar before measuring the row.
+		await browser.wait(`!!document.querySelector('[data-docked="false"] [data-mode="split"]')`);
 		const row = await browser.box('button[title$="— Second letter"]');
 		for (const clickCount of [1, 2]) {
 			for (const type of ["mousePressed", "mouseReleased"]) {
@@ -155,6 +157,29 @@ it("offers Google sign-in or an app password in a real Pi, then reads the local 
 		await shows("Enable organizing");
 		await photo("organizing");
 		assert.equal(await browser.evaluate(`document.querySelector('form input[type=checkbox]').checked`), true);
+		// A remount resumes reading. A browser reload keeps only display preferences.
+		await browser.click('button[aria-label="Back to mail"]');
+		await shows("Hello");
+		const threads = '[aria-label="Group by"] button:last-child';
+		const list = 'button[aria-label="List only"]';
+		await browser.click(threads);
+		await browser.click(list);
+		await browser.type('input[type=search][aria-label="Notmuch search"]', "subject:second");
+		await browser.enter();
+		await browser.wait(
+			`!document.querySelector('button[title$="— Gmail test"]') && !!document.querySelector('button[title$="— Second letter"]')`,
+		);
+		await browser.click('button[title$="— Second letter"]');
+		await shows("Greetings");
+		await browser.reload();
+		await shows("Gmail test");
+		for (const selector of [threads, list])
+			assert.equal(await browser.evaluate(`document.querySelector('${selector}').ariaPressed`), "true");
+		assert.equal(await browser.evaluate(`document.querySelector('[aria-label="Notmuch search"]').value`), "");
+		assert.equal(
+			await browser.evaluate(`!!document.querySelector('button[aria-label="Reader only"]').disabled`),
+			true,
+		);
 	} finally {
 		await page.close(ctx);
 	}

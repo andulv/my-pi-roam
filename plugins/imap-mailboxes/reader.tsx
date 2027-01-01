@@ -1,9 +1,10 @@
 import { OpenInNewIcon, ReplyIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Attachments } from "./attachments.tsx";
 import { useReaderCompose } from "./compose-pane.tsx";
 import type { Letter } from "./contract.ts";
+import { useScrollPosition } from "./layout.tsx";
 import s from "./mail.module.css";
 import type { OpenMessage } from "./mail-layout.tsx";
 import { MessageBody } from "./message-body.tsx";
@@ -16,6 +17,8 @@ export function Detail({
 	threads,
 	poll,
 	autoRead,
+	place,
+	back,
 	openMessage,
 }: {
 	held: Held;
@@ -23,6 +26,8 @@ export function Detail({
 	threads: boolean;
 	poll: () => Promise<void>;
 	autoRead: boolean;
+	place: string;
+	back?: () => void;
 	openMessage?: OpenMessage;
 }) {
 	const read = held.can.read!;
@@ -46,8 +51,12 @@ export function Detail({
 	}, [id, threads, overlap, read]);
 	const shown = usePaneShown();
 	const receipt = useReadDelay(held, letters, shown && autoRead && !editor, poll);
-	if (editor) return editor;
-	return (
+	const ref = useScrollPosition<HTMLElement>(place, id, !!letters && !editor);
+	const full = !!back;
+	useLayoutEffect(() => {
+		if (full) ref.current?.focus({ preventScroll: true });
+	}, [full, ref]);
+	const content = editor ?? (
 		<>
 			{error && (
 				<div className={s.failure} role="alert">
@@ -121,6 +130,28 @@ export function Detail({
 				</section>
 			))}
 		</>
+	);
+	return (
+		<article
+			ref={ref}
+			tabIndex={openMessage ? -1 : undefined}
+			className={openMessage ? s.reader : `${s.reader} ${s.detached}`}
+			onKeyDown={(e) => {
+				if (
+					back &&
+					e.key === "Escape" &&
+					!e.defaultPrevented &&
+					e.currentTarget.contains(e.target as Node) &&
+					!(e.target as Element).closest("[contenteditable],input")
+				) {
+					e.preventDefault();
+					e.stopPropagation();
+					back();
+				}
+			}}
+		>
+			{content}
+		</article>
 	);
 }
 

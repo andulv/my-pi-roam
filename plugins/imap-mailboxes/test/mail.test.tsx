@@ -6,6 +6,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { componentOf, useLinks } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
+import { PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { type Change, MicrosoftApp } from "../contract.ts";
 import { displayHtml } from "../display-html.ts";
@@ -911,9 +912,45 @@ it("offers folder properties and subfolders, moves folders by drag, and confirms
 	}
 });
 
+it("restores the mailbox working context after a remount, without restoring bulk selections or changing the URL", async () => {
+	const { page } = await editablePage({ size: 42 });
+	try {
+		const { screen, user } = page;
+		page.render(<Page />);
+		const url = window.location.href;
+		await user.click(await screen.findByLabelText("Folders · Inbox"));
+		await user.click(within(await screen.findByLabelText("Mail folders")).getByText("Sent"));
+		await user.type(screen.getByLabelText("Notmuch search"), "private-term{Enter}x");
+		await screen.findByText("1–40 of 42");
+		await user.click(screen.getByLabelText("Next page"));
+		await user.click(await screen.findByText("Item 42"));
+		await user.click(screen.getByLabelText("Select Item 41"));
+		const list = () => screen.getByLabelText("Mail results");
+		const article = (await screen.findByText("Body Item 42")).closest("article")!;
+		fireEvent.scroll(list(), { target: { scrollTop: 71 } });
+		fireEvent.scroll(article, { target: { scrollTop: 123 } });
+		await user.click(screen.getByLabelText("Reader only"));
+		page.render(<Page key="back" />);
+		await waitFor(() => assert.ok(!article.isConnected));
+		await screen.findByText("41–42 of 42");
+		assert.ok(screen.getByLabelText("Folders · Sent"));
+		assert.equal((screen.getByLabelText("Notmuch search") as HTMLInputElement).value, "private-termx");
+		assert.equal(screen.getByLabelText("Reader only").ariaPressed, "true");
+		assert.equal((await screen.findByText("Body Item 42")).closest("article")!.scrollTop, 123);
+		assert.equal(list().scrollTop, 71);
+		assert.equal((screen.getByLabelText("Select Item 41") as HTMLInputElement).checked, false);
+		assert.equal(window.location.href, url);
+		assert.doesNotMatch(JSON.stringify(window.localStorage), /private-term|Item 42/);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
 it("marks only messages visible for three seconds, not quick previews, hidden tabs or list-only views", async (t) => {
 	const { page, seen } = await editablePage();
-	let observed = 0;
+	let observed = 0,
+		disconnected = 0;
 	const original = window.IntersectionObserver;
 	try {
 		window.IntersectionObserver = class {
@@ -935,10 +972,18 @@ it("marks only messages visible for three seconds, not quick previews, hidden ta
 					this as unknown as IntersectionObserver,
 				);
 			}
-			disconnect() {}
+			disconnect() {
+				disconnected++;
+			}
 			unobserve() {}
 		} as unknown as typeof IntersectionObserver;
-		page.render(<Page />);
+		const show = (shown: boolean) =>
+			page.render(
+				<PaneShown value={shown}>
+					<Page />
+				</PaneShown>,
+			);
+		show(true);
 		const { screen } = page;
 		const first = await screen.findByText("Item 1");
 		// Drive the observer's elapsed time and its queued timeouts with one clock.
@@ -959,6 +1004,14 @@ it("marks only messages visible for three seconds, not quick previews, hidden ta
 		const before = observed;
 		fireEvent.click(screen.getByLabelText("Split view"));
 		await waitFor(() => assert.ok(observed > before));
+		disconnected = 0;
+		show(false);
+		await waitFor(() => assert.ok(disconnected > 0));
+		t.mock.timers.tick(15001);
+		assert.deepEqual(seen, []);
+		const hidden = observed;
+		show(true);
+		await waitFor(() => assert.ok(observed > hidden));
 		t.mock.timers.tick(2999);
 		assert.deepEqual(seen, []);
 		t.mock.timers.tick(1);

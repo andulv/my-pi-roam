@@ -7,7 +7,7 @@ IMAP for Pi Roam, read-only by default. Each Mailbox thing has a reader, a local
 1. In the intended workspace, open Settings → + New → Mailbox (under More if necessary). Name it, and check who has Read access. A mailbox at Global can be inherited by other sessions. A private place or a private thing lets you narrow the audience.
 2. Open the Mailbox. Choose **Gmail** for Google sign-in or a Google app password (see below), or **Microsoft 365 / Outlook.com** for Microsoft sign-in (setup below). For a password account choose **IMAP · Password or app password**. Enter the hostname (without a URL scheme), implicit TLS port (normally 993), username and password or app password **in the form**, not in a conversation. If the IMAP username is not an email address, enter the primary address under Email address. This address is used for display and as the sender; changing it does not change the login. Password accounts require IMAPS, not STARTTLS.
 3. Choose **Connect and sync** for passwords, **Sign in with Google** or **Sign in with Microsoft**. Before saving a new or changed password, Pi checks the IMAPS login with a folder listing. A failed check does not replace a working password. Initial retrieval covers all matched folders, not just the Inbox. Allow space for the whole mailbox plus its index. It continues with the page closed. Use Refresh to retry; **Settings → Connection** changes the password and the interval (default 5 minutes, 0 for manual only). A new hostname, port or username requires a new Mailbox to avoid mixing accounts.
-4. Use the folder selector or All mail. Mail opens in Messages mode. Choose Threads to group conversations, or Messages to switch back. Refresh is to the right of the email address; hover over the sync status for the full timestamp. The gear on the right opens account settings. Search with standard Notmuch terms, e.g. `from:alice and date:1month..` or `attachment:pdf`. A matching conversation opens in full, including replies outside the search folder. Use the up/down keys in the list. Formatted messages keep the sender’s layout. External resources are blocked until allowed. Download attachments only from trusted senders.
+4. Use the folder selector or All mail. Mail starts in **Messages** mode. Choose **Threads** to group conversations. Mail [remembers your choice](#what-mail-remembers). Refresh is to the right of the email address; hover over the sync status for the full timestamp. The gear on the right opens account settings. Search with standard Notmuch terms, e.g. `from:alice and date:1month..` or `attachment:pdf`. A matching conversation opens in full, including replies outside the search folder. Use the up/down keys in the list. Formatted messages keep the sender’s layout. External resources are blocked until allowed. Download attachments only from trusted senders.
 
 [**Account settings**](settings.png) groups **Connection** and **Sending**. Under **Mailbox**, open **Organizing**, **Draft sync** (except Gmail) or **Agent drafting**. Each row shows its saved state. Click it or press Enter to see the controls and a short explanation.
 
@@ -90,11 +90,25 @@ After the first sync, a human administrator can open the mailbox gear → **Orga
 
 **Message moves on conventional folders:** Mail copies the message into its new folder, then marks the source with Maildir `T` (IMAP `\Deleted`). Notmuch hides the marked copy. mbsync uploads the full destination message, including attachments. This is not atomic: the original can be hidden or removed before the upload succeeds, e.g. when the server is over quota. The local destination copy normally remains for retry. A server or another client can expunge flagged originals; until then they can occupy space or appear as deleted in other clients. Preserving the server arrival date depends on the source file having that date; earlier imports may have the download time instead.
 
-### Open a message separately
+## Mail tabs and panes
 
 Single-click to preview. Double-click a message or thread, choose **Open in new tab** from its context menu, or use the arrow in the reader header to open a tab inside Mail. Opening the same item again focuses its tab.
 
-Drag a tab to an edge to split the mailbox, or onto another tab bar to regroup. Once split, new message tabs open in the other pane so you can keep browsing the list in **Mail**. In Tiles, move the whole mailbox by its outer tab. Messages, attachments and drafts stay within that mailbox. The layout lasts for the current page only; reloading clears the tabs, not saved drafts.
+Drag a tab to an edge to split the mailbox, or onto another tab bar to regroup. Once split, new message tabs open in the other pane so you can keep browsing the list in **Mail**. In Tiles, move the whole mailbox by its outer tab. Messages, attachments and drafts stay within that mailbox.
+
+### What Mail remembers
+
+Return to the same mailbox in the same workspace without reloading Pi Roam to pick up where you left off. This also works when returning from **Settings**.
+
+| Lifetime | What stays |
+|---|---|
+| Current page, even if the mailbox view is recreated | Folder, submitted search and unfinished search text, results page, selected message, **Reader only** mode, list and reader scroll positions, open tabs, active tab and splits. Mail fetches current data, so positions can shift when results change. |
+| Across reloads, per mailbox in this browser | **Messages** or **Threads**, **List only** or **Split view**, divider proportions, sidebar pin and width, expanded folder names. **Reader only** is temporary; Escape returns to the preferred layout. |
+| Saved on Pi | Saved drafts and mailbox data. Wait for **Saved on Pi** before reloading. |
+
+Reloading starts a fresh Mail tab. Mail does not put searches, selected message IDs, subjects or message bodies in browser storage or URLs. Bulk selections and open menus are not restored when the view is recreated.
+
+A hidden mailbox tab pauses status polling and checks again when shown. Hidden messages do not count towards the three-second read delay. Server sync and draft saves continue independently.
 
 ### Keyboard shortcuts
 
@@ -122,10 +136,10 @@ Select **Load external content** to allow HTTPS images, fonts and styles for the
 - The list footer shows the current range and total for the selected folder and search. Use the first, previous, next and last page buttons to navigate in groups of 40 messages (or conversations in Threads mode).
 - The list shows the local time below each date. In Threads mode this is the latest matching message time.
 - Use the three buttons before the gear for **List only**, **Split view** or **Reader only**. The selected message stays open when you switch. In list-only mode, clicking a message opens it full-width; the list button returns you to the same list. A new search or folder selection brings the list back.
-- In Split view, drag the line between the list and message. You can also focus it and use the arrow keys, Home or End. Double-click to reset. The browser remembers the split proportions per mailbox, separately for side-by-side and stacked views.
-- Folder branches start collapsed. Names at the same level align whether or not they have a chevron, and children are indented. Right-click a folder for **Folder properties** (path, message counts and subfolders). Click a folder’s chevron to fold its children without changing folders. With multiple branches, the double chevron at the top collapses or expands all folders. The sidebar and dropdown share this state. Drag the sidebar divider to resize it, use its arrow keys, or double-click to reset. Width and expanded folder names are stored per mailbox in this browser; message selections are temporary.
+- In Split view, drag the line between the list and message. You can also focus it and use the arrow keys, Home or End. Double-click to reset. Side-by-side and stacked views have separate proportions.
+- Folder branches start collapsed. Names at the same level align whether or not they have a chevron, and children are indented. Right-click a folder for **Folder properties** (path, message counts and subfolders). Click a folder’s chevron to fold its children without changing folders. With multiple branches, the double chevron at the top collapses or expands all folders. The sidebar and dropdown share this state. Drag the sidebar divider to resize it, use its arrow keys, or double-click to reset.
 - Folder counts show **unread** / total. A muted number alone is the total when all messages are read. Hover over a folder for both values.
-- The folder button opens the folder list without changing your sidebar preference. Choose a folder, click outside or press Escape to dismiss it. In mailbox panes wider than 720 px, use the **pushpin** beside the folder button to show or hide the folder sidebar. Mail remembers the choice per mailbox in this browser. Narrower panes temporarily use the dropdown alone. In very narrow panes, the message opens below the list instead of replacing it.
+- The folder button opens the folder list without changing your sidebar preference. Choose a folder, click outside or press Escape to dismiss it. In mailbox panes wider than 720 px, use the **pushpin** beside the folder button to show or hide the folder sidebar. Narrower panes temporarily use the dropdown alone. In very narrow panes, the message opens below the list instead of replacing it.
 
 ## Gmail
 
@@ -224,5 +238,7 @@ The server serializes refresh and edits per mailbox. By default mbsync uses `Syn
 Folder moves use ImapFlow over verified IMAPS (password or Microsoft access token). The plugin checks the hierarchy and the source folder’s UIDVALIDITY, records the intent in `folder-operation.json`, issues IMAP `RENAME` and renames the local Maildir tree including its mbsync state. No IMAP `DELETE` is issued. Refresh reconciles an interrupted move before running mbsync, without replaying `RENAME`. If both server paths exist or the outcome is ambiguous, check the server instead of removing the journal or sync state.
 
 ## Development
+
+The Mailbox is a single `thingPage()` view with `keepMounted: true`. Its own `PaneLayout` manages the internal tabs without session APIs. `usePaneShown()` is relative to the enclosing grid: check the outer mailbox for polling and both grids for marking mail read. The layout and browsing context use in-memory `pageSlot()` values keyed by workspace and mailbox. Only display preferences use `stored` slots. See [What Mail remembers](#what-mail-remembers).
 
 Use the Node version required by Pi Roam. Install the pinned runtime dependencies with the plugin. Tiptap and DOMPurify are bundled into the web UI; ImapFlow is loaded by Node on the server (`chord.external`), not in the page. Keep `../google-auth` alongside Mail at install time; `.npmrc` installs a physical copy of its contract. Reinstall after changing the contract. The provider is optional at runtime except for Google sign-in. Run `npm ci --ignore-scripts`, `npm run check`, `npm test` (also needs OpenSSL and the mail tools), and `npm run test:page`. Integration tests create a localhost TLS IMAP fixture with an ephemeral certificate and temporary mailboxes. A local IMAPS fixture tests folder moves, server refusal and recovery after a lost reply. Run `CHROMIUM_BIN=/path/to/chrome npm run test:browser` for the real Gmail setup page. The OAuth tests use temporary Pi servers, simulated Google and Microsoft endpoints and signed fixture identities. The TLS tests exercise real mbsync with both a password and a synthetic 7,200-character token; install the XOAUTH2 module to run both. No live credentials are required.

@@ -1,16 +1,18 @@
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { bool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	EditSquareIcon,
 	InboxIcon,
 	KeyIcon,
 	pageHold,
+	plugin,
 	RefreshIcon,
 	SearchIcon,
 	SettingsIcon,
 	type ThingViewProps,
 	thingPage,
 	useAction,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCompose } from "./compose-pane.tsx";
@@ -23,7 +25,7 @@ import { inside } from "./folder-rules.ts";
 import { type FolderChoice, FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
 import { GmailConnection } from "./gmail-connect.tsx";
 import { ImportView, syncActivity } from "./import-view.tsx";
-import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager } from "./layout.tsx";
+import { type Layout, LayoutButtons, lastPageOffset, MailSplit, Pager, useScrollPosition } from "./layout.tsx";
 import s from "./mail.module.css";
 import { useMailDrag } from "./mail-drag.ts";
 import { MailIcon, MailTabIcons, useMailTab } from "./mail-icon.tsx";
@@ -51,6 +53,7 @@ export default defineFacet((_host, self) => {
 				title: messages.message("view"),
 				area: "main",
 				component: MailPage,
+				keepMounted: true,
 				read: ["ready"],
 			},
 		],
@@ -239,10 +242,10 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 			)}
 		</>
 	);
-	const content = (openMessage: OpenMessage) => (
+	const content = (openMessage: OpenMessage, scope: string, autoRead: boolean) => (
 		<section className={s.shell}>
 			{status && !setup && status.available && read ? (
-				<Browser {...{ thing, openMessage, held, stamp, toolbar, status, folders, poll }} />
+				<Browser {...{ thing, scope, autoRead, openMessage, held, stamp, toolbar, status, folders, poll }} />
 			) : (
 				toolbar()
 			)}
@@ -415,8 +418,19 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 	);
 	return <MailLayout {...{ held, thing, workspace, status, poll, pollError }}>{content}</MailLayout>;
 }
+// Preferences follow the mailbox. Working context stays in this page and workspace only.
+const mail = plugin("catherder.imap-mailboxes");
+const threaded = mail.pageSlot("threaded", { initial: false, stored: { version: 1, schema: bool() } });
+const split = mail.pageSlot("split-view", { initial: true, stored: { version: 1, schema: bool() } });
+type Place = { chosen?: FolderChoice; query: string; input: string; offset: number; id: string; readerOnly: boolean };
+const place = mail.pageSlot<Place>("mail-place", {
+	initial: { query: "", input: "", offset: 0, id: "", readerOnly: false },
+});
+
 function Browser({
 	thing,
+	scope,
+	autoRead,
 	openMessage,
 	held,
 	stamp,
@@ -425,6 +439,8 @@ function Browser({
 	poll,
 	toolbar,
 }: Pick<Props, "thing" | "held"> & {
+	scope: string;
+	autoRead: boolean;
 	openMessage: OpenMessage;
 	stamp: string;
 	status: Status;
@@ -432,27 +448,15 @@ function Browser({
 	poll: () => Promise<void>;
 	toolbar: (folderControl: ReactNode, search: ReactNode) => ReactNode;
 }) {
-	const [{ layout, id }, setReader] = useState<{ layout: Layout; id: string; key: string }>({
-		layout: "split",
-		id: "",
-		key: "",
-	});
-	const reader = useRef<HTMLElement>(null);
-	const list = useRef<HTMLDivElement>(null);
-	const previous = useRef<Layout>("split");
-	const lastLayout = useRef<Layout>("split");
+	const [{ chosen, query, input, offset, id, readerOnly }, setPlace] = usePageSlot(place, scope);
+	const [threads, toggle] = usePageSlot(threaded, thing);
+	const [isSplit, setSplit] = usePageSlot(split, thing);
+	const preferred = isSplit ? "split" : "list";
+	const layout: Layout = readerOnly ? "reader" : preferred;
 	function change(next: Layout) {
-		if (next === "reader" && layout !== "reader") previous.current = layout;
-		setReader((old) => ({ ...old, layout: next }));
+		if (next !== "reader" && next !== preferred) setSplit(next === "split");
+		setPlace((old) => ({ ...old, readerOnly: next === "reader" }));
 	}
-	const focusRow = useCallback(() => {
-		list.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
-	}, []);
-	useLayoutEffect(() => {
-		if (layout === "reader") reader.current?.focus();
-		else if (lastLayout.current === "reader" && id) focusRow();
-		lastLayout.current = layout;
-	}, [layout, id, focusRow]);
 	const destination = useRef<HTMLSelectElement>(null);
 	const sidebar = useFolderSidebar(thing);
 	const compose = useCompose();
@@ -460,21 +464,12 @@ function Browser({
 	const read = held.can.read!;
 	const { overlap } = useAction(held);
 	const folders = items ?? [];
-	const [chosen, pick] = useState<FolderChoice>(),
-		[query, search] = useState(""),
-		[input, type] = useState("");
-	const [threads, toggle] = useState(false),
-		[offset, page] = useState(0),
-		[listing, setListing] = useState<{ key: string; rows: Row[] }>(),
-		[total, setTotal] = useState(0);
+	const [listing, setListing] = useState<{ key: string; rows: Row[] }>();
+	const [total, setTotal] = useState(0);
 	const [error, setError] = useState("");
 	const local = useDraftListing(held, thing, status);
 	const drafts = held.can.compose ? draftFolder(folders, status.draftFolder) : undefined;
 	const virtualDraftCount = items && drafts === null ? local.drafts.length : 0;
-	// Fall back to the real folder (or default view) when the local-only entry goes away.
-	useEffect(() => {
-		if (chosen === null && !virtualDraftCount) pick(drafts ?? undefined);
-	}, [chosen, virtualDraftCount, drafts]);
 	const folder = chosen === undefined ? items && (items.find((f) => /^inbox$/i.test(f.name))?.name ?? "") : chosen;
 	const draftView = folder === drafts && !query;
 	const matchDrafts = !threads && (folder === "" || !!query);
@@ -491,19 +486,29 @@ function Browser({
 	const showDrafts = editable.length > 0;
 	const selection = useSelection(rows, !!from);
 	const { clear, checked } = selection;
-	function select(id: string) {
-		setReader((old) => ({ ...old, id, key }));
-	}
-	const readerOnly = layout === "reader";
+	const list = useScrollPosition<HTMLElement>(`${scope}:list`, key, folder === null ? local.ready : !!rows);
+	const focusRow = useCallback(() => {
+		list.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+	}, [list]);
+	const lastReader = useRef(readerOnly);
+	useLayoutEffect(() => {
+		if (lastReader.current && !readerOnly && id) focusRow();
+		lastReader.current = readerOnly;
+	}, [readerOnly, id, focusRow]);
 	const targets = readerOnly ? (rows?.some((row) => row.id === id) ? [id] : []) : checked;
 	const go = useCallback(
-		(target: number) => {
-			setReader(({ layout }) => ({ layout: layout === "reader" ? "list" : layout, id: "", key: "" }));
+		(offset: number, update: Partial<Place> = {}) => {
 			clear();
-			page(target);
+			setPlace((old) => ({ ...old, ...update, offset, id: "", readerOnly: false }));
 		},
-		[clear],
+		[clear, setPlace],
 	);
+	// A restored folder may have disappeared. Don't mistake a pending draft listing for an empty one.
+	useEffect(() => {
+		if (!items || !local.ready || local.error) return;
+		if (chosen === null && !virtualDraftCount) go(0, { chosen: drafts ?? undefined });
+		else if (chosen && items.length && !items.some((f) => f.name === chosen)) go(0, { chosen: undefined });
+	}, [items, local.ready, local.error, chosen, virtualDraftCount, drafts, go]);
 	const edits = useOrganize({
 		held,
 		status,
@@ -516,9 +521,12 @@ function Browser({
 			setListing((current) =>
 				current?.key === key ? { key, rows: current.rows.filter((row) => !moved.includes(row.id)) } : current,
 			);
-			setReader((current) =>
-				current.key === key && moved.includes(current.id)
-					? { key, id: "", layout: current.layout === "reader" ? "list" : current.layout }
+			setPlace((current) =>
+				current.chosen === chosen &&
+				current.query === query &&
+				current.offset === offset &&
+				moved.includes(current.id)
+					? { ...current, id: "", readerOnly: false }
 					: current,
 			);
 		},
@@ -550,8 +558,7 @@ function Browser({
 	}, [folder, query, threads, offset, read, overlap, stamp, go, key]);
 	const choose = (name: FolderChoice) => {
 		if (name === drafts) local.refresh();
-		pick(name);
-		go(0);
+		go(0, { chosen: name });
 	};
 	const actions = useFolderActions({
 		held,
@@ -560,7 +567,9 @@ function Browser({
 		folders,
 		poll,
 		relocated: (from, to) => {
-			pick((current) => (current && inside(current, from) ? to + current.slice(from.length) : current));
+			setPlace((old) =>
+				old.chosen && inside(old.chosen, from) ? { ...old, chosen: to + old.chosen.slice(from.length) } : old,
+			);
 		},
 	});
 	const folderList = {
@@ -580,8 +589,7 @@ function Browser({
 					className={s.search}
 					onSubmit={(e) => {
 						e.preventDefault();
-						search(input.trim());
-						go(0);
+						go(0, { query: input.trim() });
 					}}
 				>
 					<LayoutButtons layout={layout} change={change} selected={!!id} />
@@ -605,11 +613,9 @@ function Browser({
 								value={input}
 								placeholder="Search mail · from:alice subject:invoice"
 								onChange={(e) => {
-									type(e.target.value);
-									if (!e.target.value) {
-										search("");
-										go(0);
-									}
+									const input = e.target.value;
+									if (input) setPlace((old) => ({ ...old, input }));
+									else go(0, { input: "", query: "" });
 								}}
 							/>
 							<button type="submit" title="Search" aria-label="Search" className={s.icon}>
@@ -693,7 +699,7 @@ function Browser({
 					selected={!!id}
 					list={
 						<>
-							<div className={s.results} ref={list} key={key}>
+							<section className={s.results} aria-label="Mail results" ref={list} key={key}>
 								{showDrafts && <DraftList drafts={editable} open={local.open} status={status} />}
 								{showDrafts && !!rows?.length && <div className={s.draftHeading}>Mailbox messages</div>}
 								{folder === null && query && (
@@ -708,48 +714,28 @@ function Browser({
 										{...{ rows, id, drag, openMessage, threads }}
 										listOnly={layout === "list"}
 										selection={from ? selection : undefined}
-										preview={select}
-										open={(id) => {
-											select(id);
-											if (layout === "list") change("reader");
-										}}
+										preview={(id) => setPlace((old) => ({ ...old, id }))}
+										open={(id) => setPlace((old) => ({ ...old, id, readerOnly: !isSplit }))}
 										focusMove={() => destination.current?.focus()}
 									/>
 								)}
-							</div>
+							</section>
 							{folder !== null && (!draftView || !showDrafts || !!rows?.length) && (
 								<Pager offset={offset} length={error ? undefined : hits?.length} total={total} go={go} />
 							)}
 						</>
 					}
 					reader={
-						<article
-							className={s.reader}
-							key={id}
-							ref={reader}
-							tabIndex={-1}
-							onKeyDown={(e) => {
-								if (
-									readerOnly &&
-									e.key === "Escape" &&
-									!e.defaultPrevented &&
-									e.currentTarget.contains(e.target as Node) &&
-									!(e.target as Element).closest("[contenteditable],input")
-								) {
-									e.preventDefault();
-									e.stopPropagation();
-									change(previous.current);
-								}
-							}}
-						>
-							{id ? (
-								<Detail
-									{...{ held, id, threads, poll, openMessage }}
-									autoRead={
-										!!organize && layout !== "list" && !status.phase && !actions.busy && !actions.dialog
-									}
-								/>
-							) : (
+						id ? (
+							<Detail
+								key={id}
+								{...{ held, id, threads, poll, openMessage }}
+								place={scope}
+								back={readerOnly ? () => change(preferred) : undefined}
+								autoRead={autoRead && !!organize && layout !== "list" && !actions.busy && !actions.dialog}
+							/>
+						) : (
+							<article className={s.reader}>
 								<div className={s.emptyReader}>
 									<InboxIcon />
 									{checked.length ? (
@@ -772,8 +758,8 @@ function Browser({
 										</>
 									)}
 								</div>
-							)}
-						</article>
+							</article>
+						)
 					}
 				/>
 			</div>

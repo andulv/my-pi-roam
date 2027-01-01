@@ -3,6 +3,8 @@ import {
 	EditSquareIcon,
 	InboxIcon,
 	plugin,
+	slotOf,
+	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -19,11 +21,13 @@ import {
 	PaneLayout,
 	type PaneNode,
 	paneTree,
+	usePaneShown,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { type ReactNode, useCallback } from "react";
 import { filename, OpenAttachment, type Parts, Preview } from "./attachments.tsx";
 import { ComposeHost } from "./compose-pane.tsx";
 import { DraftEditor } from "./draft-edit.tsx";
+import { scrollPosition } from "./layout.tsx";
 import s from "./mail.module.css";
 import { MailIcon } from "./mail-icon.tsx";
 import { messages } from "./messages.ts";
@@ -48,9 +52,16 @@ export function MailLayout({
 	poll,
 	children,
 	...mailbox
-}: MailView & { poll: () => Promise<void>; children: (open: OpenMessage) => ReactNode }) {
+}: MailView & {
+	poll: () => Promise<void>;
+	children: (open: OpenMessage, scope: string, autoRead: boolean) => ReactNode;
+}) {
 	const { held, workspace, thing, status } = mailbox;
-	const [{ tree, tabs, focused }, set] = usePageSlot(layout, JSON.stringify([workspace, thing]));
+	const host = useHost();
+	const scope = JSON.stringify([workspace, thing]);
+	const [{ tree, tabs, focused }, set] = usePageSlot(layout, scope);
+	// Inside PaneLayout, usePaneShown describes the inner tab, not the outer mailbox.
+	const autoRead = usePaneShown() && !!status?.organizing && !status.phase;
 	const narrow = useNarrowViewport();
 	const { t } = useMessages(messages);
 	function open(tab: Tab) {
@@ -86,13 +97,23 @@ export function MailLayout({
 	);
 	function close(ids: readonly PaneId[]) {
 		const closed = ids.filter((id) => id !== main);
+		for (const tab of tabs) {
+			if (tab.kind === "message" && closed.includes(tab.pane)) slotOf(host, scrollPosition, tab.pane).remove();
+		}
 		set((old) => {
 			const { tree, focus } = closePanes(old.tree, closed, old.focused);
 			return { tree, focused: focus ?? main, tabs: old.tabs.filter((t) => !closed.includes(t.pane)) };
 		});
 	}
 	const panes: Pane[] = [
-		{ pane: main, title: t("view"), icon: InboxIcon, closable: false, keepMounted: true, content: children(message) },
+		{
+			pane: main,
+			title: t("view"),
+			icon: InboxIcon,
+			closable: false,
+			keepMounted: true,
+			content: children(message, scope, autoRead),
+		},
 	];
 	for (const tab of tabs) {
 		const { pane } = tab;
@@ -105,15 +126,7 @@ export function MailLayout({
 				keepMounted: true,
 				content: (
 					<section className={s.shell}>
-						<article className={`${s.reader} ${s.detached}`}>
-							<Detail
-								held={held}
-								id={tab.id}
-								threads={tab.threads}
-								poll={poll}
-								autoRead={!!status?.organizing && !status.phase}
-							/>
-						</article>
+						<Detail held={held} id={tab.id} threads={tab.threads} poll={poll} autoRead={autoRead} place={pane} />
 					</section>
 				),
 			});

@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi Roam · UI architecture</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --paper:#fff; --ink:#192637; --secondary:#46576a; --line:#c9d2dc;
+  --head:#edf2f6; --accent:#15519b; --mono:#174873; --highlight:#fff4cb;
+  --margin:clamp(1rem,3vw,2.6rem);
+}
+@media (prefers-color-scheme:dark) {
+  :root {--paper:#141c25; --ink:#e5ecf3; --secondary:#b0c0d0; --line:#394957;
+    --head:#222f3e; --accent:#92caff; --mono:#a9d6fc; --highlight:#534720}
+}
+* {box-sizing:border-box}
+html {scroll-padding-top:var(--offset,7rem)}
+body {margin:0;background:var(--paper);color:var(--ink);font:1rem/1.46 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header {position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--line);z-index:1}
+.wrap,main {max-width:75rem;margin:auto;padding:0 var(--margin)}
+.top,nav,.paging {display:flex;align-items:center;gap:.7rem}
+.top,.paging {justify-content:space-between}
+.top {padding-top:.75rem;font-size:.9rem;color:var(--secondary)}
+.top b {color:var(--ink)}
+nav {gap:1.7rem;font-size:.94rem;flex-wrap:wrap;margin-top:.25rem}
+nav a {padding:.44rem 0 .54rem;text-decoration:none;border-bottom:3px solid transparent;color:var(--secondary)}
+nav a[aria-current] {color:var(--accent);border-bottom-color:currentColor;font-weight:650}
+nav span {font-variant-numeric:tabular-nums;margin-right:.4rem}
+a {color:var(--accent);text-underline-offset:.15em;text-decoration-thickness:1px}
+a:hover,button:hover {text-decoration:underline}
+:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+button {color:var(--accent);background:none;padding:0;border:none;font:inherit;cursor:pointer}
+section {padding:1.25rem 0 1.8rem}
+section:not([hidden])~section {border-top:1px solid var(--line)}
+h1,h2,h3 {line-height:1.22;letter-spacing:-.018em;text-wrap:balance}
+h1 {font-size:clamp(1.5rem,2.45vw,2rem);margin:0 0 .55rem}
+h1 span {color:var(--accent);font-weight:500;margin-right:.25em}
+h2 {font-size:1.22rem;margin:1.3rem 0 .46rem}
+h3 {font-size:1.04rem;margin:1rem 0 .35rem}
+p {margin:.38rem 0 .6rem;text-wrap:pretty}
+ul {margin:.35rem 0 .75rem;padding-left:1.35rem} li+li {margin-top:.22rem}
+li::marker {color:var(--secondary)}
+code {font-family:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;color:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+a code {color:inherit}
+table {border-collapse:collapse;width:100%;font-size:.955rem;line-height:1.36;margin:.5rem 0 .85rem}
+th,td {padding:.43rem .65rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+thead th {background:var(--head);font-size:.93em;color:var(--secondary);font-weight:650;border-top:1px solid var(--line)}
+tbody th {font-weight:600}
+tbody th code {font-weight:600}
+@media print,screen and (min-width:711px) {tbody th code {white-space:nowrap}}
+.registrations tr>:first-child {width:17%}.registrations tr>:nth-child(2) {width:17%}.registrations tr>:last-child {width:22%}
+.terms tr>:first-child {width:21%}
+.note {margin:.85rem 0;padding-left:.85rem;border-left:3px solid var(--accent)}
+.sources {border-top:1px solid var(--line);margin-top:1.35rem;padding-top:.6rem;font-size:.86rem;color:var(--secondary);overflow-wrap:anywhere}
+.sources code {color:inherit}
+.paging {font-size:.93rem;margin:1rem 0 0}
+.paging a:last-child {margin-left:auto;text-align:right}
+:target:not(section) {background:var(--highlight);box-shadow:0 0 0 .14rem var(--highlight)}
+body.all .paging {display:none}
+@media screen and (max-width:860px) {
+  nav {gap:.28rem 1.1rem;font-size:.87rem}
+  th,td {padding:.4rem .45rem}
+  .registrations tr>:first-child {width:22%}
+  .registrations tr>:last-child {width:20%}
+}
+@media screen and (max-width:710px) {
+  body {font-size:.96rem} .top {padding-top:.55rem;font-size:.84rem}
+  nav {display:grid;grid-template-columns:1fr 1fr;gap:.08rem .6rem;margin-top:.38rem}
+  nav a {padding:.24rem 0;font-size:clamp(.78rem,2.9vw,.88rem);border-width:2px}nav span {margin-right:.22rem}
+  section {padding-top:1rem}h1 {font-size:1.48rem}h2 {font-size:1.1rem}
+  table {font-size:.93rem}th,td {overflow-wrap:anywhere}
+  table:not(.terms),table:not(.terms) tbody,table:not(.terms) tr,table:not(.terms) td,table:not(.terms) tbody th {display:block;width:100%!important}
+  table:not(.terms) thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  table:not(.terms) tbody th {background:var(--head);border-top:1px solid var(--line);padding:.38rem .5rem}
+  table:not(.terms) td {padding:.15rem .5rem;border:0}
+  table:not(.terms) td:first-of-type {padding-top:.38rem}
+  table:not(.terms) td:last-child {padding-bottom:.65rem}
+  table:not(.terms) td:before {content:attr(data-label);font-size:.87em;font-weight:600;color:var(--secondary)}
+  .terms tr>:first-child {width:31%}
+}
+@media (max-height:480px) {header {position:static}}
+@page {size:A4;margin:11mm 12mm}
+@media print {
+  :root {--paper:white;--ink:#111;--head:#eef0f2;--secondary:#333;--line:#aaa;--accent:#173855;--mono:#132c42;--highlight:transparent}
+  body {font-size:9.5pt;line-height:1.26;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  main {padding:0}header,.paging {display:none}section,section[hidden] {display:block!important;padding:0;border:0!important;break-before:page}
+  section:first-child {break-before:auto}section:before {content:"PI ROAM  /  UI ARCHITECTURE";font-size:8pt;letter-spacing:.06em;color:var(--secondary)}
+  h1 {font-size:17pt;margin:5pt 0}h2 {font-size:12pt;margin:10pt 0 4pt}h1,h2 {break-after:avoid}
+  p,ul,.note,table {margin-top:4pt;margin-bottom:5pt}li+li {margin-top:2pt}
+  table {font-size:9pt;line-height:1.23}th,td {padding:2.6pt 3.6pt}tr,.note,.sources {break-inside:avoid}
+  #components table {font-size:8.5pt;line-height:1.16}#components :is(th,td) {padding:1.6pt 3.5pt}
+  a {text-decoration:none}.sources {font-size:8pt;margin-top:8pt;padding-top:4pt}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top"><div><b>Pi Roam</b> &nbsp;/&nbsp; UI architecture</div><button id="mode" type="button" hidden>Read all sections</button></div>
+    <nav aria-label="Sections">
+      <a href="#components"><span>1</span>UI components</a>
+      <a href="#model"><span>2</span>Data model</a>
+      <a href="#workspaces"><span>3</span>Workspace kinds</a>
+      <a href="#sessions"><span>4</span>Sessions &amp; side parts</a>
+      <a href="#coding"><span>5</span>Coding app</a>
+    </nav>
+  </div>
+</header>
+<main>
+<section id="components" aria-labelledby="title-1">
+  <h1 id="title-1"><span>1.</span> Pi Roam’s top-level UI components</h1>
+  <p><strong>Plugins register views. Hosts decide what to render.</strong> An app can embed a registered view or provide its own presentation of the same <a href="#targets">target (§2)</a>.</p>
+
+  <h2 id="registrations">1.1 Registration mechanisms</h2>
+  <p>A <strong>workspace view</strong> is a presentation of a workspace. <code>workspaceView()</code> is one of two ways to register it. The other is the <code>views</code> list in <code>workspacePage()</code>.</p>
+  <table class="registrations" aria-label="Plugin UI registrations">
+    <thead><tr><th>Registration</th><th>Level</th><th>What the plugin contributes</th><th>Example or use</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>appView()</code></th><td>Application</td><td>A component that controls the page’s main area, including its navigation, layout and choice of views.</td><td>Home, Coding</td></tr>
+      <tr><th scope="row"><code>workspacePage()</code></th><td><a href="#workspace-kind">Workspace kind (§3)</a></td><td>Defines the kind’s UI: name, icon, creation form and its own <code>views</code> list.</td><td>Coding registers <code>ProjectView</code> for projects.</td></tr>
+      <tr><th scope="row"><code>workspaceView()</code></th><td>One or more workspace kinds</td><td>Adds a view for selected kinds or all workspaces, without changing the kinds’ definitions.</td><td>Transcript registers <code>SessionView</code> for sessions.</td></tr>
+      <tr><th scope="row"><code>thingPage()</code></th><td><a href="#kinds">Thing kind (§2)</a></td><td>Defines how to create, display and configure an item. A kind can offer several views or none.</td><td>Markdown document; Session defaults with Settings only</td></tr>
+      <tr><th scope="row"><code>personView()</code></th><td>Person</td><td>A view of a person in a workspace context.</td><td>Display a person’s details</td></tr>
+      <tr><th scope="row"><code>groupView()</code></th><td>Group</td><td>A view of a group in a workspace context.</td><td>Display group details</td></tr>
+      <tr><th scope="row"><code>sidePart()</code></th><td><a href="#session-area">Session area (§4)</a></td><td>A side entry contributed to <code>SessionParts</code>. The host can open it as a tab.</td><td>Files, Terminals, Changes</td></tr>
+      <tr><th scope="row"><code>modalRouteView()</code></th><td>Page overlay</td><td>A dialog selected by the URL’s <code>?modal=</code> parameter. The underlying page remains visible.</td><td>Personal preferences</td></tr>
+      <tr><th scope="row"><code>pageHold()</code></th><td>Page lifetime</td><td>A component mounted across page navigation.</td><td>A persistent title-bar control</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="page-frame">1.2 Page, Chrome, app and standalone view</h2>
+  <ul>
+    <li><strong>Page:</strong> Pi Roam resolves the address and displays one app or a <a href="#targets">target (§2)</a> directly.</li>
+    <li><strong>Chrome:</strong> the global frame around the content. It supplies the title bar, connection status, account controls and app switching. An app can use the default bar, share its top row or take control of Chrome visibility.</li>
+    <li><strong>App:</strong> owns the main area’s layout and navigation. For example, the <a href="#rail-navigation">Coding rail (§5.2)</a> belongs to the app, not to Chrome.</li>
+    <li><strong>Standalone view:</strong> No app. The view occupies the area below the title bar or the whole page with a corner menu.</li>
+  </ul>
+  <p class="note"><strong>Registration is not a display rule.</strong> <a href="#coding">Coding (§5)</a> hosts the registered project view but uses its own frame for a session.</p>
+
+  <h2>1.3 Reusable components</h2>
+  <table class="terms" aria-label="Components used to assemble a UI">
+    <thead><tr><th>Component</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>PageView</code></th><td>Renders the page host’s choice of app, target view, Settings or status message.</td></tr>
+      <tr><th scope="row"><code>HostedView</code></th><td>Embeds a registered view. The same view can also run standalone without moving or copying the target.</td></tr>
+      <tr><th scope="row"><code>Settings</code></th><td>Displays the configuration interface for a workspace or thing.</td></tr>
+      <tr><th scope="row"><code>SessionFrame</code></th><td>Embeds a complete session with its own pane layout. Compare the <a href="#session-ui">session view in §4</a>.</td></tr>
+      <tr><th scope="row"><code>PaneLayout</code></th><td>Renders splits and tab groups. The host defines tab identities, supplies the layout and stores edits.</td></tr>
+    </tbody>
+  </table>
+  <h2 id="view-state">1.4 What survives navigation?</h2>
+  <p>Restoring a tab does not restore its component state. Choose a lifetime for each value.</p>
+  <table class="terms" aria-label="View state lifetimes">
+    <thead><tr><th>Mechanism</th><th>Lifetime and example</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>useState()</code></th><td>Until the component unmounts. Suitable for open menus and bulk selections.</td></tr>
+      <tr><th scope="row"><code>keepMounted: true</code></th><td>While the <a href="#session-area">pane grid (§4.2)</a> exists, it can keep inactive tabs mounted. Their effects still run. Check <code>usePaneShown()</code> before marking mail read.</td></tr>
+      <tr><th scope="row"><code>pageSlot()</code></th><td>Across remounts in this page. Mail uses <code>usePageSlot(slot, part)</code> to remember the folder, search and preview per workspace and mailbox.</td></tr>
+      <tr><th scope="row"><code>pageSlot()</code> with <code>stored</code></th><td>Across reloads, per person in this browser. Supply a version and schema. Mail stores display preferences, not message contents.</td></tr>
+    </tbody>
+  </table>
+  <p><a href="#registrations"><code>pageHold()</code> (§1.1)</a> keeps a component running. A slot keeps data. Save durable work, such as a draft, on the server.</p>
+  <p class="sources"><strong>References:</strong> Stock Pi Roam build 202612251826 · <code>pi:ui-extension-points</code> · <code>pi:target-api</code> §§5, 8, 18, 20–21 · <code>pi.chrome</code> · <code>pi.layout</code></p>
+  <div class="paging"><a href="#model">2. The underlying data model →</a></div>
+</section>
+
+<section id="model" aria-labelledby="title-2">
+  <h1 id="title-2"><span>2.</span> The underlying data model</h1>
+  <p><strong>Pi Roam distinguishes the object being addressed from the component displaying it.</strong> A document is a thing. Its editor is a view. The tab containing the editor belongs to a layout.</p>
+
+  <h2 id="kinds">2.1 Kinds, instances, targets and views</h2>
+  <table class="terms" aria-label="Data model vocabulary">
+    <thead><tr><th>Term</th><th>Definition and relationship</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Thing</th><td>A plugin-defined item stored in a workspace. It can hold content, such as a document, or configuration, such as session defaults. It need not have a visible UI.</td></tr>
+      <tr><th scope="row">Kind</th><td>A plugin-defined type shared by its instances. A <strong>thing kind</strong> defines a type of item, such as a Markdown document. A <a href="#workspace-kind">workspace kind (§3)</a> defines a type of place, such as a project.</td></tr>
+      <tr><th scope="row">Instance</th><td>One particular workspace or thing, with its own ID. Two documents can have the same kind and name but different IDs.</td></tr>
+      <tr><th scope="row">Target</th><td>The reference the page uses to identify what to show, including the workspace context where required. A target does not specify a pane.</td></tr>
+      <tr><th scope="row">View</th><td>A registered presentation of one target. The same target can have several views. A view can apply to many instances.</td></tr>
+      <tr><th scope="row">Host</th><td>The component that renders the view and handles its navigation. The page host and an app using <code>HostedView</code> are two examples.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="targets">2.2 The four target types</h2>
+  <p>A <code>Target</code> record contains a <code>kind</code> and the corresponding IDs below.</p>
+  <table aria-label="Target types in the page API">
+    <thead><tr><th>Target kind</th><th>ID fields</th><th>What the reference identifies</th><th>Where its views come from</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>workspace</code></th><td><code>workspace</code></td><td>A place in the workspace tree. A session is a workspace.</td><td><a href="#registrations"><code>workspacePage</code> or <code>workspaceView</code></a></td></tr>
+      <tr><th scope="row"><code>thing</code></th><td><code>workspace</code>, <code>thing</code></td><td>An item as seen from a particular workspace.</td><td><code>thingPage</code></td></tr>
+      <tr><th scope="row"><code>person</code></th><td><code>workspace</code>, <code>person</code></td><td>A person as seen among a workspace’s people.</td><td><code>personView</code></td></tr>
+      <tr><th scope="row"><code>group</code></th><td><code>workspace</code>, <code>group</code></td><td>A group of people in its workspace context.</td><td><code>groupView</code></td></tr>
+    </tbody>
+  </table>
+  <p class="note"><strong>Context is not ownership.</strong> A thing lives in one workspace. If it is available from a descendant, the same thing ID can be paired with that descendant’s workspace ID. The context affects access and effective configuration. It does not create a copy.</p>
+
+  <h2>2.3 What is not a target?</h2>
+  <ul>
+    <li><strong>App:</strong> a renderer selected for a page. It may have no current target, for example at Home.</li>
+    <li><strong>Pane, tab or split:</strong> part of the host’s layout, not part of the workspace hierarchy.</li>
+    <li><strong>Conversation or side part:</strong> addressed within a session context. A URL can identify a specific side view without introducing another target type. See <a href="#side-parts">§4.3</a>.</li>
+  </ul>
+
+  <h2 id="resolution">2.4 How a direct link selects a renderer</h2>
+  <p>First match wins for ordinary target links. Direct Settings links bypass app selection.</p>
+  <table class="terms" aria-label="Target URL resolution in priority order">
+    <thead><tr><th>Priority</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">1. <code>?view=</code></th><td>Bypass apps. Request the named standalone view. If unavailable, use the target’s view selection rules.</td></tr>
+      <tr><th scope="row">2. <code>?app=</code></th><td>Use the named app if registered. An unknown app ID does not override the workspace default.</td></tr>
+      <tr><th scope="row">3. Workspace path</th><td>Use the nearest registered app named by <strong>Opens with</strong>, starting at the target’s workspace and walking toward Global. See <a href="#opens-with">§3.4</a>.</td></tr>
+      <tr><th scope="row">4. No app</th><td>Show a standalone view. For workspaces and things, try the requested view, the preferred view, the first applicable view, then Settings. People and groups have no Settings fallback.</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Switching apps</strong> normally keeps the same target but replaces the app component. The <a href="#view-state">view’s state (§1.4)</a> can outlive the component.</p>
+  <p class="sources"><strong>References:</strong> <code>pi:target-api</code> §§3, 5, 8, 10, 21 · <code>src/api/v1/web/route.ts</code> (<code>Target</code>) · <code>app-order.ts</code> · <code>view-order.ts</code></p>
+  <div class="paging"><a href="#components">← 1. UI components</a><a href="#workspaces">3. Workspaces and workspace kinds →</a></div>
+</section>
+
+<section id="workspaces" aria-labelledby="title-3">
+  <h1 id="title-3"><span>3.</span> Workspaces and workspace kinds</h1>
+  <p id="workspace-kind"><strong>A workspace is a place in Pi Roam’s hierarchy.</strong> It contains things, provides a scope for access and configuration, and may contain child workspaces. A <strong>workspace kind</strong> is the plugin-defined type that determines how such a place is created and what special rules apply.</p>
+
+  <h2>3.1 The common contract and the kind-specific rules</h2>
+  <ul>
+    <li>All workspace kinds share the <code>Workspace</code> contract: identity, hierarchy, roles and operations such as listing children. A workspace is not a thing.</li>
+    <li>The kind declaration specifies creation inputs and whether the workspace is a <strong>leaf</strong>. A leaf can hold things but cannot have child workspaces.</li>
+    <li>A kind’s creation logic can create required things at the same time. A <strong>fixed thing</strong> cannot be moved or deleted independently of its workspace.</li>
+  </ul>
+
+  <h2>3.2 Built-in workspace kinds</h2>
+  <table aria-label="Built-in workspace kinds">
+    <thead><tr><th>Kind and identifier</th><th>Child workspaces</th><th>Purpose and fixed contents</th><th>Usual presentation in Coding</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Global (Pi)<br><code>pi.things.pi</code></th><td>Allowed</td><td>The installation’s single root. Plugins can supply configuration here for use throughout the tree.</td><td>Root of the rail and default start location</td></tr>
+      <tr><th scope="row">Project<br><code>pi.coding.project</code></th><td>Allowed</td><td>A working context with a fixed <em>Session defaults</em> thing. It supplies the starting folder, machine and model for new sessions.</td><td>Start composer for the project</td></tr>
+      <tr><th scope="row">Session<br><code>pi.sessions.session</code></th><td>Not allowed (leaf)</td><td>A place with a fixed <em>Agent</em> thing and conversations. It can also hold documents and other things.</td><td><a href="#session-area">Session frame and area (§4)</a></td></tr>
+    </tbody>
+  </table>
+  <p><strong>Custom kinds:</strong> a plugin can declare another workspace kind. There is no separate built-in “plain folder” kind. Coding is an app, not a fourth workspace kind.</p>
+
+  <h2 id="containment">3.3 Containment, inheritance and display</h2>
+  <table class="terms" aria-label="Relationships that must not be conflated">
+    <thead><tr><th>Relationship</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Workspace → workspace</th><td>Global has no parent. Every other workspace has one parent. A non-leaf may have any number of children. Sessions can live directly under Global; a project is not required.</td></tr>
+      <tr><th scope="row">Workspace → thing</th><td>A workspace can contain many things. Each thing has one home workspace. Opening it elsewhere does not move it.</td></tr>
+      <tr><th scope="row">Inherited access</th><td>Roles normally apply down the tree. A private workspace interrupts inherited access. Effective permissions also depend on the operation and the thing kind.</td></tr>
+      <tr><th scope="row">Effective configuration</th><td>Configuration from an ancestor can apply below it. Depending on the kind, a nearer setting can override it or an inherited item can be disabled locally.</td></tr>
+      <tr><th scope="row">Display in a tab</th><td>A layout references content. Opening a project document in a session tab does not make that document a child of the session or grant the agent access to it.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="opens-with">3.4 Workspace hierarchy and app selection</h2>
+  <ul>
+    <li><strong>Opens with → app:</strong> supplies a default for this workspace and its descendants. A nearer app choice takes precedence. Global normally opens with Coding.</li>
+    <li><strong>Opens with → view:</strong> supplies a preferred view for this workspace only. It does not cancel an ancestor’s app choice.</li>
+    <li><strong>Link from an app:</strong> for standard in-app links, the destination workspace’s own explicit app choice wins. Otherwise navigation stays in the current app. A thing link also stays in the current app. Compare <a href="#resolution">direct links (§2.4)</a>.</li>
+  </ul>
+  <p>The selected app receives <code>root</code> (its scope, if any), <code>path</code> (workspace ancestry), <code>focus</code> (the current target, if any) and <code>route</code> (its part of the address). The app decides what to render in its main area.</p>
+  <p class="sources"><strong>References:</strong> <code>pi:pi-roam</code> · <code>pi:target-api</code> §§8–9, 11, 21 · <code>pi:apps</code> (Where a move goes) · <code>pi.coding</code> · <code>pi.sessions</code></p>
+  <div class="paging"><a href="#model">← 2. Data model</a><a href="#sessions">4. Chat sessions and side parts →</a></div>
+</section>
+
+<section id="sessions" aria-labelledby="title-4">
+  <h1 id="title-4"><span>4.</span> Chat sessions and side parts</h1>
+  <p><strong>A session is a <a href="#workspace-kind">leaf workspace (§3)</a>, not a chat window.</strong> A conversation is a stream of messages within that workspace. The transcript and pane layout are presentations of the data.</p>
+
+  <h2 id="session-ui">4.1 One session, two presentations</h2>
+  <p><code>pi.sessions</code> defines the session workspace kind. Its fixed Agent thing supports a main conversation and any subagent conversations. A subagent conversation is not a child workspace.</p>
+  <table aria-label="Session workspace view and session frame compared">
+    <thead><tr><th>Presentation</th><th>Provided by</th><th>What the host displays</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Registered workspace view<br><code>SessionView</code></th><td><code>pi.transcript</code> via <a href="#registrations"><code>workspaceView()</code></a></td><td>The main transcript and, with permission, a composer. Can run standalone or inside a host. No pane grid of its own.</td></tr>
+      <tr><th scope="row">Session frame<br><code>SessionFrame</code></th><td><code>pi.coding</code> as a reusable component</td><td>Chat and a grid of related views. Embedded frames manage focus locally. <a href="#coding">Coding itself (§5)</a> uses a frame that tracks focus in the URL.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="session-area">4.2 What is a session area?</h2>
+  <p>The <strong>session area</strong> is the pane grid managed by the session frame. It holds the main Chat tab and the views opened alongside it. <code>PaneLayout</code> draws the grid; Coding decides which views it contains and where to open them.</p>
+  <ul>
+    <li>A <strong>tab group</strong> displays one of its tabs at a time. A <strong>split</strong> places groups beside or above one another. Chat cannot be closed in the stock session area.</li>
+    <li>An additional tab can show a <strong>thing view</strong> identified by a thing ID (<code>~thing/…</code>), or a <strong>side part</strong> identified by its registration and optionally a route value (<code>~side/…</code>). In Coding, the page target remains the session.</li>
+    <li>Coding saves the grid per person, device and session. Switching sessions replaces the visible grid. Returning restores the stored layout, not necessarily every component’s temporary state.</li>
+  </ul>
+
+  <h2 id="side-parts">4.3 What is a side part?</h2>
+  <p><code>sidePart(…)</code> creates a side entry for the <code>SessionParts</code> registry. It is an extension of a session UI, not a fifth <a href="#targets">target type (§2)</a>. The component receives three required inputs:</p>
+  <table class="terms" aria-label="SidePartProps inputs">
+    <thead><tr><th>Input</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>session</code></th><td>The session ID that supplies the operating context.</td></tr>
+      <tr><th scope="row"><code>conversation</code></th><td>The key of the main or subagent conversation to which the view is bound.</td></tr>
+      <tr><th scope="row"><code>route</code></th><td>The view’s own navigation state and operations. For an individual file, this can identify the file to display.</td></tr>
+    </tbody>
+  </table>
+  <p class="note"><strong>Can a side part attach to an arbitrary thing?</strong> Not through the standard contract. A host can display it away from Chat, but must still supply session and conversation context. A component need not use every input. A thing view displayed in the same grid does not become a side part.</p>
+
+  <h2 id="side-policies">4.4 Why side views open differently</h2>
+  <p>The plugin declares how a side entry normally opens. The host applies these rules on first open. Selecting an already open view normally activates it where it is.</p>
+  <table aria-label="Stock session side entry policies">
+    <thead><tr><th>Stock entry</th><th>How opened</th><th>Initial placement</th><th>Tab identity</th><th>Kept mounted*</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Files browser</th><td>+ menu</td><td><code>beside</code> · ordinary side group</td><td><code>one</code> · folders change within the tab</td><td>Yes</td></tr>
+      <tr><th scope="row">File viewer</th><td>Open a file</td><td><code>grouped</code> · with other file tabs</td><td><code>each</code> · one tab per distinct file route</td><td>No</td></tr>
+      <tr><th scope="row">Terminals</th><td>+ menu or command</td><td><code>below</code> · under Chat</td><td><code>one</code> · the view manages several shells</td><td>Yes</td></tr>
+    </tbody>
+  </table>
+  <p>* <code>keepMounted</code> controls whether the component stays alive while another tab in its group is shown. For state across host changes, see <a href="#view-state">§1.4</a>.</p>
+  <p>Opening from a non-Chat group’s <strong>+</strong> menu targets that group. The user can then rearrange tabs independently of the initial placement rule.</p>
+  <p class="sources"><strong>References:</strong> <code>pi:target-api</code> §§9, 20–21 · <code>pi.layout</code> · <code>pi.files</code> · <code>pi.terminals</code> · Stock plugin sources: <code>transcript/contract.web.ts</code>, <code>transcript/session-view.tsx</code>, <code>coding/session-frame.tsx</code>, <code>coding/area-grid.ts</code></p>
+  <div class="paging"><a href="#workspaces">← 3. Workspace kinds</a><a href="#coding">5. The Coding app →</a></div>
+</section>
+
+<section id="coding" aria-labelledby="title-5">
+  <h1 id="title-5"><span>5.</span> The Coding app</h1>
+  <p><strong>Coding is an application registered with <a href="#registrations"><code>appView()</code></a>.</strong> Its ID is <code>pi.coding.app</code>. On desktop, the <strong>rail</strong> on the left lists workspaces and things. The <strong>main area</strong> on the right displays the current destination.</p>
+
+  <h2>5.1 How Coding renders a target</h2>
+  <p>Coding uses <code>focus</code> (the <a href="#targets">target</a>) and <code>route</code> (the destination within Coding) to choose what to display. At its root, normally Global, it shows the start composer.</p>
+  <ul>
+    <li><strong>Default:</strong> Coding uses <code>HostedView</code> to display a workspace or thing’s registered view. It registers <code>ProjectView</code> via <code>workspacePage()</code>. Coding does not call <code>workspaceView()</code> itself, but can host views other plugins register that way.</li>
+    <li><strong>Session exception:</strong> Coding uses <code>RoutedSessionFrame</code> instead of the registered <a href="#session-ui"><code>SessionView</code> (§4.1)</a>. The frame manages the session’s <code>PaneLayout</code> and records the focused view in the URL.</li>
+  </ul>
+
+  <h2 id="rail-navigation">5.2 Opening items from the rail</h2>
+  <p>Each row links to a destination, not a pane. If <a href="#opens-with">app selection (§3.4)</a> keeps the link in Coding, the target determines whether the session grid is involved.</p>
+  <table aria-label="How Coding handles rail destinations">
+    <thead><tr><th>Rail action</th><th>Target and route</th><th>What Coding displays</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Project name</th><td>Project workspace</td><td>The project’s start composer. The chevron only expands or collapses the branch.</td></tr>
+      <tr><th scope="row">Session name</th><td>Session workspace</td><td>The session’s stored grid with Chat focused. Switching sessions swaps the entire grid.</td></tr>
+      <tr><th scope="row">Document under Global or a project</th><td>Thing in that workspace</td><td>The document replaces the session frame in the main area. Coding remains active.</td></tr>
+      <tr><th scope="row">Document under a session</th><td>Session + <code>~thing/&lt;id&gt;</code></td><td>The document opens or receives focus in that session’s grid. Set <em>Things</em> to <em>All</em> to expand sessions.</td></tr>
+      <tr><th scope="row">⋯ → Settings</th><td>Depends on the row</td><td>Session: a tab in its grid. Project or thing: Settings in the main area.</td></tr>
+    </tbody>
+  </table>
+  <p class="note"><strong>The grid belongs to the session.</strong> Navigating away hides it; returning restores it. The rail lists resources, not open tabs.</p>
+
+  <h2 id="session-opening">5.3 Opening items from within a session</h2>
+  <p>A component can follow a normal link or ask the surrounding <a href="#session-area">session area (§4.2)</a> to open a view via <code>useSessionSide()</code>. In the second case, the page target remains the session.</p>
+  <table aria-label="Requests to open session tabs">
+    <thead><tr><th>Source of the request</th><th>Result in the session area</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">“Open” on a thing card in Chat</th><td><code>side.open(thingId)</code> opens the thing as a tab. Even a project document can appear here without moving into the session.</td></tr>
+      <tr><th scope="row">File or folder link in Chat</th><td>A file opens as a preview in the File viewer. A folder opens the Files browser at that location. Both are <a href="#side-parts">side parts (§4.3)</a>, addressed by <code>~side/&lt;part&gt;/…</code>.</td></tr>
+      <tr><th scope="row">A tab group’s + menu</th><td>Offers eligible side parts, unopened things belonging to the session and, where permitted, creation of new things. The group matters for placement.</td></tr>
+      <tr><th scope="row">Agent shows a thing or side part</th><td>The session frame receives the request with <code>focus: false</code>. The new tab can become visible without taking focus from Chat.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="placement">5.4 Which tab or pane receives the view?</h2>
+  <ul>
+    <li><strong>Already open:</strong> reuse the tab where it is. A thing is matched by ID. A side part uses its <code>one</code> or <code>each</code> tab policy (<a href="#side-policies">§4.4</a>).</li>
+    <li><strong>Explicit + menu:</strong> outside Chat, add the tab to that group. From Chat, a document goes into the group immediately to the right, creating one if needed. The Terminals view opens below Chat.</li>
+    <li><strong>No group specified:</strong> for things and <code>beside</code> entries, Coding remembers a destination group, not necessarily the focused one. It updates that choice when adding such a tab or moving a non-Chat tab to another group. If none is remembered, it uses the first group without Chat or splits to Chat’s right. Side parts can request <code>below</code> or <code>grouped</code> instead.</li>
+    <li><strong>Preview:</strong> the next preview in the same group replaces the italicized tab. Double-click its tab to keep it. Drag a tab to a group’s edge to split it into a separate pane.</li>
+  </ul>
+  <p class="sources"><strong>References:</strong> Stock desktop behaviour, without Pinned Tabs · <code>pi.coding</code> · <code>pi.layout</code> · <code>plugins/coding/</code>: <code>web.tsx</code>, <code>coding-app.tsx</code>, <code>rail-model.ts</code> (<code>linkOf</code>), <code>area-moves.ts</code>, <code>area-grid.ts</code> (<code>openView</code>), <code>shown-things.ts</code></p>
+  <div class="paging"><a href="#sessions">← 4. Sessions and side parts</a><a href="#components">Return to §1 ↑</a></div>
+</section>
+</main>
+<script>
+// Stable fragment IDs serve as cross-references in both reading modes.
+const sections = [...document.querySelectorAll('main section')];
+const links = [...document.querySelectorAll('nav a')];
+const header = document.querySelector('header');
+const mode = document.getElementById('mode');
+let index = 0, all = false;
+for (const table of document.querySelectorAll('table:not(.terms)')) {
+  const headings = [...table.tHead.rows[0].cells].map(cell => cell.textContent);
+  for (const cell of table.querySelectorAll('td')) cell.dataset.label = headings[cell.cellIndex] + ': ';
+}
+function headerHeight() {
+  return getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+}
+function measure() {
+  document.documentElement.style.setProperty('--offset', (headerHeight()+10)+'px');
+}
+function select(i) {
+  index = i;
+  links.forEach((link,n) => {
+    if (n === index) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  });
+  document.title = sections[i].querySelector('h1').textContent + ' · Pi Roam';
+}
+function render(fragment) {
+  const dest = document.getElementById(fragment);
+  const section = dest?.closest('main section') || sections[0];
+  select(sections.indexOf(section));
+  sections.forEach(page => page.hidden = !all && page !== section);
+  document.body.classList.toggle('all',all);
+  mode.textContent = all ? 'One section at a time' : 'Read all sections';
+  measure();
+  const target = section.contains(dest) && dest.id !== 'workspace-kind' ? dest : section;
+  window.scrollTo(0, Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight() - (target===section ? 0 : 10)));
+}
+function jump(fragment) {
+  if (location.hash !== '#'+fragment) {
+    try { history.pushState(null,'','#'+fragment); } catch { /* Embedded frames may prohibit history writes. */ }
+  }
+  render(fragment);
+}
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  jump(link.hash.slice(1));
+});
+mode.hidden = false;
+mode.onclick = () => { all = !all; jump(sections[index].id); };
+window.addEventListener('hashchange', () => render(location.hash.slice(1)));
+window.addEventListener('resize',measure);
+window.addEventListener('scroll', () => {
+  if (!all) return;
+  const active = sections.filter(section => section.getBoundingClientRect().top <= headerHeight()+15).length-1;
+  if (active >= 0 && active !== index) select(active);
+}, {passive:true});
+document.addEventListener('keydown',event => {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+  const step = event.key==='ArrowRight' ? 1 : event.key==='ArrowLeft' ? -1 : 0;
+  if (!step || !sections[index+step]) return;
+  event.preventDefault();
+  jump(sections[index+step].id);
+});
+try { history.scrollRestoration='manual'; } catch { /* Browser-managed scroll position. */ }
+render(location.hash.slice(1));
+</script>
+</body>
+</html>

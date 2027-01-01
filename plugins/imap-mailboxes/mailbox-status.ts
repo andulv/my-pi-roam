@@ -1,4 +1,5 @@
 import { useAction } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Status } from "./contract.ts";
 import type { Held } from "./web.tsx";
@@ -6,6 +7,7 @@ import type { Held } from "./web.tsx";
 // The mailbox owns the poll. Readers and editors consume its latest result.
 export function useMailboxStatus(held: Held) {
 	const { overlap } = useAction(held);
+	const shown = usePaneShown();
 	const read = held.can.read!;
 	const [status, setStatus] = useState<Status>();
 	const [pollError, setError] = useState<string>();
@@ -23,6 +25,8 @@ export function useMailboxStatus(held: Held) {
 	const idle = status?.agentDrafts ? 3000 : 15000;
 	const interval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : idle;
 	useEffect(() => {
+		// Pause only the UI timer. Server sync and draft saves have their own lifetimes.
+		if (!shown) return;
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
 		async function repeat() {
@@ -34,7 +38,7 @@ export function useMailboxStatus(held: Held) {
 			active = false;
 			clearTimeout(timer);
 		};
-	}, [poll, interval]);
+	}, [shown, poll, interval]);
 	return { status, syncing, poll, pollError };
 }
 

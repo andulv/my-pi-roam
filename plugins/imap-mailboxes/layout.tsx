@@ -1,8 +1,57 @@
 import { int, type ThingId } from "@earendil-works/pi-roam/v1";
-import { DescriptionIcon, MenuIcon, plugin, usePageSlot, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import {
+	DescriptionIcon,
+	MenuIcon,
+	plugin,
+	slotOf,
+	useHost,
+	usePageSlot,
+	ViewColumn2Icon,
+} from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { pageSize } from "./contract.ts";
 import s from "./mail.module.css";
+
+// One current position per list or reader. Scrolls need no React renders or browser storage.
+export const scrollPosition = plugin("catherder.imap-mailboxes").pageSlot("scroll", { initial: { key: "", top: 0 } });
+export function useScrollPosition<T extends HTMLElement>(part: string, key: string, ready: boolean) {
+	const ref = useRef<T>(null);
+	const position = slotOf(useHost(), scrollPosition, part);
+	useLayoutEffect(() => {
+		const node = ref.current;
+		if (!node || !ready) return;
+		const saved = position.read();
+		let observer: ResizeObserver | undefined;
+		let applied = -1;
+		if (saved.key === key) {
+			// A hidden pane or a formatted message can acquire its height after mount.
+			const restore = () => {
+				node.scrollTop = saved.top;
+				applied = node.scrollTop;
+				if (applied >= saved.top - 1) observer?.disconnect();
+			};
+			restore();
+			if (applied < saved.top - 1) {
+				observer = new ResizeObserver(restore);
+				observer.observe(node);
+				for (const letter of node.querySelectorAll(":scope > section")) observer.observe(letter);
+			}
+		} else position.remove();
+		const remember = () => {
+			// Ignore our own (possibly clamped) scroll. A user scroll ends restoration.
+			if (node.scrollTop === applied) return;
+			applied = -1;
+			observer?.disconnect();
+			position.set({ key, top: node.scrollTop });
+		};
+		node.addEventListener("scroll", remember);
+		return () => {
+			observer?.disconnect();
+			node.removeEventListener("scroll", remember);
+		};
+	}, [position, key, ready]);
+	return ref;
+}
 
 export type Layout = "list" | "split" | "reader";
 const views = [

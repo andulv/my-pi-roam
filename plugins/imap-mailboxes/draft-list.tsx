@@ -47,7 +47,7 @@ export function useDraftListing(held: Held, thing: ThingId, status: Status) {
 	}, [access, account, overlap, stamp, visit, sync]);
 	// Never expose a previous grant's rows, even during the render before cleanup.
 	const current = listing && access && listing.access === access && listing.account === account ? listing : undefined;
-	return { drafts: current?.drafts ?? [], error: current?.error, open, refresh };
+	return { ready: !access || !!current, drafts: current?.drafts ?? [], error: current?.error, open, refresh };
 }
 
 // In Drafts the server already omits our indexed messages (including
