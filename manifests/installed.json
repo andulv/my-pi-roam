@@ -102,16 +102,6 @@
       }
     },
     {
-      "name": "catherder.pinned-tabs",
-      "enabled": true,
-      "source": {
-        "layer": "app",
-        "kind": "dir",
-        "path": "plugins/pinned-tabs",
-        "version": "0.2.0"
-      }
-    },
-    {
       "name": "catherder.provider-quotas",
       "enabled": true,
       "source": {
@@ -169,6 +159,17 @@
         "kind": "dir",
         "path": "plugins/zai-tools",
         "version": "0.1.0"
+      }
+    },
+    {
+      "name": "nwyin.tiles",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "git",
+        "url": "https://github.com/nwyin/pi-roam-tiles",
+        "commit": "0a2730d5729daff63077956604690068ce7ff858",
+        "pinned": false
       }
     },
     {

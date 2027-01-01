@@ -4,7 +4,7 @@ Custom plugins and installation tools for Pi Roam. This list covers only additio
 
 ## First run — for you or your agent
 
-Start a fresh Pi with the same Docker image and a trusted checkout at `/my-pi-roam`. Sign in as owner and connect one model provider if you want an agent to run setup. The agent needs permission to run commands on This device. Setup needs npm registry access for plugin dependencies and GitHub access for Session Tree.
+Start a fresh Pi with the same Docker image and a trusted checkout at `/my-pi-roam`. Sign in as owner and connect one model provider if you want an agent to run setup. The agent needs permission to run commands on This device. Setup needs npm registry access for plugin dependencies and GitHub access for Session Tree and Tiles.
 
 When asked to set up this instance, run:
 
@@ -13,7 +13,7 @@ cd /my-pi-roam
 python3 scripts/install.py --apply
 ```
 
-This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all listed plugins loaded. Session Tree uses the recorded Git commit. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
+This checks the running default Pi, prepares locked runtime dependencies for new plugins, installs missing plugins from [the manifest](manifests/installed.json), enables them and verifies that all listed plugins loaded. Session Tree and Tiles use their recorded Git commits. Omit `--apply` to preview. Rerunning is safe. Report the result, any version warning or failure, and the manual steps below. If a source conflicts, stop and report it rather than replacing it. **Do not refresh the manifest during setup**, import private data, or request credentials in chat.
 
 ### Finish setup with a welcome session
 
@@ -29,7 +29,7 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 19 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Keep a chat or other tab in view with its pushpin, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 19 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
@@ -60,7 +60,6 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
 | [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with optional folder creation, moves and Trash. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
-| [Pinned Tabs](plugins/pinned-tabs/) | Keeps chats, mailboxes, documents, terminals or the browser in view beside whatever you open next. |
 | [Provider Quotas](plugins/provider-quotas/) | Shows remaining provider allowances and reset times. |
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
 | [Response Formatting](plugins/response-formatting/) | Renders inline web citations and preserves Claude Markdown layout. |
@@ -74,6 +73,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | --- | --- | --- |
 | Pi Roam Browser | [Local fork](plugins/browser/) of [badlogic/pi-roam-browser](https://github.com/badlogic/pi-roam-browser/tree/f040fe8bdffbe760af37e66709c480111f3964e2) | Provides a shared Chromium browser beside chat. |
 | Session Tree | [kanker2/pi-roam-session-navigation](https://github.com/kanker2/pi-roam-session-navigation) via Git | Browses, labels and branches conversations with `/tree`. |
+| Tiles | [nwyin/pi-roam-tiles](https://github.com/nwyin/pi-roam-tiles) via Git | Arranges chats, documents and tools side by side or in tabs, with saved layouts. |
 
 ## Authentication
 
