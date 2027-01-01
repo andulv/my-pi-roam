@@ -135,6 +135,13 @@ it("connects a mailbox, hides settings for readers and previews only selected at
 						error: "",
 						available: configured,
 					}),
+					shareDraft: unexpected,
+					setAgentDrafts: unexpected,
+					agentListDrafts: unexpected,
+					agentGetDraft: unexpected,
+					agentCreateDraft: unexpected,
+					agentReplyDraft: unexpected,
+					agentUpdateDraft: unexpected,
 					setDrafts: unexpected,
 					setOrganizing: unexpected,
 					create_folder: unexpected,
@@ -641,6 +648,13 @@ it("opts in separately, moves explicit folder copies and keeps changes visible t
 							attachment: false,
 						})),
 					}),
+					shareDraft: unexpected,
+					setAgentDrafts: unexpected,
+					agentListDrafts: unexpected,
+					agentGetDraft: unexpected,
+					agentCreateDraft: unexpected,
+					agentReplyDraft: unexpected,
+					agentUpdateDraft: unexpected,
 					setDrafts: unexpected,
 					setOrganizing: async ({ enabled, trashFolder }) => {
 						status.organizing = enabled;
@@ -836,6 +850,9 @@ function draftFixture() {
 	const drafts = new Map<string, { revision: number; draft: Draft }>();
 	const state = {
 		sync: undefined as DraftState | undefined,
+		agents: false,
+		version: 0,
+		shared: new Set<string>(),
 		error: "",
 		saved: 0,
 		loads: 0,
@@ -846,6 +863,7 @@ function draftFixture() {
 			drafts: Array.from(drafts, ([id, { revision, draft }]) => ({
 				id,
 				revision,
+				shared: state.shared.has(id) || undefined,
 				updated: 1000,
 				state: state.sync,
 				subject: draft.subject,
@@ -856,16 +874,24 @@ function draftFixture() {
 		loadDraft: async ({ id }: { id: string }) => {
 			state.loads++;
 			return drafts.has(id)
-				? { ...drafts.get(id)!, state: state.sync, error: "" }
+				? { ...drafts.get(id)!, shared: state.shared.has(id) || undefined, state: state.sync, error: "" }
 				: { revision: 0, error: "Draft not found." };
 		},
 		saveDraft: async ({ id, draft, revision }: { id: string; revision: number; draft: Draft }) => {
 			state.saved++;
 			await state.wait;
 			if (state.error) return { error: state.error, revision };
-			assert.equal(revision, drafts.get(id)?.revision ?? 0);
+			if (revision !== (drafts.get(id)?.revision ?? 0)) return { error: "Draft changed elsewhere.", revision };
 			drafts.set(id, { draft, revision: revision + 1 });
-			return { revision: revision + 1, state: state.sync, error: "" };
+			return { revision: revision + 1, shared: state.shared.has(id) || undefined, state: state.sync, error: "" };
+		},
+		shareDraft: async ({ id, revision, shared }: { id: string; revision: number; shared: boolean }) => {
+			assert.equal(revision, drafts.get(id)?.revision);
+			assert.ok(state.agents);
+			if (shared) state.shared.add(id);
+			else state.shared.delete(id);
+			state.version++;
+			return { error: "" };
 		},
 		discardDraft: async ({ id, revision }: { id: string; revision: number }) => {
 			assert.equal(revision, drafts.get(id)?.revision);
@@ -903,6 +929,8 @@ async function editablePage(
 					ready: () => ready.watch(self),
 					status: async () => ({
 						...readOnly,
+						agentDrafts: local.state.agents,
+						draftVersion: local.state.version,
 						draftFolder: syncEnabled ? draftFolder : undefined,
 						organizing: true,
 						trashFolder: "Trash",
@@ -943,6 +971,13 @@ async function editablePage(
 						revision++;
 						return { changed: 1, failed: [], pending: 1, error: "" };
 					},
+
+					setAgentDrafts: unexpected,
+					agentListDrafts: unexpected,
+					agentGetDraft: unexpected,
+					agentCreateDraft: unexpected,
+					agentReplyDraft: unexpected,
+					agentUpdateDraft: unexpected,
 					setDrafts: unexpected,
 					setOrganizing: unexpected,
 					refresh: unexpected,
@@ -1705,6 +1740,59 @@ it("shows sync status in a custom Drafts folder and offers to keep both versions
 		await user.click(form.getByText("Save as new draft"));
 		await waitFor(() => assert.equal(fixture.drafts.size, 2));
 		assert.equal(fixture.drafts.get(key)?.revision, 3);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("shares only a saved draft, follows clean agent edits and protects simultaneous typing", async () => {
+	const fixture = draftFixture();
+	fixture.state.agents = true;
+	const { page, state, drafts } = await editablePage(undefined, undefined, fixture);
+	try {
+		page.render(<Page />);
+		const { screen, user } = page;
+		await user.click(await screen.findByLabelText("New mail"));
+		const form = within(await screen.findByLabelText("Compose mail"));
+		const share = await form.findByRole("button", { name: "Share with agents" });
+		assert.equal((share as HTMLButtonElement).disabled, true);
+		const original = form.getByLabelText("Message body");
+		await user.type(form.getByLabelText("Subject"), "First idea");
+		await user.click(share);
+		await form.findByText("Stop sharing");
+		const [key] = state.shared;
+		const first = drafts.get(key)!;
+		assert.equal(first.revision, 1);
+		assert.equal(original, form.getByLabelText("Message body"));
+		drafts.set(key, {
+			revision: 2,
+			draft: { ...first.draft, subject: "Revised", body: "<p>First contribution</p>" },
+		});
+		state.version++;
+		await screen.findByText("Draft updated", {}, { timeout: 6500 });
+		await screen.findByText("First contribution");
+		const subject = form.getByLabelText("Subject") as HTMLInputElement;
+		assert.equal(subject.value, "Revised");
+		await user.type(subject, " by me");
+		drafts.set(key, {
+			revision: 3,
+			draft: { ...first.draft, subject: "Changed concurrently", body: "<p>Second contribution</p>" },
+		});
+		state.version++;
+		await user.click(form.getByLabelText("Save draft"));
+		await user.click(await form.findByText("Reload latest"));
+		await user.click(form.getByText("Keep editing"));
+		assert.equal(subject.value, "Revised by me");
+		assert.equal(drafts.get(key)!.revision, 3);
+		await user.click(form.getByText("Reload latest"));
+		await user.click(form.getByText("Discard edits"));
+		await screen.findByText("Second contribution");
+		assert.equal((form.getByLabelText("Subject") as HTMLInputElement).value, "Changed concurrently");
+		await user.click(form.getByText("Stop sharing"));
+		await form.findByText("Share with agents");
+		assert.equal(state.shared.size, 0);
+		assert.equal(drafts.get(key)!.revision, 3);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

@@ -58,6 +58,10 @@ async function settings(t: TestContext, names: string[], gmail?: Status["gmail"]
 						status.draftFolder = draftFolder;
 						return { error: "" };
 					},
+					setAgentDrafts: async ({ enabled }) => {
+						status.agentDrafts = enabled;
+						return { error: "" };
+					},
 					setOrganizing: unexpected,
 					configure: unexpected,
 					refresh: unexpected,
@@ -74,6 +78,12 @@ async function settings(t: TestContext, names: string[], gmail?: Status["gmail"]
 					loadDraft: unexpected,
 					saveDraft: unexpected,
 					discardDraft: unexpected,
+					shareDraft: unexpected,
+					agentListDrafts: unexpected,
+					agentGetDraft: unexpected,
+					agentCreateDraft: unexpected,
+					agentReplyDraft: unexpected,
+					agentUpdateDraft: unexpected,
 					replyReferences: unexpected,
 					download: unexpected,
 				})),
@@ -132,7 +142,34 @@ it("requires an explicit folder when none is recognized and displays save errors
 	assert.equal((await screen.findByRole("alert")).textContent, "Choose another folder.");
 });
 
-it("does not offer draft sync for Gmail", async (t) => {
-	const { screen } = await settings(t, ["Inbox", "[Gmail]/Drafts"], "password");
+it("opts into and out of agent drafting independently of organizing and draft sync", async (t) => {
+	const { screen, user, open, log } = await settings(t, []);
+	const drafting = () => screen.getByLabelText("Enable agent drafting") as HTMLInputElement;
+	const save = () => screen.getByText("Save agent drafting settings") as HTMLButtonElement;
+	assert.equal(drafting().checked, false);
+	assert.ok(save().disabled);
+	await user.click(drafting());
+	await user.click(save());
+	await open();
+	assert.ok(drafting().checked);
+	assert.ok(save().disabled);
+	assert.equal((screen.getByLabelText("Enable organizing") as HTMLInputElement).checked, false);
+	assert.equal((screen.getByLabelText("Enable draft sync") as HTMLInputElement).checked, false);
+	await user.click(drafting());
+	await user.click(save());
+	await screen.findByLabelText("Settings");
+	assert.deepEqual(
+		log.calls.filter(({ method }) => method === "setAgentDrafts").map(({ args }) => args),
+		[{ enabled: true }, { enabled: false }],
+	);
+	assert.ok(!log.calls.some(({ method }) => method === "setOrganizing" || method === "setDrafts"));
+});
+
+it("offers agent drafting but not draft sync for Gmail", async (t) => {
+	const { screen, user, open } = await settings(t, ["Inbox", "[Gmail]/Drafts"], "password");
 	assert.equal(screen.queryByLabelText("Enable draft sync"), null);
+	await user.click(screen.getByLabelText("Enable agent drafting"));
+	await user.click(screen.getByText("Save agent drafting settings"));
+	await open();
+	assert.ok((screen.getByLabelText("Enable agent drafting") as HTMLInputElement).checked);
 });

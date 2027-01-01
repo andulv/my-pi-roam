@@ -43,7 +43,8 @@ export function useMailboxStatus(held: Held, thing: ThingId) {
 		});
 	}, [id, read, overlap, key, set]);
 	const syncing = !!status?.phase && status.phase !== "Updating";
-	const pollInterval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : 15000;
+	const idle = status?.agentDrafts ? 3000 : 15000;
+	const pollInterval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : idle;
 	const primary = views[0] === id;
 	useEffect(() => {
 		if (!primary) return;
@@ -68,6 +69,11 @@ export function syncStamp(status: Status) {
 	return JSON.stringify([status.last, status.attempt, status.error, status.draftFolder]);
 }
 
+// Local draft changes invalidate only draft listings, not folders or mail search.
+export function draftStamp(status: Status) {
+	return JSON.stringify([syncStamp(status), status.agentDrafts, status.draftVersion]);
+}
+
 const Account = obj({ workspace: WorkspaceId, thing: MailboxId });
 export type Account = Static<typeof Account>;
 // The UUID in a pane route is the draft ID. Only the account needed to
@@ -80,6 +86,11 @@ export type Copy = Account & {
 	draft: Draft;
 	revision: number;
 	state?: DraftState;
+	shared?: boolean;
+	agentCreated?: boolean;
+	shareError?: string;
+	reset?: number;
+	updated?: boolean;
 	dirty?: boolean;
 	saving?: boolean;
 	closing?: "discard" | "copy";
@@ -131,9 +142,9 @@ export function DraftEditor(props: Props) {
 		void overlap((ctx) => api.loadDraft({ id }, ctx)).then((r) => {
 			if (!active) return;
 			if (r.kind === "failed") return fail(r.error);
-			const { draft, error, revision, state } = r.value;
+			const { draft, error, revision, state, shared, agentCreated } = r.value;
 			if (error || !draft) return fail(error || "Draft not found.");
-			set((old) => old ?? { workspace, thing, draft, revision, state });
+			set((old) => old ?? { workspace, thing, draft, revision, state, shared, agentCreated });
 		});
 		return () => {
 			active = false;
@@ -169,27 +180,6 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 	const api = held.can.compose!;
 	const cell = slotOf(host, copies, id);
 	const { status, pollError } = useMailboxStatus(held, thing);
-	const stamp = status && syncStamp(status);
-	const tracked = !!item.state && item.state !== "conflict";
-	// Only reread metadata after sync or a settings change. Never replace text
-	// under the editor, or apply an acknowledgement to a newer local revision.
-	const previous = useRef(stamp);
-	useEffect(() => {
-		if (!tracked || !stamp || stamp === previous.current) return;
-		let active = true;
-		void overlap((ctx) => api.listDrafts({}, ctx)).then((result) => {
-			if (!active || result.kind !== "done") return;
-			previous.current = stamp;
-			const row = result.value.drafts.find((row) => row.id === id);
-			if (!row) return;
-			cell.set((old) =>
-				old && old.revision === row.revision && old.state !== row.state ? { ...old, state: row.state } : old,
-			);
-		});
-		return () => {
-			active = false;
-		};
-	}, [stamp, tracked, api, overlap, cell, id]);
 	const ref = slotOf(host, reference, id);
 	const failures = slotOf(host, failed, thing);
 	const unsaved = slotOf(host, pending);
@@ -199,23 +189,84 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 	function refresh() {
 		slotOf(host, changes, thing).set((n) => n + 1);
 	}
-	function clearError() {
+	const clearError = useCallback(() => {
 		unsaved.set((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : ids));
 		failures.set((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : ids));
-	}
+	}, [unsaved, failures, id]);
+	const reload = useCallback(
+		async (current: Copy, active: () => boolean = () => true) => {
+			const r = await overlap((ctx) => api.loadDraft({ id }, ctx));
+			// Even an explicitly confirmed reload must not discard typing since the click.
+			if (!active() || cell.read() !== current) return;
+			if (r.kind === "failed") return cell.set({ ...current, error: r.error });
+			const { draft, error, revision, state, shared, agentCreated } = r.value;
+			if (error || !draft) return cell.set({ ...current, error: error || "Draft not found." });
+			cell.set({
+				workspace,
+				thing,
+				draft,
+				revision,
+				state,
+				shared,
+				agentCreated,
+				reset: (current.reset ?? 0) + 1,
+				updated: true,
+			});
+			clearError();
+		},
+		[api, overlap, id, cell, workspace, thing, clearError],
+	);
+	const stamp = status && draftStamp(status);
+	const cooperative = status?.agentDrafts || item.shared || item.agentCreated;
+	const previous = useRef(cooperative ? undefined : stamp);
+	useEffect(() => {
+		if (!stamp || stamp === previous.current || !item.revision || item.dirty || item.saving || item.closing) return;
+		if (!cooperative && (!item.state || item.state === "conflict")) return;
+		let active = true;
+		void overlap((ctx) => api.listDrafts({}, ctx)).then((result) => {
+			if (!active || result.kind !== "done" || cell.read() !== item) return;
+			previous.current = stamp;
+			const row = result.value.drafts.find((row) => row.id === id);
+			if (!row) return;
+			if (row.revision > item.revision && cooperative) return reload(item, () => active);
+			if (row.revision !== item.revision) return;
+			const { state, shared, agentCreated } = row;
+			if (state !== item.state || shared !== item.shared || agentCreated !== item.agentCreated)
+				cell.set({ ...item, state, shared, agentCreated });
+		});
+		return () => {
+			active = false;
+		};
+	}, [stamp, cooperative, item, api, overlap, cell, id, reload]);
 	function change(patch: Partial<Draft>) {
 		cell.set((old) =>
-			old && !old.closing ? { ...old, draft: { ...old.draft, ...patch }, dirty: true, error: undefined } : old,
+			old && !old.closing
+				? { ...old, draft: { ...old.draft, ...patch }, dirty: true, updated: false, error: undefined }
+				: old,
 		);
 	}
-	async function write() {
+	async function write(sharing?: boolean) {
 		// Typing is never blocked by an outstanding save. Only acknowledge the
 		// snapshot we sent, and drain any newer edits before Back can leave.
 		while (true) {
 			const current = cell.read();
 			if (!current || current.closing) return false;
-			if (!current.dirty) return true;
 			const { draft, revision } = current;
+			if (!current.dirty) {
+				// Serialize sharing after the last edit and before any subsequent saves.
+				if (sharing === undefined || !revision) return true;
+				const shared = sharing;
+				cell.set({ ...current, saving: true, shareError: undefined });
+				const r = await overlap((ctx) => api.shareDraft({ id, revision, shared }, ctx));
+				const latest = cell.read();
+				if (!latest) return false;
+				const shareError = r.kind === "failed" ? r.error : r.value.error;
+				cell.set({ ...latest, saving: false, shared: shareError ? latest.shared : shared, shareError });
+				if (!shareError) refresh();
+				if (!latest.dirty) return !shareError;
+				sharing = undefined;
+				continue;
+			}
 			cell.set({ ...current, saving: true, error: undefined });
 			const r = await overlap((ctx) => api.saveDraft({ id, revision, draft }, ctx));
 			const latest = cell.read();
@@ -227,17 +278,17 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 				return false;
 			}
 			const dirty = latest.draft !== draft;
-			cell.set({ ...latest, revision: r.value.revision, state: r.value.state, dirty, saving: false });
+			const { state, shared, agentCreated } = r.value;
+			cell.set({ ...latest, revision: r.value.revision, state, shared, agentCreated, dirty, saving: false });
 			if (!revision) ref.set({ workspace, thing });
 			if (!dirty) clearError();
 			refresh();
-			if (!dirty) return true;
 		}
 	}
-	function flush() {
+	function flush(sharing?: boolean) {
 		const active = writes.get(cell);
 		if (active) return active;
-		const task = write().finally(() => writes.delete(cell));
+		const task = write(sharing).finally(() => writes.delete(cell));
 		writes.set(cell, task);
 		return task;
 	}
@@ -313,6 +364,8 @@ function Editing({ id, held, item, workspace, thing, back, close }: Props & { it
 			pollError={pollError}
 			change={change}
 			save={() => void flush()}
+			share={() => void flush(!item.shared)}
+			reload={() => void reload(item)}
 			discard={() => void finish("discard")}
 			copy={() => void finish("copy")}
 			back={

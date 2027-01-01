@@ -5,6 +5,7 @@ import { constant, contribute, defineFacet, reportError, sleep, type ThingId } f
 import { effectsOpen, Http, OneThing, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { googleOAuth } from "catherder-google-auth/server";
+import * as collaboration from "./agent-drafts.ts";
 import { type Change, type EditResult, Mailbox, MicrosoftApp, type Status } from "./contract.ts";
 import { publishDrafts } from "./draft-sync.ts";
 import * as drafts from "./drafts.ts";
@@ -106,6 +107,7 @@ export default defineFacet((host) => {
 		{ phase: string; progress: ImportProgress; abort: AbortController; done: Promise<void> }
 	>();
 	const editing = new Set<string>();
+	const draftVersions = new Map<ThingId, number>();
 	let base = "";
 	const rootOf = (id: string) => {
 		if (!base || !/^[-a-zA-Z0-9_.]+$/.test(id) || id.startsWith("."))
@@ -265,7 +267,7 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, Mailbox, {
-		accepts: { 2: {}, 3: {} },
+		accepts: { 2: {}, 3: {}, 4: {} },
 		implement: (held) => {
 			const { thing, self } = held;
 			const app = self.get(OneThing, { kind: MicrosoftApp.name });
@@ -276,6 +278,21 @@ export default defineFacet((host) => {
 				if (caller.kind !== "person" || !granted.has("compose") || !/^[a-zA-Z0-9_-]+$/.test(caller.person))
 					throw new MailError("Compose access is required.");
 				return join(root(), "drafts", caller.person);
+			}
+			const humanDraftDir = (id: string) => drafts.personDir(root(), draftDir(), id);
+			async function agentConfig() {
+				if (held.caller.kind !== "agent" || !held.granted.has("agentCompose"))
+					throw new MailError("Agent Compose access is required.");
+				const config = await account(root());
+				if (!config?.agentDrafts)
+					throw new MailError("Agent drafting is off. A mailbox admin can enable it in Settings.");
+				return config;
+			}
+			// A cheap change token for the existing status poll. It carries no draft data.
+			async function changed<T>(operation: Promise<T>) {
+				const result = await operation;
+				draftVersions.set(thing, Math.max(Date.now(), (draftVersions.get(thing) ?? 0) + 1));
+				return result;
 			}
 			// Use the same exclusion as account settings and refresh, including scheduled refresh.
 			async function exclusive<T>(action: (path: string, config: Account, state: History) => Promise<T>) {
@@ -364,15 +381,58 @@ export default defineFacet((host) => {
 			return {
 				ready: () => constant(true),
 				listDrafts: () =>
-					safe(async () => drafts.list(draftDir(), (await account(root()))?.draftFolder), { drafts: [] }),
-				loadDraft: ({ id }) =>
-					safe(async () => drafts.load(draftDir(), id, (await account(root()))?.draftFolder), { revision: 0 }),
-				saveDraft: ({ id, revision, draft }) =>
-					safe(async () => drafts.save(draftDir(), id, revision, draft, (await account(root()))?.draftFolder), {
-						revision,
+					safe(async () => drafts.forPerson(root(), draftDir(), (await account(root()))?.draftFolder), {
+						drafts: [],
 					}),
+				loadDraft: ({ id }) =>
+					safe(async () => drafts.load(await humanDraftDir(id), id, (await account(root()))?.draftFolder), {
+						revision: 0,
+					}),
+				saveDraft: ({ id, revision, draft }) =>
+					safe(
+						async () => {
+							const dir = await humanDraftDir(id);
+							const save = drafts.save(dir, id, revision, draft, (await account(root()))?.draftFolder);
+							// Do not broadcast activity on personal working copies to other editors.
+							return dir === drafts.teamDir(root()) ? changed(save) : save;
+						},
+						{ revision },
+					),
 				discardDraft: ({ id, revision }) =>
-					safe(async () => drafts.discard(draftDir(), id, revision, (await account(root()))?.draftFolder), {}),
+					safe(async () => {
+						const dir = await humanDraftDir(id);
+						const discard = drafts.discard(dir, id, revision, (await account(root()))?.draftFolder);
+						return dir === drafts.teamDir(root()) ? changed(discard) : discard;
+					}, {}),
+				shareDraft: ({ id, revision, shared }) =>
+					safe(async () => {
+						if (shared && !(await account(root()))?.agentDrafts)
+							throw new MailError("Enable agent drafting in mailbox settings first.");
+						await changed(drafts.share(await humanDraftDir(id), id, revision, shared));
+						return {};
+					}, {}),
+				setAgentDrafts: ({ enabled }) =>
+					safe(
+						() =>
+							exclusive(async (path, config) => {
+								await store(path, "account.json", { ...config, agentDrafts: enabled });
+								return {};
+							}),
+						{},
+					),
+				agentListDrafts: () =>
+					safe(async () => drafts.forAgent(root(), (await agentConfig()).draftFolder), { drafts: [] }),
+				agentGetDraft: ({ id }) => safe(async () => collaboration.get(root(), await agentConfig(), id), {}),
+				agentCreateDraft: (input) =>
+					safe(async () => changed(collaboration.create(root(), await agentConfig(), input)), {}),
+				agentReplyDraft: ({ messageId, replyAll, ...input }) =>
+					safe(
+						async () =>
+							changed(collaboration.create(root(), await agentConfig(), input, { messageId, replyAll })),
+						{},
+					),
+				agentUpdateDraft: ({ id, revision, ...input }) =>
+					safe(async () => changed(collaboration.update(root(), await agentConfig(), id, revision, input)), {}),
 				status: async (_args, ctx): Promise<Status> => {
 					const config = await account(root());
 					const gmailAccount = config && isGmail(config);
@@ -396,6 +456,10 @@ export default defineFacet((host) => {
 						error: state.error,
 						organizing: !!config?.organize,
 						draftFolder: config?.draftFolder,
+						agentDrafts: !!config?.agentDrafts,
+						...(held.granted.has("compose") && draftVersions.has(thing)
+							? { draftVersion: draftVersions.get(thing) }
+							: {}),
 						trashFolder: config?.organize?.trashFolder ?? "",
 						changes: state.changes ?? [],
 						revision: state.revision ?? 0,
@@ -513,6 +577,7 @@ export default defineFacet((host) => {
 									...config,
 									organize: old?.organize,
 									draftFolder: old?.draftFolder,
+									agentDrafts: old?.agentDrafts,
 								});
 							} catch (e) {
 								await secrets.remove({ thing, token: config.token }, ctx);
@@ -579,6 +644,7 @@ export default defineFacet((host) => {
 									...config,
 									organize: old?.organize,
 									draftFolder: old?.draftFolder,
+									agentDrafts: old?.agentDrafts,
 								});
 							} catch (e) {
 								if (password) await secrets.remove({ thing, token }, ctx);
@@ -614,7 +680,7 @@ export default defineFacet((host) => {
 								held.granted.has("compose") &&
 								args.folder === (await account(path))?.draftFolder
 							) {
-								const local = await drafts.list(draftDir(), args.folder);
+								const local = await drafts.forPerson(path, draftDir(), args.folder);
 								return mail.list(
 									path,
 									args,
@@ -634,6 +700,7 @@ export default defineFacet((host) => {
 		},
 		deleted: async (thing) => {
 			cancelUpcoming(thing);
+			draftVersions.delete(thing);
 			const job = jobs.get(thing);
 			job?.abort.abort();
 			await job?.done;

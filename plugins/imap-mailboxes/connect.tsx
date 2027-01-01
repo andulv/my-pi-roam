@@ -187,7 +187,8 @@ export function OrganizingSettings(props: SettingsProps) {
 	return (
 		<>
 			<OrganizingForm {...props} />
-			{!props.status.gmail && <DraftSettings key={props.status.draftFolder} {...props} />}
+			{!props.status.gmail && <DraftSettings key={`sync-${props.status.draftFolder ?? ""}`} {...props} />}
+			<AgentDraftSettings key={`agent-${!!props.status.agentDrafts}`} {...props} />
 		</>
 	);
 }
@@ -251,6 +252,49 @@ function OrganizingForm({ held, status, folders, onDone }: SettingsProps) {
 					disabled={(pending && !enabled) || (enabled === status.organizing && trashFolder === status.trashFolder)}
 				>
 					Save organizing settings
+				</button>
+			</fieldset>
+			{(error || action.error) && (
+				<div className={s.failure} role="alert">
+					{error || action.error}
+				</div>
+			)}
+		</form>
+	);
+}
+
+function AgentDraftSettings({ held, status, onDone }: SettingsProps) {
+	const action = useAction(held);
+	const [error, setError] = useState("");
+	const [enabled, enable] = useState(!!status.agentDrafts);
+	return (
+		<form
+			className={s.fields}
+			onChange={() => setError("")}
+			onSubmit={async (e) => {
+				e.preventDefault();
+				const r = await action.run((ctx) => held.can.manage!.setAgentDrafts({ enabled }, ctx));
+				if (r.kind === "done") {
+					if (r.value.error) setError(r.value.error);
+					else onDone();
+				}
+			}}
+		>
+			<h2>Agent drafting</h2>
+			<p>
+				Agents with Editor or Admin access can create, read and edit shared drafts, including replies. They can’t
+				see private local drafts unless a person shares them. Human Editors and Admins can edit drafts agents
+				create.
+				{!status.gmail && " With draft sync on, Pi uploads new and edited drafts at the next sync."} Pi never sends
+				mail.
+			</p>
+			<fieldset className={s.accountFields} disabled={action.pending || !!status.phase}>
+				<label className={s.confirm}>
+					<input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} />
+					Enable agent drafting
+				</label>
+				<button type="submit" className={s.primary} disabled={enabled === !!status.agentDrafts}>
+					Save agent drafting settings
 				</button>
 			</fieldset>
 			{(error || action.error) && (

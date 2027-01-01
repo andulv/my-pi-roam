@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+Let authorized agents and people take turns on new messages and replies. Agent drafting is off by default. Share individual working copies, edit agent-created drafts in Drafts, and resolve competing edits without overwriting them. No sending.
+
 Add opt-in draft sync alongside the Trash settings. On ordinary refresh mbsync publishes new and edited drafts to the configured IMAP folder, confirms replacements before retiring prior revisions and keeps an editable working copy on Pi. Synced drafts are visible to mailbox readers. Keep unsupported external drafts read-only and warn on conflicting changes. Gmail remains local-only for drafts. No SMTP or sending.
 
-Save private drafts on Pi for human Editors and Admins. Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent changes. Local saves work during mail sync, without enabling Organizing. Provider drafts remain read-only in the composer. No agent drafting or sending yet.
+Save private drafts on Pi for human Editors and Admins. Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent changes. Local saves work during mail sync, without enabling Organizing. Provider drafts remain read-only in the composer.
 
 Read HTML with original styles, layout, links and embedded images in a scriptless sandbox. Compact viewing controls share the reply row. External HTTPS images and styles load only on request for that view. HTML attachment previews remain offline.
 

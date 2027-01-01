@@ -14,6 +14,7 @@ export type Account = {
 	token: string;
 	organize?: { trashFolder: string };
 	draftFolder?: string;
+	agentDrafts?: boolean;
 	microsoft?: { client: string; identity: string };
 	google?: { binding: Binding; identity: string; scopes: string[]; version: string };
 };

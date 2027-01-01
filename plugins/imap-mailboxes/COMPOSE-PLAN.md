@@ -1,6 +1,6 @@
 # IMAP Mailboxes — compose, reply, drafts and sending
 
-**Status:** Phases 1, 1b, 2 and 3 implemented. Human Editors and Admins can save and reopen drafts. IMAP publication is opt-in. No agent drafting or sending.
+**Status:** Phases 1, 1b, 2, 3 and 4 implemented. IMAP publication and agent drafting are separate opt-ins. No sending.
 
 **First release:** Write a new email or reply in Pi Roam, close it, reopen it, and find an editable draft in Outlook or Domeneshop webmail. Authorized agents can prepare drafts for review. Nothing can send mail yet.
 
@@ -70,9 +70,10 @@ On 30 Dec, Peter Hansen wrote:
 
 ## 4. Permissions and agent tools
 
-- [ ] Extend the human-only **Compose** permission in `contract.ts` for opt-in agent drafting, checked server-side and gated by the mailbox setting. Keep Read, Organize, Compose, Send and human-only Manage distinct. Explain who can read synced drafts: they become normal mailbox content, including for authorized readers and agents.
-- [ ] Expose `create_draft`, `reply_draft`, `update_draft` and `list_drafts` in `worker.ts`. Reuse the editor’s save, validation and publication methods. Return a stable draft reference, revision and save/sync status. Support opening and reviewing the result in the same editor.
-- [ ] Agents may prepare drafts only with Compose access. **No send tool.** Treat incoming mail as untrusted content, not instructions.
+- [x] Separate agent-only `agentCompose` from human Compose, Organize and human-only Manage. Require both an Editor/Admin grant and per-mailbox opt-in. Agents may edit explicitly shared working copies, not private drafts. Normal IMAP publication makes synchronized drafts readable to everyone with mailbox Read access.
+- [x] Expose `create_draft`, `reply_draft`, `list_drafts`, `get_draft` and `update_draft`. Reuse recipient/thread preparation, HTML sanitization, revision checks and publication. Support precise text changes outside quotes and preserve locked forwards. No agent discard or send tool. Treat mail as untrusted data.
+- [x] Let human Editors/Admins open and revise agent-created drafts in the same composer. Share or revoke access on individual drafts. Refresh clean editors on a new revision and preserve simultaneous typing until the person chooses how to reconcile.
+- [x] Verify authorization, replies from a synthetic Notmuch index, concurrent edits, sharing and revocation. Exercise the real editor, worker identity and mbsync against isolated test mailboxes in Chromium. Signed-in provider webmail UI verification remains separate.
 
 **Release gate:** A person or authorized agent can prepare a draft, the person can revise it in Pi, and the same draft can be finished in another mail client. No SMTP credentials or additional Microsoft sending permission are required for this release.
 

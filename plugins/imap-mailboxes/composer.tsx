@@ -51,6 +51,8 @@ type ComposerProps = {
 	pollError: string | undefined;
 	change: (patch: Partial<Draft>) => void;
 	save: () => void;
+	share: () => void;
+	reload: () => void;
 	discard: () => void;
 	copy: () => void;
 	back?: (() => void) | undefined;
@@ -72,11 +74,25 @@ function saveLabel(item: Copy, status: Status | undefined) {
 			return "Saved on Pi";
 	}
 }
-export function Composer({ held, item, status, pollError, change, save, discard, copy, back }: ComposerProps) {
+export function Composer({
+	held,
+	item,
+	status,
+	pollError,
+	change,
+	save,
+	share,
+	reload,
+	discard,
+	copy,
+	back,
+}: ComposerProps) {
 	const { draft, dirty, saving, closing, error, revision, state } = item;
 	const { omittedFiles, mode, forwarded } = draft;
 	const [focusTo] = useState(!draft.to.length);
-	const [confirm, ask] = useState(false);
+	const [choice, ask] = useState<{ action: "discard" | "reload"; draft: Draft }>();
+	const confirm = choice?.draft === draft ? choice.action : undefined;
+	const agents = status?.agentDrafts || item.shared || item.agentCreated;
 	const conflict = state === "conflict";
 	const copyButton = (
 		<button type="button" disabled={saving} onClick={copy}>
@@ -103,7 +119,9 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 					</button>
 				)}
 				<strong>{titles[mode]}</strong>
-				<output>{saveLabel(item, status)}</output>
+				<output>
+					{item.updated && <span>Draft updated</span>} {saveLabel(item, status)}
+				</output>
 				<button
 					type="button"
 					className={c.save}
@@ -119,11 +137,35 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 					aria-label="Discard draft"
 					title="Discard draft"
 					disabled={saving}
-					onClick={() => (dirty || revision ? ask(true) : discard())}
+					onClick={() => (dirty || revision ? ask({ action: "discard", draft }) : discard())}
 				>
 					<DeleteIcon />
 				</button>
 			</header>
+			{agents && (
+				<small className={c.agents}>
+					{item.agentCreated && <span>Agent-created · All mailbox editors can edit</span>}
+					{(status?.agentDrafts || item.shared) && (
+						<>
+							<span>
+								{status && !status.agentDrafts
+									? "Agent access paused"
+									: item.shared
+										? "All authorized mailbox agents can edit"
+										: "Allow all authorized mailbox agents to edit"}
+							</span>
+							<button
+								type="button"
+								title="Sharing lets all authorized mailbox agents read and edit recipients (including Bcc), subject and editable text, not locked forwards."
+								disabled={saving || (!dirty && !revision)}
+								onClick={share}
+							>
+								{item.shared ? "Stop sharing" : "Share with agents"}
+							</button>
+						</>
+					)}
+				</small>
+			)}
 			{conflict && (
 				<div role="alert" className={c.confirm}>
 					Conflict: the mailbox draft changed or was removed. Edits to this copy stay on Pi.
@@ -140,16 +182,26 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 					className={c.sharing}
 					title="At the next mailbox refresh, synced drafts become visible to people and agents with Read access."
 				>
-					{!state && revision > 0 && !dirty && "Private until edited. "}
+					{!state && revision > 0 && !dirty && !item.shared && !item.agentCreated && "Private until edited. "}
 					{conflict ? "New copies sync" : state === "paused" ? "Sync paused" : "Edits sync"} ·{" "}
 					<bdi>{status.draftFolder}</bdi> · Visible to mailbox readers
 				</small>
 			) : null}
-			{error && (
+			{(error || item.shareError) && (
 				<div role="alert" className={c.confirm}>
-					{dirty ? "Save failed. " : ""}
+					{item.shareError && <span>Could not change sharing. {item.shareError}</span>}
+					{error && dirty ? "Save failed. " : ""}
 					{error}{" "}
-					{dirty && (
+					{agents && revision > 0 && (
+						<button
+							type="button"
+							disabled={saving}
+							onClick={() => (dirty ? ask({ action: "reload", draft }) : reload())}
+						>
+							Reload latest
+						</button>
+					)}
+					{dirty && error && (
 						<>
 							<button type="button" onClick={save}>
 								Retry
@@ -161,22 +213,25 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 			)}
 			{confirm && (
 				<div role="alert" className={c.confirm}>
-					{state === "pending" || state === "synced"
-						? "Discard this draft? Pi will also remove any synced copy from the mailbox on the next sync."
-						: conflict || state === "paused"
-							? "Discard only the copy on Pi? The mailbox won’t change."
-							: "Discard this draft?"}
+					{confirm === "reload"
+						? "Discard your unsaved edits and load the latest draft?"
+						: state === "pending" || state === "synced"
+							? "Discard this draft? Pi will also remove any synced copy from the mailbox on the next sync."
+							: conflict || state === "paused"
+								? "Discard only the copy on Pi? The mailbox won’t change."
+								: "Discard this draft?"}
 					<button
 						type="button"
 						disabled={saving}
 						onClick={() => {
-							ask(false);
-							discard();
+							ask(undefined);
+							if (confirm === "reload") reload();
+							else discard();
 						}}
 					>
-						Discard
+						{confirm === "reload" ? "Discard edits" : "Discard"}
 					</button>
-					<button type="button" onClick={() => ask(false)}>
+					<button type="button" onClick={() => ask(undefined)}>
 						Keep editing
 					</button>
 				</div>
@@ -185,7 +240,13 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 				<span>From</span>
 				<bdi>{draft.from || "No email address configured"}</bdi>
 			</div>
-			<Recipients held={held} value={draft} onChange={change} focusTo={focusTo} />
+			<Recipients
+				key={`addresses-${item.reset}`}
+				held={held}
+				value={draft}
+				onChange={change}
+				focusTo={focusTo && !item.reset}
+			/>
 			<label className={c.field}>
 				<span>Subject</span>
 				<input
@@ -205,7 +266,13 @@ export function Composer({ held, item, status, pollError, change, save, discard,
 			{!!omittedFiles && (
 				<small className={c.omitted}>Original attachments are not included ({omittedFiles}).</small>
 			)}
-			<RichText initial={draft.body || ""} focus={!focusTo} onChange={(body) => change({ body })}>
+			{/* Only an external replacement starts a new Tiptap document and undo history. */}
+			<RichText
+				key={item.reset}
+				initial={draft.body || ""}
+				focus={!focusTo && !item.reset}
+				onChange={(body) => change({ body })}
+			>
 				{(append) =>
 					forwarded && (
 						<Forwarded

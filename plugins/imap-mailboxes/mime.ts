@@ -8,13 +8,14 @@ const blocks = new Set("p div pre h1 h2 h3 h4 h5 h6 blockquote ul ol li table th
 const inline = new Set("b strong i em u s code td th".split(" "));
 const skip = new Set("head title script style noscript template object iframe svg math xml".split(" "));
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
 	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
 // Saved editor HTML and incoming mail are both untrusted. Parse without a DOM and
 // rebuild only formatting and safe links. No styles, remote images or other resources.
-function render(source: string) {
+export function renderBody(source: string, mode: "mime" | "editor" | "quote" = "mime") {
+	const editor = mode === "editor";
 	const text: string[] = [];
 	let html = "";
 	function lineBreak() {
@@ -55,8 +56,22 @@ function render(source: string) {
 		const block = blocks.has(tag);
 		const href = tag === "a" && node.attrs.find((a) => a.name === "href")?.value.trim();
 		const link = href && allowedLink(href);
-		if (link) html += `<a href="${escapeHtml(href)}">`;
-		else if (block || inline.has(tag)) html += `<${tag}>`;
+		// Keep Tiptap's safe editor attributes on a round trip through agent edits.
+		// Rebuild them from constants or validated numbers, never copy arbitrary attributes.
+		if (link) {
+			const blank = editor && node.attrs.some((a) => a.name === "target" && a.value === "_blank");
+			const target = blank ? ' target="_blank" rel="noopener noreferrer nofollow"' : "";
+			html += `<a${target} href="${escapeHtml(href)}">`;
+		} else if (
+			editor &&
+			tag === "blockquote" &&
+			node.attrs.some((a) => a.name === "spellcheck" && a.value === "false")
+		)
+			html += '<blockquote spellcheck="false">';
+		else if (editor && tag === "ol") {
+			const start = node.attrs.find((a) => a.name === "start")?.value;
+			html += start && /^-?\d{1,9}$/.test(start) ? `<ol start="${start}">` : "<ol>";
+		} else if (block || inline.has(tag)) html += `<${tag}>`;
 		if (block && node.parentNode?.nodeName !== "li") lineBreak();
 		if (tag === "li") text.push("- ");
 		for (const child of node.childNodes) visit(child, depth + 1);
@@ -67,7 +82,8 @@ function render(source: string) {
 		if (block) lineBreak();
 		if (tag === "td" || tag === "th") text.push("\t");
 	}
-	for (const node of parseFragment(source).childNodes) visit(node, 0);
+	// A reply adds one more enclosing blockquote to the editable document.
+	for (const node of parseFragment(source).childNodes) visit(node, mode === "quote" ? 1 : 0);
 	return { text: text.join("").trimEnd(), html };
 }
 
@@ -81,7 +97,7 @@ function forward(m: Letter) {
 		m.to && `To: ${m.to}`,
 		m.cc && `Cc: ${m.cc}`,
 	].filter(Boolean);
-	const original = render(m.html);
+	const original = renderBody(m.html);
 	const quote = original.text ? original.html : `<pre>${escapeHtml(m.plain)}</pre>`;
 	const plain = m.plain.trimEnd() || original.text;
 	return {
@@ -90,13 +106,16 @@ function forward(m: Letter) {
 	};
 }
 
-export async function draftMime(draft: Draft, messageId: string): Promise<Buffer> {
-	const { from, to, cc, bcc, subject, inReplyTo, references } = draft;
-	const headers = [from, ...to, ...cc, ...bcc, subject, inReplyTo ?? "", ...(references ?? []), messageId];
+export function checkHeaders(headers: string[]) {
 	if (headers.some((s) => typeof s !== "string" || /[\0\r\n\u0085\u2028\u2029]/.test(s)))
 		throw new MailError("Invalid draft header.");
+}
+
+export async function draftMime(draft: Draft, messageId: string): Promise<Buffer> {
+	const { from, to, cc, bcc, subject, inReplyTo, references } = draft;
+	checkHeaders([from, ...to, ...cc, ...bcc, subject, inReplyTo ?? "", ...(references ?? []), messageId]);
 	if (!/^[^<>@\s]+@[^<>@\s]+$/.test(messageId)) throw new MailError("Invalid draft Message-ID.");
-	let { text, html } = render(draft.body ?? "");
+	let { text, html } = renderBody(draft.body ?? "");
 	if (draft.mode === "forward" && draft.forwarded) {
 		const original = forward(draft.forwarded);
 		text = text ? `${text}\n\n${original.text}` : original.text;

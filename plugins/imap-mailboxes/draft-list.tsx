@@ -3,7 +3,7 @@ import { EditSquareIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useReducer, useState } from "react";
 import { useDrafts } from "./compose-pane.tsx";
 import type { DraftRow, Folder, Row, Status } from "./contract.ts";
-import { syncStamp } from "./draft-edit.tsx";
+import { draftStamp } from "./draft-edit.tsx";
 import s from "./mail.module.css";
 import type { Held } from "./web.tsx";
 
@@ -26,7 +26,7 @@ export function useDraftListing(held: Held, thing: ThingId, status: Status) {
 	const access = held.can.compose;
 	const account = JSON.stringify([thing, status.host, status.port, status.user, status.email]);
 	const { overlap } = useAction(held);
-	const sync = syncStamp(status);
+	const sync = draftStamp(status);
 	const [listing, setListing] = useState<Listing>();
 	const [visit, refresh] = useReducer((n: number) => n + 1, 0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a sync, save, discard or visit to Drafts invalidates the listing.
@@ -92,15 +92,22 @@ export function DraftList({
 				const subject = draft.subject.trim() || "(No subject)";
 				const to = `To: ${draft.to.join(", ") || "—"}`;
 				const date = new Date(draft.updated);
-				const state = draft.state ? labels[draft.state] : "Private";
+				const access = [
+					draft.agentCreated && "Agent-created",
+					draft.shared && (status.agentDrafts ? "Shared with agents" : "Sharing paused"),
+				]
+					.filter(Boolean)
+					.join(" · ");
+				const state = draft.state ? labels[draft.state] : access ? "" : "Private";
+				const description = [state, access].filter(Boolean).join(" · ");
 				return (
 					<div key={draft.id} className={s.entry}>
 						<button
 							type="button"
 							className={s.row}
 							aria-label={`Edit draft: ${subject} — ${to}`}
-							aria-description={state}
-							title={`${subject} — ${to} · ${state}`}
+							aria-description={description}
+							title={`${subject} — ${to} · ${description}`}
 							onClick={() => open(draft.id)}
 						>
 							<span className={s.sender}>
@@ -115,7 +122,9 @@ export function DraftList({
 								</time>
 							)}
 							<span className={s.subject}>
-								<span className={s.draftState}>{state}</span> · {to}
+								{state && <span className={s.draftState}>{state}</span>}
+								{state && access && " · "}
+								{access && <span className={s.draftAccess}>{access}</span>} · {to}
 							</span>
 						</button>
 					</div>

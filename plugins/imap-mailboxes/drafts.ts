@@ -14,6 +14,8 @@ const Saved = obj({
 	created: timestamp,
 	updated: timestamp,
 	published: timestamp,
+	shared: opt(bool()),
+	agentCreated: opt(bool()),
 	sync: opt(
 		obj({
 			folder: str(),
@@ -58,6 +60,9 @@ async function read(path: string, id: string): Promise<Saved | undefined> {
 export function messageId(key: string) {
 	return `${key}@draft.pi.invalid`;
 }
+function sharing(saved: Saved) {
+	return { ...(saved.shared ? { shared: true } : {}), ...(saved.agentCreated ? { agentCreated: true } : {}) };
+}
 function state(saved: Saved, folder?: string): { state?: DraftState } {
 	const sync = saved.sync;
 	if (!sync) return {};
@@ -98,6 +103,7 @@ export async function list(dir: string, folder?: string) {
 				subject,
 				to,
 				...state(saved, folder),
+				...sharing(saved),
 				...(keys.length ? { messageIds: keys.map(messageId) } : {}),
 			});
 		} catch {
@@ -111,7 +117,7 @@ export async function list(dir: string, folder?: string) {
 export async function load(dir: string, id: string, folder?: string) {
 	const saved = await read(file(dir, id), id);
 	if (!saved || saved.sync?.discarded) throw new MailError("This draft is no longer available.");
-	return { draft: saved.draft, revision: saved.revision, ...state(saved, folder) };
+	return { draft: saved.draft, revision: saved.revision, ...state(saved, folder), ...sharing(saved) };
 }
 
 // Only hold a draft during the short local read/modify/rename. mbsync never
@@ -152,8 +158,11 @@ async function write(path: string, saved: Saved) {
 		throw e;
 	}
 }
-export function save(dir: string, id: string, revision: number, draft: Draft, folder?: string) {
+export function save(dir: string, id: string, revision: number, draft: Draft, folder?: string, byAgent = false) {
 	return change(dir, id, revision, async (path, old) => {
+		// Recheck the share inside the same lock as the revision. A person can
+		// stop sharing while an agent is preparing its edit.
+		if (byAgent && revision && !old?.shared) throw new MailError("Draft is not shared with agents.");
 		const updated = Date.now();
 		const sync = old?.sync;
 		// Enabling publication never picks up untouched private working copies.
@@ -163,12 +172,13 @@ export function save(dir: string, id: string, revision: number, draft: Draft, fo
 			created: old?.created ?? updated,
 			updated,
 			published: old?.published ?? 0,
+			...(old ? sharing(old) : byAgent ? { agentCreated: true, shared: true } : {}),
 			draft,
 			sync: sync ? { ...sync, paused: sync.folder !== folder } : folder ? { folder } : undefined,
 		};
 		await mkdir(dir, { recursive: true, mode: 0o700 });
 		await write(path, saved);
-		return { revision: saved.revision, ...state(saved, folder) };
+		return { revision: saved.revision, ...state(saved, folder), ...sharing(saved) };
 	});
 }
 export function discard(dir: string, id: string, revision: number, folder?: string) {
@@ -192,8 +202,14 @@ export function discard(dir: string, id: string, revision: number, folder?: stri
 		return {};
 	});
 }
+export function share(dir: string, id: string, revision: number, shared: boolean) {
+	return change(dir, id, revision, async (path, old) => {
+		if (!old) throw new MailError("Save this draft before sharing it.");
+		await write(path, { ...old, shared });
+	});
+}
 export type Ref = { dir: string; id: string };
-export async function* refs(root: string) {
+async function* directories(root: string) {
 	const base = join(root, "drafts");
 	const users = await readdir(base, { withFileTypes: true }).catch((e) => {
 		if (e.code === "ENOENT") return [];
@@ -201,7 +217,11 @@ export async function* refs(root: string) {
 	});
 	for (const user of users) {
 		if (!user.isDirectory() || !/^[a-zA-Z0-9_-]+$/.test(user.name)) continue;
-		const dir = join(base, user.name);
+		yield join(base, user.name);
+	}
+}
+export async function* refs(root: string) {
+	for await (const dir of directories(root)) {
 		for (const name of await readdir(dir))
 			if (name.endsWith(".json") && guid.test(name.slice(0, -5))) yield { dir, id: name.slice(0, -5) };
 	}
@@ -216,4 +236,44 @@ export function modify(
 		if (result === "save") await write(path, old);
 		if (result === "remove") await unlink(path);
 	});
+}
+
+// A person sees their own files plus the mailbox's agent-created drafts.
+// Sharing a personal draft never moves it into another person's folder.
+export const teamDir = (root: string) => join(root, "drafts", "agents");
+export async function forPerson(root: string, own: string, folder?: string) {
+	const [personal, team] = await Promise.all([list(own, folder), list(teamDir(root), folder)]);
+	return {
+		drafts: [...personal.drafts, ...team.drafts].sort((a, b) => b.updated - a.updated),
+		error: personal.error || team.error,
+	};
+}
+export async function personDir(root: string, own: string, id: string) {
+	const dir = teamDir(root);
+	try {
+		await lstat(file(dir, id));
+		return dir;
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === "ENOENT") return own;
+		throw e;
+	}
+}
+export async function forAgent(root: string, folder?: string) {
+	const drafts: DraftRow[] = [];
+	for await (const dir of directories(root)) {
+		const rows = await list(dir, folder);
+		for (const row of rows.drafts) if (row.shared) drafts.push(row);
+	}
+	return { drafts: drafts.sort((a, b) => b.updated - a.updated) };
+}
+export async function sharedDraft(root: string, id: string, folder?: string) {
+	let found: { dir: string; draft: Draft; revision: number; state?: DraftState } | undefined;
+	for await (const dir of directories(root)) {
+		const saved = await read(file(dir, id), id);
+		if (!saved?.shared || saved.sync?.discarded) continue;
+		if (found) throw new MailError("Ambiguous shared draft ID.");
+		found = { dir, draft: saved.draft, revision: saved.revision, ...state(saved, folder) };
+	}
+	if (!found) throw new MailError("Shared draft not found. Ask the person to share it with agents.");
+	return found;
 }

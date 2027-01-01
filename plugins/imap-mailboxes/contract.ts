@@ -69,6 +69,7 @@ export const EditResult = obj({
 });
 export type EditResult = Static<typeof EditResult>;
 export const Summary = obj({
+	agentDrafts: opt(bool()),
 	progress: opt(Progress),
 	organizing: bool(),
 	trashFolder: str(),
@@ -78,6 +79,8 @@ export const Summary = obj({
 	error: str(),
 });
 const Status = obj({
+	agentDrafts: opt(bool()),
+	draftVersion: opt(int()),
 	draftFolder: opt(str()),
 	syncSoon: opt(bool()),
 	organizing: bool(),
@@ -246,7 +249,9 @@ const id = str({ max: 36 });
 const revision = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const DraftState = oneOf("pending", "synced", "conflict", "paused");
 export type DraftState = Static<typeof DraftState>;
+const sharing = { shared: opt(bool()), agentCreated: opt(bool()) };
 const DraftRow = obj({
+	...sharing,
 	id,
 	revision,
 	state: opt(DraftState),
@@ -263,12 +268,12 @@ const MailboxV3 = MailboxV2.evolve(
 			.addMethod(
 				"loadDraft",
 				obj({ id }),
-				obj({ draft: opt(Draft), revision, state: opt(DraftState), error: str() }),
+				obj({ ...sharing, draft: opt(Draft), revision, state: opt(DraftState), error: str() }),
 			)
 			.addMethod(
 				"saveDraft",
 				obj({ id, revision, draft: Draft }),
-				obj({ revision, state: opt(DraftState), error: str() }),
+				obj({ ...sharing, revision, state: opt(DraftState), error: str() }),
 			)
 			.addMethod("discardDraft", obj({ id, revision }), obj({ error: str() }))
 			.addTick("compose", {
@@ -278,9 +283,82 @@ const MailboxV3 = MailboxV2.evolve(
 			.changeTick("manage", { gives: [...management, "compose"] }),
 	{ for: { compose: "people" }, atLeast: { compose: editor } },
 );
-export const Mailbox = MailboxV3.evolve((e) =>
+const MailboxV4 = MailboxV3.evolve((e) =>
 	e
 		.addMethod("setDrafts", obj({ draftFolder: str({ max: 1024 }) }), obj({ error: str() }))
 		.changeTick("manage", { gives: [...management, "compose", "setDrafts"] }),
+);
+// Worker methods deliberately do not accept a sender, reply headers, a
+// raw Letter, attachments, sharing permissions or changes to sync settings.
+const addresses = arr(str({ max: 2048 }), { max: 100 });
+const content = str({ max: 512 * 1024 });
+export const NewDraftFields = {
+	to: opt(addresses),
+	cc: opt(addresses),
+	bcc: opt(addresses),
+	subject: opt(str({ max: 4096 })),
+	text: opt(content),
+	html: opt(content),
+};
+export const ReplyDraftFields = {
+	messageId: str({ min: 1, max: 4096 }),
+	replyAll: opt(bool()),
+	text: opt(content),
+	html: opt(content),
+};
+const patch = { ...NewDraftFields, find: opt(content), replace: opt(content) };
+const DraftPatch = obj(patch);
+export type DraftPatch = Static<typeof DraftPatch>;
+export const UpdateDraftFields = { id, revision: int({ min: 1, max: Number.MAX_SAFE_INTEGER }), ...patch };
+export const DraftId = id;
+export const AgentResult = obj({ id: opt(id), revision: opt(revision), state: opt(DraftState), error: str() });
+export const AgentListing = obj({ drafts: arr(DraftRow), error: str() });
+export const AgentContent = obj({
+	draft: opt(
+		obj({
+			id,
+			revision,
+			mode: str(),
+			from: str(),
+			to: arr(str()),
+			cc: arr(str()),
+			bcc: arr(str()),
+			subject: str(),
+			text: str(),
+			html: str(),
+			inReplyTo: opt(str()),
+			lockedForward: bool(),
+			omittedFiles: int(),
+			state: opt(DraftState),
+		}),
+	),
+	error: str(),
+});
+export const Mailbox = MailboxV4.evolve(
+	(e) =>
+		e
+			.addMethod("setAgentDrafts", obj({ enabled: bool() }), obj({ error: str() }))
+			.addMethod("shareDraft", obj({ id, revision, shared: bool() }), obj({ error: str() }))
+			.addMethod("agentListDrafts", obj({}), AgentListing)
+			.addMethod("agentGetDraft", obj({ id }), AgentContent)
+			.addMethod("agentCreateDraft", obj(NewDraftFields), AgentResult)
+			.addMethod("agentReplyDraft", obj(ReplyDraftFields), AgentResult)
+			.addMethod("agentUpdateDraft", obj(UpdateDraftFields), AgentResult)
+			.addTick("agentCompose", {
+				label: messages.message("agentCompose"),
+				gives: [
+					"read",
+					"agentListDrafts",
+					"agentGetDraft",
+					"agentCreateDraft",
+					"agentReplyDraft",
+					"agentUpdateDraft",
+				],
+			})
+			.changeTick("compose", {
+				gives: ["read", "listDrafts", "loadDraft", "saveDraft", "discardDraft", "shareDraft"],
+			})
+			.changeTick("manage", { gives: [...management, "compose", "setDrafts", "setAgentDrafts"] }),
+	{ for: { agentCompose: "agents" }, atLeast: { agentCompose: editor } },
 );
 export const MailboxId = str<IdOf<typeof Mailbox>>();
