@@ -37,12 +37,12 @@ def prepare(folder, clean):
     # Deployments refresh runtime dependencies before starting Pi. A live Apply
     # only bootstraps missing installs; leave a developer's node_modules alone.
     package = folder / 'package.json'
-    if package.exists() and json.loads(package.read_text()).get('dependencies'):
-        if clean or not (folder / 'node_modules').exists():
-            print(f'Install runtime dependencies: {folder.name}', flush=True)
-            subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
-                           cwd=folder, check=True)
-    if (folder / 'setup.sh').is_file():
+    deps = package.exists() and json.loads(package.read_text()).get('dependencies')
+    if deps and (clean or not (folder / 'node_modules').exists()):
+        print(f'Install runtime dependencies: {folder.name}', flush=True)
+        subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
+                       cwd=folder, check=True)
+    if not clean and (folder / 'setup.sh').is_file():
         subprocess.run(['sh', 'setup.sh'], cwd=folder, check=True)
 
 

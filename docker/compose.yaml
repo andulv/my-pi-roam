@@ -1,0 +1,38 @@
+# ./deploy.sh supplies the instance path, owner and Compose project name.
+services:
+  pi-roam:
+    image: pi-roam-server:local
+    pull_policy: never
+    user: "${PI_USER:?Use ./deploy.sh}"
+    restart: unless-stopped
+    stop_grace_period: 45s
+    ports:
+      - "127.0.0.1:${PI_ROAM_PORT:?Set PI_ROAM_PORT}:8798"
+    environment:
+      PI_ROAM_PORT: "${PI_ROAM_PORT}"
+      PI_ROAM_PUBLIC_HOST: "${PI_ROAM_PUBLIC_HOST:-}"
+    volumes:
+      - type: bind
+        source: ${PI_DIR:?}/home
+        target: /home/node
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PI_DIR:?}/work
+        target: /work
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PI_DIR:?}/my-pi-roam
+        target: /my-pi-roam
+        bind: {create_host_path: false}
+    tmpfs: [/tmp]
+    mem_limit: 4g
+    cpus: 4
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${PWD}/docker/chrome-sandbox/seccomp-chrome.json
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${PI_ROAM_PORT}/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
