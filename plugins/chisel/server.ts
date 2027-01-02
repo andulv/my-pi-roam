@@ -8,58 +8,50 @@ import {
 	obj,
 	type Static,
 	str,
-	ThingId,
 	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { effectsOpen, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { effectsOpen, OneThing, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { executable, parse, start } from "./client.ts";
-import { messages, Pairing, State, Tunnel } from "./contract.ts";
+import { Forwards } from "./contract.server.ts";
+import { Config, Current, messages, Save, Settings, State, validForwards, validServer } from "./contract.ts";
 import { chisel } from "./plugin.ts";
 
-// One loopback port per Pi. The private controller outlives pages and holds only a vault reference.
-const Link = union([obj({ thing: ThingId, token: str() }), nul()]);
-const Saved = chisel.document("pairing", {
+const Link = obj({ config: Config, token: str() });
+const Saved = chisel.document("settings", {
 	version: 1,
-	schema: obj({ link: Link }),
+	schema: obj({ link: union([Link, nul()]) }),
 	initial: () => ({ link: null }),
 	persist: true,
 	checkpointWhen: () => true,
 });
-const Controller = chisel.local("controller", {
+const Client = chisel.local("client", {
 	version: 1,
 	params: {},
-	members: {
-		owner: union([ThingId, nul()]),
-		status: State,
-		connect: method(obj({ thing: ThingId, code: Pairing })),
-		forget: method(obj({ thing: ThingId })),
-	},
+	members: { config: Current, status: State, save: method(Save), disconnect: method() },
 });
 export default defineFacet((host) => {
-	host.serve(Controller, (_, self) => {
+	host.serve(Client, (_, self) => {
 		const doc = self.document(Saved);
 		const vault = self.get(Secrets, {});
-		const things = self.get(Things, {});
-		const enabled = effectsOpen(self, Tunnel.name);
-		const status = self.writable<State>("starting");
-		const owner = self.derive([doc], ([d]) => d.link?.thing ?? null);
-		const wanted = self.derive([doc, enabled], ([d, on]) => (on ? d.link : null));
+		const seed = self.get(OneThing, { kind: Settings.name }).thing;
+		const enabled = effectsOpen(self, Settings.name);
+		const wanted = self.derive([doc, enabled, seed], ([d, on, thing]) => (on && thing ? d.link : null));
+		const status = self.writable<{ link: Static<typeof Link>; state: State } | null>(null);
 		const lock = chisel.id("pair");
-		async function run(link: NonNullable<Static<typeof Link>>, signal: AbortSignal, ctx: Context) {
-			const report = (state: State) => {
-				if (!signal.aborted) status.set(state);
+		async function run(link: Static<typeof Link>, signal: AbortSignal, ctx: Context) {
+			const report = (s: State) => {
+				if (!signal.aborted) status.set({ link, state: s });
 			};
 			report("starting");
 			try {
-				if ((await things.kindOf({ thing: link.thing }, ctx)) !== Tunnel.name || signal.aborted) return;
 				const file = await executable();
 				if (!file) return report("missing");
 				const running = await withSecret(
 					vault,
-					link,
-					(bytes) => start(file, new TextDecoder().decode(bytes), signal, report),
+					{ thing: seed.value, token: link.token },
+					(bytes) => start(file, link.config, new TextDecoder().decode(bytes), signal, report),
 					ctx,
 				);
 				await running.done;
@@ -67,14 +59,15 @@ export default defineFacet((host) => {
 				report("locked");
 			}
 		}
+		// One process for all forwards. Release its ports before starting a new configuration.
 		self.onLive(async (ctx) => {
-			let current = wanted.value;
 			for (;;) {
+				const current = wanted.value;
 				const stop = new AbortController();
-				const seen = current;
+				if (!current) status.set(null);
 				const running = current ? run(current, stop.signal, ctx) : undefined;
 				try {
-					current = await until(wanted, (next) => next?.token !== seen?.token, ctx);
+					await until(wanted, (next) => next !== current, ctx);
 				} catch {
 					return;
 				} finally {
@@ -84,20 +77,31 @@ export default defineFacet((host) => {
 			}
 		});
 		return {
-			owner,
-			status: self.derive([status], ([s]) => s),
-			connect: ({ thing, code }, ctx) =>
+			config: self.derive([doc], ([d]) => d.link?.config ?? null),
+			// Never advertise a new port as online while the previous client is stopping.
+			status: self.derive(
+				[wanted, status],
+				([link, s]): State => (!link ? "idle" : s?.link === link ? s.state : "starting"),
+			),
+			save: ({ config, code }, ctx) =>
 				navigator.locks.request(lock, async () => {
-					if (doc.value.link)
-						throw invalid("args", "Chisel already paired", { message: messages.message("busy") });
-					if (!parse(code)) throw invalid("args", "Invalid Chisel code", { message: messages.message("invalid") });
+					const thing = seed.value;
+					const link = doc.value.link;
+					if (
+						!thing ||
+						!validServer(config.server) ||
+						(link ? link.config.server !== config.server || code !== "" : !parse(code))
+					)
+						throw invalid("args", "Invalid Chisel pairing", { message: messages.message("invalid") });
+					if (!validForwards(config.forwards))
+						throw invalid("args", "Invalid forwards", { message: messages.message("badForward") });
 					if (!(await executable()))
 						throw invalid("args", "Chisel not installed", { message: messages.message("missing") });
 					const value = new TextEncoder().encode(code);
 					try {
-						const token = await vault.put({ thing, value }, ctx);
+						const token = link?.token ?? (await vault.put({ thing, value }, ctx));
 						await doc.change((d) => {
-							d.link = { thing, token };
+							d.link = { config, token };
 						}, ctx);
 						await vault.keepOnly({ thing, tokens: [token] }, ctx);
 					} finally {
@@ -105,34 +109,36 @@ export default defineFacet((host) => {
 					}
 					return null;
 				}),
-			forget: ({ thing }, ctx) =>
+			disconnect: (ctx) =>
 				navigator.locks.request(lock, async () => {
-					if (doc.value.link?.thing === thing) {
-						await doc.change((d) => {
-							d.link = null;
-						}, ctx);
-						await vault.keepOnly({ thing, tokens: [] }, ctx);
-					}
+					await doc.change((d) => {
+						d.link = null;
+					}, ctx);
+					await vault.keepOnly({ thing: seed.value, tokens: [] }, ctx);
 					return null;
 				}),
 		};
 	});
-	contribute(host, chisel.id("background"), (self) => void self.get(Controller, {}));
-	thingServer(host, Tunnel, {
-		implement: ({ self, thing }) => {
-			const controller = self.get(Controller, {});
+	host.serve(Forwards, { compose: (entries) => new Map(entries.map(({ plugin, value }) => [plugin, value])) });
+	contribute(host, chisel.id("background"), (self) => {
+		const { config, status } = self.get(Client, {});
+		self.contribute(Forwards, {
+			list: () => config.value?.forwards.map(({ name }) => ({ name, online: status.value === "online" })) ?? [],
+			resolve: (name) => {
+				const row = config.value?.forwards.find((r) => r.name === name);
+				return row && { port: row.local, online: status.value === "online" };
+			},
+		});
+	});
+	thingServer(host, Settings, {
+		implement: ({ self }) => {
+			const client = self.get(Client, {});
 			return {
-				status: () =>
-					self.derive(
-						[controller.owner, controller.status],
-						([owner, state]): State => (!owner ? "idle" : owner !== thing ? "busy" : state),
-					),
-				connect: ({ code }, ctx) => controller.connect({ thing, code }, ctx),
-				disconnect: (ctx) => controller.forget({ thing }, ctx),
+				status: () => client.status,
+				config: () => client.config,
+				save: (args, ctx) => client.save(args, ctx),
+				disconnect: (ctx) => client.disconnect(ctx),
 			};
-		},
-		deleted: async (thing, ctx) => {
-			await (await ctx.get(Controller, {})).forget({ thing }, ctx);
 		},
 	});
 });

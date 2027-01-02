@@ -8,12 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as ctx, until, Workspace } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { owner, person, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { executable, parse } from "../client.ts";
-import { Tunnel } from "../contract.ts";
+import { Forwards } from "../contract.server.ts";
+import { Settings, validForwards, validServer } from "../contract.ts";
 
 const pass = randomBytes(32).toString("base64url");
 const auth = `pi-test:${pass}`;
@@ -29,6 +30,23 @@ test("requires a modern pin and a Pi-only code", () => {
 	])
 		assert.equal(parse(code), undefined);
 });
+test("HTTPS origins, distinct names and loopback bindings only", () => {
+	assert.ok(validServer("https://tunnel.test:443/"));
+	for (const server of [
+		"http://example.org",
+		"https://test@host",
+		"https://test.org/other",
+		"https://host?x",
+		"--proxy",
+		"https://host:65536",
+	])
+		assert.ok(!validServer(server));
+	const a = { name: "chisel0", local: 19000, remote: 8000 };
+	const b = { name: "second", local: 19001, remote: 8001 };
+	assert.ok(validForwards([a, b]));
+	for (const bad of [{ name: a.name }, { name: "bad:name" }, { local: a.local }, { local: 80 }, { remote: 65536 }])
+		assert.ok(!validForwards([a, { ...b, ...bad }]));
+});
 async function listen(server: Server) {
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -43,7 +61,7 @@ async function poll(check: () => boolean | Promise<boolean>) {
 }
 
 const integration = process.env.CHISEL_INTEGRATION === "1" ? test : test.skip;
-integration("real loopback forward, admin, restart, disconnect and removal", async (t) => {
+integration("Global settings, two named loopback forwards, restart, edit, disconnect and wrong pin", async (t) => {
 	const bin = await executable();
 	if (!bin) return t.skip("Install pinned Chisel and setpriv for integration test");
 	const dir = mkdtempSync(join(tmpdir(), "chisel-test-"));
@@ -58,7 +76,10 @@ integration("real loopback forward, admin, restart, disconnect and removal", asy
 	await new Promise<void>((r) => reserved.close(() => r()));
 	const another = createServer();
 	const local = await listen(another);
+	const extra = createServer();
+	const second = await listen(extra);
 	await new Promise<void>((r) => another.close(() => r()));
+	await new Promise<void>((r) => extra.close(() => r()));
 	const file = join(dir, "auth.json");
 	writeFileSync(file, JSON.stringify({ [auth]: [`^127\\.0\\.0\\.1:${dest}$`] }), { mode: 0o600 });
 	const peer = spawn(bin, ["server", "--host", "127.0.0.1", "--port", String(port), "--authfile", file], {
@@ -78,18 +99,15 @@ integration("real loopback forward, admin, restart, disconnect and removal", asy
 	const root = join(dir, "plugin");
 	cpSync(process.cwd(), root, { recursive: true, filter: (p) => p !== join(process.cwd(), "node_modules") });
 	symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), "dir");
-	// A staged test copy only: no traffic leaves loopback. Production has no peer or port controls.
-	const rewrite = (name: string, from: string, to: string) => {
-		const f = join(root, name);
-		const s = readFileSync(f, "utf8");
-		assert.ok(s.includes(from));
-		writeFileSync(f, s.replace(from, to));
-	};
-	rewrite("contract.ts", "https://tunnel.catherder.eu", `http://127.0.0.1:${port}`);
-	rewrite("client.ts", "`$" + "{socket}:$" + "{socket}`", `"127.0.0.1:${local}:127.0.0.1:${dest}"`);
-	const probe = () =>
+	// Use a plaintext loopback fixture in the staged test copy only.
+	const source = join(root, "client.ts");
+	writeFileSync(
+		source,
+		readFileSync(source, "utf8").replace("\n\t\t\tserver,", '\n\t\t\tserver.replace("https:", "http:"),'),
+	);
+	const probe = (at = local) =>
 		new Promise<string>((resolve) => {
-			const s = connect(local, "127.0.0.1");
+			const s = connect(at, "127.0.0.1");
 			s.on("error", () => resolve("closed"));
 			s.on("data", (b) => {
 				s.destroy();
@@ -105,19 +123,24 @@ integration("real loopback forward, admin, restart, disconnect and removal", asy
 	const store = await thingsStore(app.host, ctx);
 	const workspace = store.pi;
 	const principal = await owner(app, ctx);
-	const make = async (name: string) => {
-		const client = await app.client(principal, ctx);
-		const place = client.hold(Workspace, { workspace }, ctx);
-		await until(place.state, () => !!place.makeThing, within("make", ctx));
-		return { workspace, thing: (await place.makeThing!({ kind: Tunnel.name, name, input: {} }, ctx)).thing };
+	const thing = await app.host.root(
+		async (c) => until((await c.get(OneThing, { kind: Settings.name })).thing, Boolean, within("seed", c)),
+		ctx,
+		{ principal },
+	);
+	const address = { workspace, thing };
+	const config = {
+		server: `https://127.0.0.1:${port}`,
+		forwards: [
+			{ name: "chisel0", local, remote: dest },
+			{ name: "other", local: second, remote: dest },
+		],
 	};
-	const address = await make("Phone");
-	const other = await make("Other");
 	const viewer = await person(app, { name: "Viewer", in: [workspace], role: "viewer" }, ctx);
 	await assert.rejects(
 		app.host.root(
 			async (c) => {
-				await c.get(Tunnel.contract, address);
+				await c.get(Settings.contract, address);
 			},
 			ctx,
 			{ principal: viewer },
@@ -128,37 +151,45 @@ integration("real loopback forward, admin, restart, disconnect and removal", asy
 	await app.host.root(
 		async (c) => {
 			await until((await c.get(OneThing, { kind: FileVaultKind.name })).thing, Boolean, within("vault", c));
-			const ref = await c.get(Tunnel.contract, address);
-			assert.ok(ref.connect && ref.disconnect && ref.status);
-			await assert.rejects(ref.connect({ code: "wrong" }, c), /Invalid Chisel/);
-			await ref.connect({ code }, c);
+			const ref = await c.get(Settings.contract, address);
+			assert.ok(ref.save && ref.disconnect && ref.status);
+			await assert.rejects(ref.save({ config, code: "wrong" }, c), /Invalid Chisel/);
+			await ref.save({ config, code }, c);
 			await until(ref.status, (s) => s === "online", within("online", c));
-			const second = await c.get(Tunnel.contract, other);
-			assert.ok(second.connect && second.disconnect);
-			await assert.rejects(second.connect({ code }, c), /already paired/);
-			await second.disconnect(c);
+			await assert.rejects(
+				ref.save({ config: { ...config, server: "https://another.test" }, code: "" }, c),
+				/Invalid Chisel/,
+			);
 		},
 		ctx,
 		{ principal },
 	);
-	await poll(async () => (await probe()) === "fixture");
+	await poll(async () => (await probe()) === "fixture" && (await probe(second)) === "fixture");
 	app = await app.restart(ctx);
 	await poll(async () => (await probe()) === "fixture");
+	const provider = (await app.host.registry(Forwards, ctx)).value.values().next().value;
+	assert.ok(provider);
+	assert.deepEqual(provider.list(), [
+		{ name: "chisel0", online: true },
+		{ name: "other", online: true },
+	]);
+	assert.deepEqual(provider.resolve("other"), { port: second, online: true });
 	await app.host.root(
 		async (c) => {
-			const ref = await c.get(Tunnel.contract, address);
-			assert.ok(ref.connect && ref.disconnect && ref.status);
+			const ref = await c.get(Settings.contract, address);
+			assert.ok(ref.save && ref.disconnect && ref.status);
+			await ref.save({ config: { ...config, forwards: [config.forwards[1]] }, code: "" }, c);
+			await poll(async () => (await probe()) === "closed" && (await probe(second)) === "fixture");
+			assert.equal(provider.resolve("chisel0"), undefined);
 			await ref.disconnect(c);
-			await poll(async () => (await probe()) === "closed");
-			await ref.connect({ code: `${randomBytes(32).toString("base64")}:${auth}` }, c);
+			await poll(async () => (await probe(second)) === "closed");
+			assert.deepEqual(provider.list(), []);
+			await ref.save({ config, code: `${randomBytes(32).toString("base64")}:${auth}` }, c);
 			await until(ref.status, (s) => s === "denied", within("reject wrong pin", c));
+			assert.equal(provider.resolve("chisel0")?.online, false);
 			await ref.disconnect(c);
-			await ref.connect({ code }, c);
-			await until(ref.status, (s) => s === "online", within("reconnect", c));
 		},
 		ctx,
 		{ principal },
 	);
-	await (await thingsStore(app.host, ctx)).remove(address, ctx);
-	await poll(async () => (await probe()) === "closed");
 });

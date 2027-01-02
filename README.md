@@ -35,7 +35,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 >
 > - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then open Native for Home, Files, Photos and Messages.
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
-> - **Chisel:** Add a Chisel tunnel in your project and pair this Pi with its own server-issued code. See [client setup](plugins/chisel/).
+> - **Chisel:** Pair this Pi once in **Global → Settings → Things → Chisel** and name each connection. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
 > - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
 > - **Google Drive:** the site admin sets up separate Google app registrations for users and AI agents under **Global → Settings → Things**. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
@@ -56,7 +56,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Android](plugins/android/) | Browse shared storage, photos and phone libraries, read and send SMS, and use the phone clipboard and dialer over pinned HTTPS on the LAN or through [Chisel](infra/chisel/). |
 | [Calendar](plugins/calendar/) | Local appointments with month, week, day and agenda views, iCalendar exchange and optional Google Calendar or Outlook connections. |
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
-| [Chisel](plugins/chisel/) | Runs a private outbound client for this Pi, forwarding PlainApp through the [CatHerder tunnel server](infra/chisel/). |
+| [Chisel](plugins/chisel/) | Configure a single outbound Chisel client and named loopback TCP forwards in Global settings. |
 | [Compact Layout](plugins/compact-layout/) | Adjusts horizontal pane spacing. Choose 0–16 px in Your settings → Preferences → Appearance → Pane inset (default 4 px). |
 | [Contacts](plugins/contacts/) | Independent Local, Google Contacts, Outlook and CardDAV address books with vCard exchange. |
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |

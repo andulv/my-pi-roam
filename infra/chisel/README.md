@@ -6,7 +6,7 @@ One self-hosted Chisel server, two outbound clients. The Android client forwards
 
 1. Include the [pinned Linux amd64 executable](../../plugins/chisel/README.md) in the Pi container, together with `/usr/bin/setpriv`. No Compose changes.
 2. From a private terminal: `ssh -t herder@catherder.eu /srv/chisel/pi-code laptop`. Use a distinct name per Pi. First use creates a random login allowed to forward to **only** `127.0.0.1:18443` on this Chisel server. Subsequent calls show the same pairing. Never paste credentials in chat or a shared terminal.
-3. Make a **Chisel tunnel** thing in your project, enter the code and connect. The local listener is `127.0.0.1:18443` inside Pi. On the **Android device** page use the gear → **Test and switch to Chisel**, or enter `chisel` when pairing. This is for Native, not the browser iframe.
+3. In **Global → Settings → Things → Chisel**, enter server `https://tunnel.catherder.eu`, paste the private pairing code and leave the first name as `chisel0`. Set both **Local port** and **Server port** to `18443` and connect. The listener is inside Pi, for Native, not the browser iframe. This account authorizes only this server port, not arbitrary additional destinations.
 4. Revoke a Pi using `/srv/chisel/pi-code --revoke laptop` on the server. Chisel reloads the auth file. To drop active sessions immediately, `docker compose restart chisel` before reusing a revoked name.
 
 ## Pair phone1

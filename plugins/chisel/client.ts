@@ -4,7 +4,7 @@ import { access, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { type State, server, socket } from "./contract.ts";
+import type { Config, State } from "./contract.ts";
 
 // Official 1.13.1 linux_amd64 release and the pinned server image contain identical executables.
 const sha256 = "d20e1b205a461203fb24e3822beff6d04d0a6a493276fda139401ef02c81e360";
@@ -30,8 +30,14 @@ export function parse(code: string) {
 	const match = /^([A-Za-z0-9+/]{43}=):(pi-[a-z0-9-]{1,32}:[A-Za-z0-9_-]{43})$/.exec(code);
 	if (match) return { pin: match[1], auth: match[2] };
 }
-// Fixed peer, loopback-only TCP listener and destination. No shell, user flags or secret arguments.
-export function start(file: string, code: string, signal: AbortSignal, report: (status: State) => void) {
+// Loopback-only TCP listener and destination. No shell, user flags or secret arguments.
+export function start(
+	file: string,
+	{ server, forwards }: Config,
+	code: string,
+	signal: AbortSignal,
+	report: (status: State) => void,
+) {
 	const pairing = parse(code);
 	if (!pairing || signal.aborted) throw new Error("Invalid or cancelled pairing");
 	const child = spawn(
@@ -49,7 +55,7 @@ export function start(file: string, code: string, signal: AbortSignal, report: (
 			"--max-retry-interval",
 			"30s",
 			server,
-			`${socket}:${socket}`,
+			...forwards.map(({ local, remote }) => `127.0.0.1:${local}:127.0.0.1:${remote}`),
 		],
 		{ env: { AUTH: pairing.auth }, stdio: ["ignore", "ignore", "pipe"] },
 	);

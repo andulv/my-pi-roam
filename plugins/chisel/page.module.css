@@ -1,7 +1,13 @@
-.page {
-	max-width: 36rem;
-	padding: var(--semantic-dimension-space-padding-large);
-	margin-inline: auto;
-	width: 100%;
-	overflow: auto;
+.forward {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: end;
+}
+.forward > * {
+	min-width: 0;
+}
+.forward button {
+	grid-column: 1 / -1;
+	justify-self: end;
 }

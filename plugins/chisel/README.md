@@ -1,14 +1,18 @@
 # Chisel
 
-One outbound client per Pi, managed from a project thing. It forwards `127.0.0.1:18443` to the same address inside the [CatHerder tunnel server](../../infra/chisel/). The phone provides the reverse listener. No Docker socket, public service port, VPN or shared Docker network.
+**Global → Settings → Things → Chisel** manages one outbound Chisel client per Pi. The settings exist automatically; there is no project page. Only human Global administrators can manage the client. The listener is shared by processes in Pi’s network namespace, not isolated by workspace. In Docker it stays inside the Pi container.
 
-## Pair
+## Pair and forward
 
-1. In a private terminal run `ssh -t herder@catherder.eu /srv/chisel/pi-code laptop`. Use a different name for each Pi. Running it again with the same name shows the same credential. Do not paste it into chat.
-2. **+ New → Chisel tunnel** in your project. Paste that line into **Pi pairing code** and connect. Only human administrators can manage it. This is one client for the entire Pi, not one per page. It starts when Pi starts and Chisel reconnects after network loss. A second thing cannot replace a pairing.
-3. In [Android device](../android/) → gear → **Test and switch to Chisel**. For a new phone use `chisel` as its address. **Native → Check status** tests the actual phone. Connected in Chisel means the server accepted the tunnel, not that the phone is online. The browser iframe is LAN-only.
+1. Enter the Chisel server’s HTTPS origin and the private Pi pairing code issued by its operator. The code contains the pinned server fingerprint and a restricted Pi login. Never put it in chat or a command. See the [CatHerder server setup](../../infra/chisel/) for a working example.
+2. Give the first connection a unique name (default `chisel0`). Enter the **Local port** to listen on inside Pi and the **Server port** to reach on the Chisel server. Both ends use IPv4 loopback, TCP only. Add further connections as needed. Each server port must be allowed by that login’s ACL. A rejected forward can prevent the whole client connecting.
+3. **Connect** starts the client. It runs without the settings open, starts automatically with Pi and reconnects after network loss. Connected means the tunnel server accepted the session, not that each service is responding.
 
-**Disconnect and forget** stops the process and clears Pi’s vault entry. Delete the thing to remove it completely. Revoke access on the server with `/srv/chisel/pi-code --revoke laptop`. For a rejected pin, verify the server before re-pairing.
+**Save and reconnect** changes the forwards using the saved pairing. Applications refer to connections by exact name, so update them if you rename or remove a connection. **Disconnect and forget** stops all forwards and clears the configuration and vault entry. It does not revoke the login on the server. Verify the server before re-pairing.
+
+## For plugin authors
+
+The server-only `catherder.chisel.forwards` registry (`./server`, version 1) exposes `list()` for names and availability, and `resolve(name)` for the current local port and availability. Look up the active provider at operation time, not as a required plugin. Connect only to `127.0.0.1` and verify the destination service separately. Never fall back to another name.
 
 ## Client binary
 
@@ -18,7 +22,7 @@ Linux amd64: include `/usr/bin/setpriv` (util-linux) and Chisel 1.13.1 in the Pi
 COPY --from=jpillora/chisel:1.13.1@sha256:4b6e4c590a55d9f6aa733404277d1e5fa5879e9cad324b4a30d9f33dab335c95 /ko-app/chisel /usr/local/bin/chisel
 ```
 
-For development, the same executable can live in `~/.local/bin/chisel` if absent in `/usr/local/bin`. The plugin verifies its SHA-256 before launching it. It does not download code. Pi and the child share the same trusted OS account. The client receives authentication through its own `AUTH` environment, never command arguments or chat. Do not share this account with untrusted processes. `setpriv` stops the client on parent death. The server URL and both ends of the TCP forward are fixed. Chisel uses HTTPS plus the paired server key; Android still verifies its own phone certificate before using API credentials.
+For development, the same executable can live in `~/.local/bin/chisel` if absent in `/usr/local/bin`. The plugin verifies its SHA-256 before launching it. It does not download code. Pi and the child share the same trusted OS account. The client receives authentication through its own `AUTH` environment, never command arguments or chat. Do not share this account with untrusted processes. `setpriv` stops the client on parent death.
 
 ## Development
 
