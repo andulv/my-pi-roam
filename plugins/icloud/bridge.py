@@ -113,513 +113,562 @@ class Cloud:
             return {"state": "ready"}
         key = q.get("key", "")
         if op == "devices":
-            account = self.api.account
-            entries = [
-                {
-                    "name": "Find My devices",
-                    "detail": "Last reported location and battery · no tracking",
-                    "request": {"op": "find"},
-                }
-            ]
-            for d in account.devices:
-                entries.append(
-                    {
-                        "name": d.get("name") or "Apple device",
-                        "detail": " · ".join(
-                            filter(
-                                None, [d.get("modelDisplayName"), d.get("osVersion")]
-                            )
-                        ),
-                    }
-                )
-            return {
-                "notice": "Registered devices · cached for this connection",
-                "entries": entries,
-            }
+            return self.devices()
         if op == "find":
-            devices = self.api.devices
-            if q.get("refresh"):
-                devices.refresh(locate=False)
-            entries = []
-            for device in devices.devices.values():
-                data = device.status(["location"])
-                fields = [data.get("deviceDisplayName")]
-                battery = data.get("batteryLevel")
-                if isinstance(battery, (float, int)) and 0 <= battery <= 1:
-                    fields.append(f"Battery {battery:.0%}")
-                loc = data.get("location") or {}
-                if loc.get("latitude") is not None and loc.get("longitude") is not None:
-                    fields.append(f"{loc['latitude']:.6f}, {loc['longitude']:.6f}")
-                    if loc.get("horizontalAccuracy") is not None:
-                        fields.append(f"±{loc['horizontalAccuracy']:.0f} m")
-                    if loc.get("timeStamp"):
-                        fields.append(
-                            datetime.fromtimestamp(
-                                loc["timeStamp"] / 1000, UTC
-                            ).strftime("%Y-%m-%d %H:%M UTC")
-                        )
-                    if loc.get("isOld"):
-                        fields.append("Stale location")
-                else:
-                    fields.append("No reported location")
-                entries.append(
-                    {
-                        "name": data.get("name") or "Device",
-                        "detail": " · ".join(filter(None, fields)),
-                    }
-                )
-            return {
-                "entries": entries,
-                "notice": "Last report only. Refresh asks iCloud, not the devices. No family devices requested.",
-            }
+            return self.find_devices(q)
         if op == "family":
-            entries = [
-                {
-                    "name": m.full_name or m.first_name or "Family member",
-                    "detail": " · ".join(
-                        filter(
-                            None,
-                            [
-                                m.apple_id,
-                                "Parent or guardian"
-                                if m.has_parental_privileges
-                                else None,
-                                "Ask to Buy" if m.has_ask_to_buy_enabled else None,
-                            ],
-                        )
-                    ),
-                }
-                for m in self.api.account.family
-            ]
-            return {
-                "entries": entries,
-                "notice": f"{len(entries)} family members · cached for this connection",
-            }
+            return self.family()
         if op == "aliases":
-            entries = []
-            for alias in self.api.hidemyemail:
-                status = (
-                    "Active"
-                    if alias.get("isActive")
-                    else "Inactive"
-                    if alias.get("isActive") is False
-                    else None
-                )
-                entries.append(
-                    {
-                        "name": alias.get("hme") or "Alias",
-                        "detail": " · ".join(
-                            filter(
-                                None, [alias.get("label"), status, alias.get("note")]
-                            )
-                        ),
-                    }
-                )
-            return {"entries": entries, "notice": f"{len(entries)} aliases"}
+            return self.aliases()
         if op == "notes":
-            folders = list(self.api.notes.folders())
-            names = {f.id: f.name for f in folders}
-            entries = [
-                {
-                    "name": "Recent notes",
-                    "detail": "Latest 50",
-                    "request": {"op": "folder"},
-                }
-            ]
-            for f in folders:
-                entries.append(
-                    {
-                        "name": f.name or "Untitled folder",
-                        "detail": names.get(f.parent_id),
-                        "request": {"op": "folder", "key": self.remember(f)},
-                    }
-                )
-            return {"entries": entries, "notice": "Private iCloud notes · read-only"}
+            return self.notes()
         if op == "folder":
-            notes = self.api.notes
-            batch = (
-                notes.in_folder(self.objects[key].id, limit=201)
-                if key
-                else notes.recents(limit=50)
-            )
-            entries = []
-            for n in batch:
-                if n.is_deleted:
-                    continue
-                entry = {
-                    "name": n.title or "Untitled note",
+            return self.note_summaries(key)
+        if op == "note":
+            return self.note(key)
+        if op == "reminders":
+            return self.reminders()
+        if op in ("tasks", "completed"):
+            return self.tasks(key, op)
+        if op == "trash":
+            return self.trash(q)
+        if op == "invites":
+            return self.invites()
+        if op == "calendar":
+            return self.calendar(key)
+        if op == "storage":
+            return self.storage(q)
+        if op == "drive":
+            return self.drive(key, q)
+        if op == "shared":
+            return self.shared(q)
+        if op == "albums":
+            return self.list_albums(q)
+        if op in ("next", "browse"):
+            return self.browse(key, q, op)
+        if op == "resources":
+            return self.resources(key)
+        if op == "stream":
+            return self.start_download(q)
+        if op == "pull":
+            return self.read_download(key)
+        return self.preview(op, key)
+
+    def devices(self):
+        account = self.api.account
+        entries = [
+            {
+                "name": "Find My devices",
+                "detail": "Last reported location and battery · no tracking",
+                "request": {"op": "find"},
+            }
+        ]
+        for d in account.devices:
+            entries.append(
+                {
+                    "name": d.get("name") or "Apple device",
                     "detail": " · ".join(
-                        filter(
-                            None,
-                            [
-                                str(n.modified_at or "")[:16],
-                                n.folder_name,
-                                "Locked" if n.is_locked else (n.snippet or "")[:115],
-                            ],
-                        )
+                        filter(None, [d.get("modelDisplayName"), d.get("osVersion")])
                     ),
                 }
-                if not n.is_locked:
-                    entry["request"] = {"op": "note", "key": self.remember(n)}
-                entries.append(entry)
-            return {
-                "entries": entries[:200],
-                "notice": "Showing the latest 200 notes."
-                if len(entries) > 200
-                else None,
-            }
-        if op == "note":
-            summary = self.objects[key]
-            note = self.api.notes.get(summary.id, with_attachments=True)
-            if note.is_locked or note.is_deleted:
-                return {"error": "Note is no longer available."}
-            entries = [
-                {
-                    "name": "Plain text",
-                    "detail": str(note.modified_at or "")[:16],
-                    "body": note.text or "No plain text.",
-                }
-            ]
-            for a in note.attachments or []:
-                entries.append(
-                    {
-                        "name": a.filename or "Attachment",
-                        "detail": a.uti,
-                        "size": a.size,
-                        "file": self.remember(a) if a.download_url else None,
-                    }
-                )
-            return {"entries": entries}
-        if op == "reminders":
-            return {
-                "entries": [
-                    {
-                        "name": item.title or "Untitled list",
-                        "detail": item.scope,
-                        "request": {"op": "tasks", "key": self.remember(item)},
-                    }
-                    for item in self.api.reminders.lists()
-                    if not item.deleted and not item.is_group
-                ]
-            }
-        if op in ("tasks", "completed"):
-            full = op == "completed"
-            snapshot = self.api.reminders.list_reminders(
-                self.objects[key],
-                include_completed=full,
-                download_assets=False,
-                max_reminders=301,
             )
-            entries = []
-            if not full:
-                entries.append(
-                    {
-                        "name": "Include completed reminders",
-                        "request": {"op": "completed", "key": key},
-                    }
-                )
-            for task in snapshot.reminders[:300]:
-                due = task.due_date
-                tags = [
-                    "#" + snapshot.hashtags[t].name
-                    for t in task.hashtag_ids
-                    if t in snapshot.hashtags
-                ]
-                detail = [
-                    "Due "
-                    + (
-                        str(due.date())
-                        if task.all_day
-                        else due.isoformat(" ", timespec="minutes")
+        return {
+            "notice": "Registered devices · cached for this connection",
+            "entries": entries,
+        }
+
+    def find_devices(self, q):
+        devices = self.api.devices
+        if q.get("refresh"):
+            devices.refresh(locate=False)
+        entries = []
+        for device in devices.devices.values():
+            data = device.status(["location"])
+            fields = [data.get("deviceDisplayName")]
+            battery = data.get("batteryLevel")
+            if isinstance(battery, (float, int)) and 0 <= battery <= 1:
+                fields.append(f"Battery {battery:.0%}")
+            loc = data.get("location") or {}
+            if loc.get("latitude") is not None and loc.get("longitude") is not None:
+                fields.append(f"{loc['latitude']:.6f}, {loc['longitude']:.6f}")
+                if loc.get("horizontalAccuracy") is not None:
+                    fields.append(f"±{loc['horizontalAccuracy']:.0f} m")
+                if loc.get("timeStamp"):
+                    fields.append(
+                        datetime.fromtimestamp(loc["timeStamp"] / 1000, UTC).strftime(
+                            "%Y-%m-%d %H:%M UTC"
+                        )
                     )
-                    if due
-                    else None,
-                    "Flagged" if task.flagged else None,
-                    "Repeats" if task.recurrence_rule_ids else None,
-                    "Subtask" if task.parent_reminder_id else None,
-                    *tags,
-                ]
-                entries.append(
-                    {
-                        "name": ("✓ " if task.completed else "") + task.title,
-                        "detail": " · ".join(filter(None, detail)),
-                        "body": task.desc,
-                    }
+                if loc.get("isOld"):
+                    fields.append("Stale location")
+            else:
+                fields.append("No reported location")
+            entries.append(
+                {
+                    "name": data.get("name") or "Device",
+                    "detail": " · ".join(filter(None, fields)),
+                }
+            )
+        return {
+            "entries": entries,
+            "notice": "Last report only. Refresh asks iCloud, not the devices. No family devices requested.",
+        }
+
+    def family(self):
+        entries = [
+            {
+                "name": m.full_name or m.first_name or "Family member",
+                "detail": " · ".join(
+                    filter(
+                        None,
+                        [
+                            m.apple_id,
+                            "Parent or guardian" if m.has_parental_privileges else None,
+                            "Ask to Buy" if m.has_ask_to_buy_enabled else None,
+                        ],
+                    )
+                ),
+            }
+            for m in self.api.account.family
+        ]
+        return {
+            "entries": entries,
+            "notice": f"{len(entries)} family members · cached for this connection",
+        }
+
+    def aliases(self):
+        entries = []
+        for alias in self.api.hidemyemail:
+            status = (
+                "Active"
+                if alias.get("isActive")
+                else "Inactive"
+                if alias.get("isActive") is False
+                else None
+            )
+            entries.append(
+                {
+                    "name": alias.get("hme") or "Alias",
+                    "detail": " · ".join(
+                        filter(None, [alias.get("label"), status, alias.get("note")])
+                    ),
+                }
+            )
+        return {"entries": entries, "notice": f"{len(entries)} aliases"}
+
+    def notes(self):
+        folders = list(self.api.notes.folders())
+        names = {f.id: f.name for f in folders}
+        entries = [
+            {
+                "name": "Recent notes",
+                "detail": "Latest 50",
+                "request": {"op": "folder"},
+            }
+        ]
+        for f in folders:
+            entries.append(
+                {
+                    "name": f.name or "Untitled folder",
+                    "detail": names.get(f.parent_id),
+                    "request": {"op": "folder", "key": self.remember(f)},
+                }
+            )
+        return {"entries": entries, "notice": "Private iCloud notes · read-only"}
+
+    def note_summaries(self, key):
+        notes = self.api.notes
+        batch = (
+            notes.in_folder(self.objects[key].id, limit=201)
+            if key
+            else notes.recents(limit=50)
+        )
+        entries = []
+        for n in batch:
+            if n.is_deleted:
+                continue
+            entry = {
+                "name": n.title or "Untitled note",
+                "detail": " · ".join(
+                    filter(
+                        None,
+                        [
+                            str(n.modified_at or "")[:16],
+                            n.folder_name,
+                            "Locked" if n.is_locked else (n.snippet or "")[:115],
+                        ],
+                    )
+                ),
+            }
+            if not n.is_locked:
+                entry["request"] = {"op": "note", "key": self.remember(n)}
+            entries.append(entry)
+        return {
+            "entries": entries[:200],
+            "notice": "Showing the latest 200 notes." if len(entries) > 200 else None,
+        }
+
+    def note(self, key):
+        summary = self.objects[key]
+        note = self.api.notes.get(summary.id, with_attachments=True)
+        if note.is_locked or note.is_deleted:
+            return {"error": "Note is no longer available."}
+        entries = [
+            {
+                "name": "Plain text",
+                "detail": str(note.modified_at or "")[:16],
+                "body": note.text or "No plain text.",
+            }
+        ]
+        for a in note.attachments or []:
+            entries.append(
+                {
+                    "name": a.filename or "Attachment",
+                    "detail": a.uti,
+                    "size": a.size,
+                    "file": self.remember(a) if a.download_url else None,
+                }
+            )
+        return {"entries": entries}
+
+    def reminders(self):
+        return {
+            "entries": [
+                {
+                    "name": item.title or "Untitled list",
+                    "detail": item.scope,
+                    "request": {"op": "tasks", "key": self.remember(item)},
+                }
+                for item in self.api.reminders.lists()
+                if not item.deleted and not item.is_group
+            ]
+        }
+
+    def tasks(self, key, op):
+        full = op == "completed"
+        snapshot = self.api.reminders.list_reminders(
+            self.objects[key],
+            include_completed=full,
+            download_assets=False,
+            max_reminders=301,
+        )
+        entries = []
+        if not full:
+            entries.append(
+                {
+                    "name": "Include completed reminders",
+                    "request": {"op": "completed", "key": key},
+                }
+            )
+        for task in snapshot.reminders[:300]:
+            due = task.due_date
+            tags = [
+                "#" + snapshot.hashtags[t].name
+                for t in task.hashtag_ids
+                if t in snapshot.hashtags
+            ]
+            detail = [
+                "Due "
+                + (
+                    str(due.date())
+                    if task.all_day
+                    else due.isoformat(" ", timespec="minutes")
                 )
-            count = len(snapshot.reminders)
-            return {
-                "entries": entries,
-                "notice": ("All" if full else "Open")
-                + " reminders · "
-                + ("first 300" if count > 300 else str(count)),
+                if due
+                else None,
+                "Flagged" if task.flagged else None,
+                "Repeats" if task.recurrence_rule_ids else None,
+                "Subtask" if task.parent_reminder_id else None,
+                *tags,
+            ]
+            entries.append(
+                {
+                    "name": ("✓ " if task.completed else "") + task.title,
+                    "detail": " · ".join(filter(None, detail)),
+                    "body": task.desc,
+                }
+            )
+        count = len(snapshot.reminders)
+        return {
+            "entries": entries,
+            "notice": ("All" if full else "Open")
+            + " reminders · "
+            + ("first 300" if count > 300 else str(count)),
+        }
+
+    def trash(self, q):
+        drive = self.api.drive
+        if q.get("refresh"):
+            drive.refresh_trash()
+        return {
+            "notice": "Recently deleted from Drive · listing only, no restore or permanent delete.",
+            "entries": [
+                {
+                    "name": n.name,
+                    "detail": str(n.date_modified or "")[:16],
+                    "size": n.size,
+                }
+                for n in drive.trash.get_children()
+            ],
+        }
+
+    def invites(self):
+        entries = []
+        for event in self.api.invites.events():
+            when = event.time.start if event.time else None
+            place = event.place
+            status = (
+                "Cancelled"
+                if event.is_cancelled
+                else "Draft"
+                if not event.is_published
+                else None
+            )
+            detail = [
+                status,
+                when.isoformat(" ", timespec="minutes") if when else None,
+                event.host_display_name,
+                (place.title or place.city) if place else None,
+            ]
+            entries.append(
+                {
+                    "name": event.title or "Untitled event",
+                    "detail": " · ".join(filter(None, detail)),
+                    "body": event.notes,
+                }
+            )
+        return {"entries": entries}
+
+    def calendar(self, key):
+        start = (
+            datetime.fromisoformat(key + "-01T00:00:00+00:00")
+            if key
+            else datetime.now(UTC).replace(
+                day=1, hour=0, minute=0, second=0, microsecond=0
+            )
+        )
+        end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        events = self.api.calendar.get_events(start, end, as_objs=True)
+        entries = []
+        for event in sorted(events, key=lambda e: str(e.start_date)):
+            time = (
+                str(event.start_date)[:10] + " · All day"
+                if event.all_day
+                else str(event.start_date)[:16] + " – " + str(event.end_date)[:16]
+            )
+            entries.append(
+                {
+                    "name": event.title or "Untitled event",
+                    "detail": " · ".join(
+                        filter(None, [time, event.tz, event.location])
+                    ),
+                }
+            )
+        return {
+            "entries": entries,
+            "notice": f"{len(entries)} events · ordered locally by start time",
+            "month": start.strftime("%Y-%m"),
+        }
+
+    def storage(self, q):
+        account = self.api.account
+        store = account.refresh_storage() if q.get("refresh") else account.storage
+        usage = store.usage
+        return {
+            "used": usage.used_storage_in_bytes,
+            "capacity": usage.total_storage_in_bytes,
+            "entries": [
+                {"name": v.label or v.key, "size": v.usage_in_bytes}
+                for v in store.usages_by_media.values()
+            ],
+        }
+
+    def drive(self, key, q):
+        folder = self.objects[key] if key else self.api.drive.root
+        nodes = folder.get_children(force=bool(q.get("refresh")))
+        rows = [
+            {
+                "key": self.remember(n),
+                "name": n.name,
+                "folder": n.type in ("folder", "app_library", "app-library"),
+                "size": n.size,
+                "date": str(n.date_modified or "")[:16],
+                "changed": str(getattr(n, "date_changed", None) or "")[:16],
+                "lastOpen": str(getattr(n, "date_last_open", None) or "")[:16],
             }
-        if op == "trash":
-            drive = self.api.drive
-            if q.get("refresh"):
-                drive.refresh_trash()
-            return {
-                "notice": "Recently deleted from Drive · listing only, no restore or permanent delete.",
-                "entries": [
-                    {
-                        "name": n.name,
-                        "detail": str(n.date_modified or "")[:16],
-                        "size": n.size,
-                    }
-                    for n in drive.trash.get_children()
-                ],
+            for n in nodes
+        ]
+        return {
+            "rows": sorted(rows, key=lambda r: (not r["folder"], r["name"].casefold()))
+        }
+
+    def shared(self, q):
+        photos = self.api.photos
+        rows = []
+        warnings = []
+
+        def shared(source, album, name, stream):
+            token = "shared-" + hashlib.sha256(source.encode()).hexdigest()[:24]
+            self.albums[token] = album
+            rows.append(
+                {
+                    "key": token,
+                    "name": name,
+                    "shared": True,
+                    "dated": not stream,
+                    "fixed": stream,
+                    "public": bool(getattr(album, "is_public", False)),
+                }
+            )
+
+        try:
+            for source, library in photos.libraries.items():
+                if getattr(library, "scope", None) == "shared-library":
+                    n = len(rows) + 1
+                    shared(
+                        source,
+                        library.all,
+                        "Shared Library" if n == 1 else f"Shared Library {n}",
+                        False,
+                    )
+        except Exception:  # noqa: BLE001 - albums may remain available independently
+            warnings.append("Shared Library unavailable.")
+        try:
+            stream = photos.libraries.get("shared")
+            if stream is not None:
+                for album in (
+                    stream.refresh_albums() if q.get("refresh") else stream.albums
+                ):
+                    shared(
+                        "stream:" + album.id,
+                        album,
+                        album.name or "Untitled album",
+                        True,
+                    )
+        except Exception:  # noqa: BLE001 - do not discard usable shared libraries
+            warnings.append("Shared Albums unavailable.")
+        return {"rows": rows, "notice": " ".join(warnings)}
+
+    def list_albums(self, q):
+        photos = self.api.photos
+        albums = (
+            photos._get_root_library().refresh_albums()
+            if q.get("refresh")
+            else photos.albums
+        )
+        updated = {"recent": photos._get_root_library().recently_added()}
+        rows = [
+            {
+                "key": "recent",
+                "name": "Recently Added",
+                "smart": True,
+                "fixed": True,
             }
-        if op == "invites":
-            entries = []
-            for event in self.api.invites.events():
-                when = event.time.start if event.time else None
-                place = event.place
-                status = (
-                    "Cancelled"
-                    if event.is_cancelled
-                    else "Draft"
-                    if not event.is_published
+        ]
+        for album in albums:
+            if isinstance(album, PhotoAlbumFolder) or album is photos.all:
+                continue
+            token = "album-" + hashlib.sha256(album.id.encode()).hexdigest()[:24]
+            updated[token] = album
+            rows.append(
+                {
+                    "key": token,
+                    "name": album.fullname or album.name,
+                    "parent": album.fullname.removesuffix(album.name).rstrip("/")
+                    if album.name and album.fullname
+                    else "",
+                    "smart": isinstance(album, SmartPhotoAlbum),
+                    "dated": album._list_type in _ASSET_DATE_LIST_TYPES,
+                }
+            )
+        self.albums = {
+            k: v for k, v in self.albums.items() if k.startswith("shared-")
+        } | updated
+        return {"rows": rows}
+
+    def browse(self, key, q, op):
+        total = None
+        if op == "next":
+            it = self.objects[key]
+        else:
+            album = copy(self.albums[key] if key else self.api.photos.all)
+            order = q.get("order")
+            if order in ("asc", "desc"):
+                album._direction = (
+                    DirectionEnum.ASCENDING
+                    if order == "asc"
+                    else DirectionEnum.DESCENDING
+                )
+            if q.get("start") or q.get("end"):
+                start = date.fromisoformat(q["start"]) if q.get("start") else None
+                end = (
+                    date.fromisoformat(q["end"]) + timedelta(days=1)
+                    if q.get("end")
                     else None
                 )
-                detail = [
-                    status,
-                    when.isoformat(" ", timespec="minutes") if when else None,
-                    event.host_display_name,
-                    (place.title or place.city) if place else None,
-                ]
-                entries.append(
-                    {
-                        "name": event.title or "Untitled event",
-                        "detail": " · ".join(filter(None, detail)),
-                        "body": event.notes,
-                    }
-                )
-            return {"entries": entries}
-        if op == "calendar":
-            start = (
-                datetime.fromisoformat(key + "-01T00:00:00+00:00")
-                if key
-                else datetime.now(UTC).replace(
-                    day=1, hour=0, minute=0, second=0, microsecond=0
-                )
-            )
-            end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-            events = self.api.calendar.get_events(start, end, as_objs=True)
-            entries = []
-            for event in sorted(events, key=lambda e: str(e.start_date)):
-                time = (
-                    str(event.start_date)[:10] + " · All day"
-                    if event.all_day
-                    else str(event.start_date)[:16] + " – " + str(event.end_date)[:16]
-                )
-                entries.append(
-                    {
-                        "name": event.title or "Untitled event",
-                        "detail": " · ".join(
-                            filter(None, [time, event.tz, event.location])
-                        ),
-                    }
-                )
-            return {
-                "entries": entries,
-                "notice": f"{len(entries)} events · ordered locally by start time",
-                "month": start.strftime("%Y-%m"),
-            }
-        if op == "storage":
-            account = self.api.account
-            store = account.refresh_storage() if q.get("refresh") else account.storage
-            usage = store.usage
-            return {
-                "used": usage.used_storage_in_bytes,
-                "capacity": usage.total_storage_in_bytes,
-                "entries": [
-                    {"name": v.label or v.key, "size": v.usage_in_bytes}
-                    for v in store.usages_by_media.values()
-                ],
-            }
-        if op == "drive":
-            folder = self.objects[key] if key else self.api.drive.root
-            nodes = folder.get_children(force=bool(q.get("refresh")))
-            rows = [
-                {
-                    "key": self.remember(n),
-                    "name": n.name,
-                    "folder": n.type in ("folder", "app_library", "app-library"),
-                    "size": n.size,
-                    "date": str(n.date_modified or "")[:16],
-                    "changed": str(getattr(n, "date_changed", None) or "")[:16],
-                    "lastOpen": str(getattr(n, "date_last_open", None) or "")[:16],
-                }
-                for n in nodes
-            ]
-            return {
-                "rows": sorted(
-                    rows, key=lambda r: (not r["folder"], r["name"].casefold())
-                )
-            }
-        if op == "shared":
-            photos = self.api.photos
-            rows = []
-            warnings = []
-
-            def shared(source, album, name, stream):
-                token = "shared-" + hashlib.sha256(source.encode()).hexdigest()[:24]
-                self.albums[token] = album
-                rows.append(
-                    {
-                        "key": token,
-                        "name": name,
-                        "shared": True,
-                        "dated": not stream,
-                        "fixed": stream,
-                        "public": bool(getattr(album, "is_public", False)),
-                    }
-                )
-
-            try:
-                for source, library in photos.libraries.items():
-                    if getattr(library, "scope", None) == "shared-library":
-                        n = len(rows) + 1
-                        shared(
-                            source,
-                            library.all,
-                            "Shared Library" if n == 1 else f"Shared Library {n}",
-                            False,
-                        )
-            except Exception:  # noqa: BLE001 - albums may remain available independently
-                warnings.append("Shared Library unavailable.")
-            try:
-                stream = photos.libraries.get("shared")
-                if stream is not None:
-                    for album in (
-                        stream.refresh_albums() if q.get("refresh") else stream.albums
-                    ):
-                        shared(
-                            "stream:" + album.id,
-                            album,
-                            album.name or "Untitled album",
-                            True,
-                        )
-            except Exception:  # noqa: BLE001 - do not discard usable shared libraries
-                warnings.append("Shared Albums unavailable.")
-            return {"rows": rows, "notice": " ".join(warnings)}
-        if op == "albums":
-            photos = self.api.photos
-            albums = (
-                photos._get_root_library().refresh_albums()
-                if q.get("refresh")
-                else photos.albums
-            )
-            updated = {"recent": photos._get_root_library().recently_added()}
-            rows = [
-                {
-                    "key": "recent",
-                    "name": "Recently Added",
-                    "smart": True,
-                    "fixed": True,
-                }
-            ]
-            for album in albums:
-                if isinstance(album, PhotoAlbumFolder) or album is photos.all:
-                    continue
-                token = "album-" + hashlib.sha256(album.id.encode()).hexdigest()[:24]
-                updated[token] = album
-                rows.append(
-                    {
-                        "key": token,
-                        "name": album.fullname or album.name,
-                        "parent": album.fullname.removesuffix(album.name).rstrip("/")
-                        if album.name and album.fullname
-                        else "",
-                        "smart": isinstance(album, SmartPhotoAlbum),
-                        "dated": album._list_type in _ASSET_DATE_LIST_TYPES,
-                    }
-                )
-            self.albums = {
-                k: v for k, v in self.albums.items() if k.startswith("shared-")
-            } | updated
-            return {"rows": rows}
-        if op in ("next", "browse"):
-            total = None
-            if op == "next":
-                it = self.objects[key]
+                if album._list_type not in _ASSET_DATE_LIST_TYPES:
+                    return {"error": "Date ranges are unavailable for this album."}
+                it = album.photos_between(start, end)
             else:
-                album = copy(self.albums[key] if key else self.api.photos.all)
-                order = q.get("order")
-                if order in ("asc", "desc"):
-                    album._direction = (
-                        DirectionEnum.ASCENDING
-                        if order == "asc"
-                        else DirectionEnum.DESCENDING
-                    )
-                if q.get("start") or q.get("end"):
-                    start = date.fromisoformat(q["start"]) if q.get("start") else None
-                    end = (
-                        date.fromisoformat(q["end"]) + timedelta(days=1)
-                        if q.get("end")
-                        else None
-                    )
-                    if album._list_type not in _ASSET_DATE_LIST_TYPES:
-                        return {"error": "Date ranges are unavailable for this album."}
-                    it = album.photos_between(start, end)
-                else:
-                    it = iter(album)
-            rows = [self.photo(a) for a in islice(it, 48)]
-            if (
-                key != "recent"
-                and op != "next"
-                and not (q.get("start") or q.get("end"))
-            ):
-                try:
-                    total = len(album) or None
-                except Exception:  # noqa: BLE001 - counts are optional
-                    total = None
-            more = len(rows) == 48 and total != 48
-            return {
-                "rows": rows,
-                "total": total,
-                "more": self.remember(it) if more else "",
-            }
-        if op == "resources":
-            photo = self.objects[key]
-            return {
-                "rows": [
-                    {
-                        "key": name,
-                        "name": resource.filename,
-                        "size": resource.size,
-                        "dimensions": f"{resource.width} × {resource.height}"
-                        if resource.width and resource.height
-                        else "",
-                    }
-                    for name, resource in photo.resources.items()
-                    if resource.url and name != "original"
-                ]
-            }
-        if op == "stream":
-            for token, (stamp, gen) in list(self.streams.items()):
-                if monotonic() - stamp > 90:
-                    gen.close()
-                    del self.streams[token]
-            if len(self.streams) >= 6:
-                return {"error": "Too many downloads in progress."}
-            items = [self.objects[k] for k in q["keys"]]
-            token = secrets.token_hex(16)
-            single = len(items) == 1
-            variant = q.get("variant", "original")
-            filename = self.filename(items[0]) if single else "iCloud.zip"
-            if single and variant != "original":
-                filename = Path(
-                    items[0].resources[variant].filename.replace(chr(92), "/")
-                ).name
-            gen = self.original(items[0], variant) if single else self.archive(items)
-            self.streams[token] = (monotonic(), gen)
-            return {"key": token, "name": filename}
-        if op == "pull":
-            _, gen = self.streams.pop(key)
-            data = next(gen, b"")
-            if data:
-                self.streams[key] = (monotonic(), gen)
-            return {"data": base64.b64encode(data).decode()}
+                it = iter(album)
+        rows = [self.photo(a) for a in islice(it, 48)]
+        if key != "recent" and op != "next" and not (q.get("start") or q.get("end")):
+            try:
+                total = len(album) or None
+            except Exception:  # noqa: BLE001 - counts are optional
+                total = None
+        more = len(rows) == 48 and total != 48
+        return {
+            "rows": rows,
+            "total": total,
+            "more": self.remember(it) if more else "",
+        }
+
+    def resources(self, key):
+        photo = self.objects[key]
+        return {
+            "rows": [
+                {
+                    "key": name,
+                    "name": resource.filename,
+                    "size": resource.size,
+                    "dimensions": f"{resource.width} × {resource.height}"
+                    if resource.width and resource.height
+                    else "",
+                }
+                for name, resource in photo.resources.items()
+                if resource.url and name != "original"
+            ]
+        }
+
+    def start_download(self, q):
+        for token, (stamp, gen) in list(self.streams.items()):
+            if monotonic() - stamp > 90:
+                gen.close()
+                del self.streams[token]
+        if len(self.streams) >= 6:
+            return {"error": "Too many downloads in progress."}
+        items = [self.objects[k] for k in q["keys"]]
+        token = secrets.token_hex(16)
+        single = len(items) == 1
+        variant = q.get("variant", "original")
+        filename = self.filename(items[0]) if single else "iCloud.zip"
+        if single and variant != "original":
+            filename = Path(
+                items[0].resources[variant].filename.replace(chr(92), "/")
+            ).name
+        gen = self.original(items[0], variant) if single else self.archive(items)
+        self.streams[token] = (monotonic(), gen)
+        return {"key": token, "name": filename}
+
+    def read_download(self, key):
+        _, gen = self.streams.pop(key)
+        data = next(gen, b"")
+        if data:
+            self.streams[key] = (monotonic(), gen)
+        return {"data": base64.b64encode(data).decode()}
+
+    def preview(self, op, key):
         if op == "chunk":
             data = self.transfers.pop(key)
         elif op in ("thumb", "preview", "poster", "play", "full"):

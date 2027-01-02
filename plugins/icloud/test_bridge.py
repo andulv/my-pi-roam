@@ -50,6 +50,37 @@ with tempfile.TemporaryDirectory() as folder:
         download=lambda v: b"t" if v == "thumb" else b"x" * (CHUNK + 1),
     )
     mock.photos = NS(all=[photo] * 49)
+    mock.photos.albums = []
+    mock.photos._get_root_library = lambda: NS(recently_added=lambda: [photo])
+    mock.photos.libraries = {}
+    assert c.request({"op": "albums"})["rows"][0]["key"] == "recent"
+    assert len(c.request({"op": "browse", "key": "recent"})["rows"]) == 1
+    assert not c.request({"op": "shared"})["rows"]
+    mock.account = NS(
+        storage=NS(
+            usage=NS(total_storage_in_bytes=100, used_storage_in_bytes=60),
+            usages_by_media={},
+        ),
+        devices=[],
+        family=[],
+    )
+    assert c.request({"op": "storage"})["used"] == 60
+    mock.notes = NS(folders=lambda: [], recents=lambda limit: [])
+    mock.reminders = NS(lists=lambda: [])
+    mock.invites = NS(events=lambda: [])
+    mock.hidemyemail = []
+    mock.calendar = NS(get_events=lambda *args, **kwargs: [])
+    for op in (
+        "notes",
+        "folder",
+        "reminders",
+        "aliases",
+        "invites",
+        "calendar",
+        "family",
+        "devices",
+    ):
+        assert "entries" in c.request({"op": op})
     result = c.request({"op": "browse"})
     assert (
         len(result["rows"]) == 48
@@ -59,7 +90,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert len(c.request({"op": "next", "key": result["more"]})["rows"]) == 1
     k = result["rows"][0]["key"]
     mock.photos.private_client = NS(
-        _client=NS(download_asset_stream=lambda url, chunk_size: iter([b"x" * (CHUNK + 1)]))
+        _client=NS(
+            download_asset_stream=lambda url, chunk_size: iter([b"x" * (CHUNK + 1)])
+        )
     )
     first = c.request({"op": "full", "key": k})
     assert first["chunk"]
@@ -98,4 +131,4 @@ with tempfile.TemporaryDirectory() as folder:
     c.client = lambda *args: api
     assert c.request({"op": "status"})["state"] == "ready"
     assert c.request({"op": "disconnect"})["state"] == "login" and not root.exists()
-    print("Mock session, Drive, Photos, downloads and disconnect OK")
+    print("Mock session, services, Drive, Photos, downloads and disconnect OK")
