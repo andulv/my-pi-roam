@@ -1,5 +1,9 @@
 # Contacts changes
 
+## Unreleased
+
+- Set up remote books in New only. Existing books can renew credentials or convert to local. Retired the old setup screen, database upgrades and preset-specific CardDAV identifiers.
+
 ## [0.6.1]
 
 - Restore the four descriptive source choices in **New → Address book**, with a checkmark on the selected row. Sign-in and CardDAV setup stay in the same dialog.

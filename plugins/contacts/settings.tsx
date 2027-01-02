@@ -9,14 +9,12 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useLinks,
-	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
 import { useEffect, useState } from "react";
 import s from "./contacts.module.css";
 import { type AccountStatus, Book, type Cloud, Contacts, type Page } from "./contract.ts";
-import { type DavAction, DavForm, UpdatePassword } from "./dav-form.tsx";
-import { messages } from "./messages.ts";
+import { type DavAction, UpdatePassword } from "./dav-form.tsx";
 
 export function providerName({ provider }: Pick<AccountStatus, "provider">) {
 	return { local: "", google: "Google Contacts", outlook: "Outlook", carddav: "CardDAV" }[provider];
@@ -127,45 +125,14 @@ export function Settings({
 	);
 }
 
-// Only a book made with an earlier version can still need a sign-in after creation.
-export function Setup({
-	problem,
-	inline,
-	label,
-	...props
-}: ConnectProps & { problem: string; inline?: boolean; label?: string }) {
-	const { t } = useMessages(messages);
-	const { held, busy, page } = props;
-	if (!page.setup) return null;
-	return (
-		<section className={inline ? `${s.shell} ${s.inline}` : s.shell} aria-label="Set up address book">
-			<div className={s.settings}>
-				<h2>Connect {providerName({ provider: page.setup })}</h2>
-				{label && <small>{label}</small>}
-				{held.can.manage ? (
-					<section>
-						<p>{t("sharing")}</p>
-						<Connection {...props} />
-						{problem ? <ErrorLine text={problem} /> : busy && <output>Working…</output>}
-					</section>
-				) : (
-					<p>An administrator needs to finish setting up this address book.</p>
-				)}
-			</div>
-		</section>
-	);
-}
-
 function Connection({ held, thing, page, finish, busy, dav, clear }: ConnectProps) {
 	const { manage } = held.can;
-	const provider = page.setup || page.provider;
+	const { provider } = page;
 	if (!manage || provider === "local") return null;
 	return (
 		<fieldset disabled={busy}>
-			{page.provider === "carddav" ? (
+			{provider === "carddav" ? (
 				<UpdatePassword {...dav} manage={manage} source={page.source} />
-			) : provider === "carddav" ? (
-				<DavForm {...dav} manage={manage} source={page.source} />
 			) : (
 				<CloudSignIn auth={manage} email={page.email} {...{ thing, provider, finish, clear }} />
 			)}
@@ -287,14 +254,14 @@ export function CloudSignIn({
 
 // + New in workspace Settings lands on the Settings face rather than opening the main view.
 // Read only the account summary here, never a page of contacts.
-export function AccountSettings({ held, thing, workspace, readOnly }: Face) {
+export function AccountSettings({ held, thing, workspace }: Face) {
 	const links = useLinks();
-	const { read, manage } = held.can;
-	const { run, pending, overlap } = useAction(held);
+	const { read } = held.can;
+	const { overlap } = useAction(held);
 	const [page, setPage] = useState<AccountStatus>();
 	const [problem, fail] = useState("");
 	const revision = held.data.revision;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Other holders can finish setup or convert to local.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Other holders can convert to local.
 	useEffect(() => {
 		if (!read) return;
 		let live = true;
@@ -310,39 +277,15 @@ export function AccountSettings({ held, thing, workspace, readOnly }: Face) {
 	if (!read) return null;
 	if (!page) return problem ? <ErrorLine text={problem} /> : <RowNote>Loading…</RowNote>;
 	const open = () => links.open({ kind: "thing", workspace, thing }, { kind: "view", view: Contacts });
-	if (!page.setup)
-		return (
-			<RowList>
-				<ChoiceRow
-					Icon={undefined}
-					data={{ "data-open-contacts": "" }}
-					name="Open address book"
-					description={accountLabel(page)}
-					onChoose={open}
-				/>
-			</RowList>
-		);
-	if (readOnly || !manage) return <RowNote>An administrator needs to finish setting up this address book.</RowNote>;
-	const { source } = page;
-	async function complete(attempt: AttemptId) {
-		if (!manage) return;
-		fail("");
-
-		const result = await run((ctx) => manage.finishSignIn({ source, attempt }, ctx));
-		if (result.kind === "busy") return;
-		if (result.kind === "failed") return fail(result.error);
-		if (result.value.error) return fail(result.value.error);
-		open();
-	}
 	return (
-		<Setup
-			key={source}
-			inline
-			{...{ held, thing, page, problem }}
-			busy={pending}
-			clear={() => fail("")}
-			dav={{ run, done: open }}
-			finish={complete}
-		/>
+		<RowList>
+			<ChoiceRow
+				Icon={undefined}
+				data={{ "data-open-contacts": "" }}
+				name="Open address book"
+				description={accountLabel(page)}
+				onChoose={open}
+			/>
+		</RowList>
 	);
 }

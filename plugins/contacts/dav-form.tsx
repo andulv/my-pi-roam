@@ -67,11 +67,9 @@ function reveal(node: HTMLElement | null) {
 	node?.scrollIntoView({ block: "nearest" });
 }
 
-export function DavForm(props: Existing | New) {
-	const { run } = props;
-	const making = "draft" in props;
-	const blocked = making && props.blocked;
-	const { overlap } = useAction(making ? props.draft : undefined);
+export function DavForm(props: New) {
+	const { run, blocked } = props;
+	const { overlap } = useAction(props.draft);
 	const staged = useRef<AttemptId | undefined>(undefined);
 	const [preset, choose] = useState<Preset | "">("");
 	const [server, setAddress] = useState("");
@@ -83,7 +81,7 @@ export function DavForm(props: Existing | New) {
 	function forget() {
 		const attempt = staged.current;
 		staged.current = undefined;
-		if (making && attempt) void overlap((ctx) => props.draft.forget({ attempt }, ctx));
+		if (attempt) void overlap((ctx) => props.draft.forget({ attempt }, ctx));
 	}
 	// Closing the sheet or switching source abandons the test. Once Make owns it, leave it to the server.
 	const abandon = useEffectEvent(() => {
@@ -93,7 +91,7 @@ export function DavForm(props: Existing | New) {
 
 	function reset() {
 		forget();
-		if (making) props.picked();
+		props.picked();
 		list([]);
 		select("");
 		fail("");
@@ -109,7 +107,7 @@ export function DavForm(props: Existing | New) {
 	function pick(book: string) {
 		select(book);
 		const attempt = staged.current;
-		if (making) props.picked(attempt && book ? { attempt, book } : undefined);
+		props.picked(attempt && book ? { attempt, book } : undefined);
 	}
 	return (
 		<form
@@ -118,42 +116,18 @@ export function DavForm(props: Existing | New) {
 			autoComplete="off"
 			onSubmit={async (e) => {
 				e.preventDefault();
-				if (making && books.length) return;
+				if (books.length) return;
 				const inputs = e.currentTarget.elements;
 				const user = (inputs.namedItem("user") as HTMLInputElement).value.trim();
 				const field = inputs.namedItem("password") as HTMLInputElement;
 				const login = { user, password: field.value, dav: { server: presetUrl(preset, server) } };
 				fail("");
-				if (!making && books.length) {
-					if (!book) return;
-					field.value = "";
-					const result = await run((ctx) =>
-						props.manage.connectCardDav({ ...login, source: props.source, book: book.id }, ctx),
-					);
-					if (result.kind === "busy") return;
-					reset();
-					if (result.kind === "done" && !result.value.error) return props.done();
-					fail(result.kind === "done" ? result.value.error : "Could not connect the address book.");
-					return;
-				}
-				// A draft retains only the opaque attempt. Existing books use the masked field again to save.
-				const result = await run<{ books: DavBook[]; error: string; attempt?: AttemptId }>((ctx) =>
-					making
-						? props.draft.testCardDav(login, ctx)
-						: props.manage.testCardDav({ ...login, source: props.source }, ctx),
-				);
+				field.value = "";
+				const result = await run((ctx) => props.draft.testCardDav(login, ctx));
 				if (result.kind === "busy") return;
-				if (making) {
-					field.value = "";
-					staged.current = result.kind === "done" ? result.value.attempt : undefined;
-				}
+				staged.current = result.kind === "done" ? result.value.attempt : undefined;
 				if (!field.isConnected) return forget();
-				if (
-					result.kind === "done" &&
-					!result.value.error &&
-					result.value.books.length &&
-					(!making || staged.current)
-				) {
+				if (result.kind === "done" && !result.value.error && result.value.books.length && staged.current) {
 					const found = result.value.books;
 					list(found);
 					pick(found.length === 1 ? found[0]!.id : "");
@@ -227,7 +201,7 @@ export function DavForm(props: Existing | New) {
 						onChange={reset}
 					/>
 				</label>
-				<Password tested={making && !!books.length} reset={reset} />
+				<Password tested={!!books.length} reset={reset} />
 			</div>
 			{!preset && !books.length && <small>Use an app password if required.</small>}
 			{!!books.length && (
@@ -266,9 +240,9 @@ export function DavForm(props: Existing | New) {
 					{problem} Enter the password again to retry.
 				</div>
 			)}
-			{(!making || !books.length) && (
-				<button ref={making ? reveal : undefined} type="submit" disabled={!!books.length && !book}>
-					{books.length ? "Connect and sync" : making && props.testing ? "Testing…" : "Test connection"}
+			{!books.length && (
+				<button ref={reveal} type="submit">
+					{props.testing ? "Testing…" : "Test connection"}
 				</button>
 			)}
 		</form>

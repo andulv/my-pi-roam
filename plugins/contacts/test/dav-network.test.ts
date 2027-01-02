@@ -1,19 +1,12 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import type { DavTarget } from "../contract.ts";
-import { Directory } from "../database.ts";
 import { dav } from "../dav.ts";
 import { davAgent, publicAddress, targetFor } from "../dav-network.ts";
 import { presets, presetUrl } from "../dav-presets.ts";
 import { fixture, login } from "./dav-fixture.ts";
 
 const api = (endpoint: DavTarget) => dav(login.user, Buffer.from(login.password), endpoint);
-const domeneshop = { server: presets.domeneshop.server };
 const custom: DavTarget = { server: "https://dav.example.org:8443/card/" };
 it("accepts only HTTPS discovery URLs; Nextcloud is just a URL template", () => {
 	for (const server of [
@@ -144,46 +137,6 @@ for (const server of [
 		assert.equal((await client.snapshot(book!.id, [])).entries.length, 1);
 	});
 }
-it("keeps the original v3 Domeneshop collection, secret reference, source and pending setup", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "dav-v3-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
-	const { config } = fixture(t);
-	const discovered = (await api(domeneshop).discover())[0]!;
-	const id = createHash("sha256")
-		.update(JSON.stringify([login.user, new URL(config.principal, domeneshop.server).href, discovered.url]))
-		.digest("hex");
-	const book = { ...discovered, id };
-	for (const pending of [false, true]) {
-		const file = join(root, `${pending}.sqlite`);
-		const initial = new Directory(file);
-		const { source } = initial.info();
-		initial.close();
-		const raw = new DatabaseSync(file);
-		raw.exec(
-			`ALTER TABLE info DROP COLUMN setup;ALTER TABLE info ADD COLUMN setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook','domeneshop'));PRAGMA user_version=3;`,
-		);
-		raw.prepare("UPDATE info SET account=?,setup=?").run(
-			pending ? null : JSON.stringify({ provider: "domeneshop", email: login.user, token: "vault-ref", book }),
-			pending ? "domeneshop" : "",
-		);
-		raw.close();
-		const db = new Directory(file);
-		try {
-			const result = db.info(source);
-			if (pending) assert.equal(result.setup, "carddav");
-			else {
-				const account = result.account;
-				assert.ok(account?.provider === "carddav");
-				assert.deepEqual(db.status().dav, domeneshop);
-				assert.equal(account.token, "vault-ref");
-				assert.equal((await api(account.dav).discover(account))[0]?.id, id);
-			}
-		} finally {
-			db.close();
-		}
-	}
-});
-
 it("tries the standard discovery path for a bare server root and never retries failed authentication", async (t) => {
 	const { config, calls } = fixture(t);
 	config.origin = "https://contacts.example.org";
@@ -196,37 +149,4 @@ it("tries the standard discovery path for a bare server root and never retries f
 	config.password = "rotated";
 	await assert.rejects(client.discover(), /rejected/);
 	assert.equal(calls.length, 1);
-});
-
-it("recognizes existing v4 books without requiring the old preset during refresh or reconnect", async (t) => {
-	const { config } = fixture(t);
-	config.origin = new URL(custom.server).origin;
-	config.base = "/card/";
-	for (const preset of ["nextcloud", "custom"] as const) {
-		const client = api(custom);
-		const book = (await client.discover())[0]!;
-		const id = createHash("sha256")
-			.update(
-				JSON.stringify([
-					login.user,
-					new URL(config.principal, custom.server).href,
-					book.url,
-					preset,
-					custom.server,
-				]),
-			)
-			.digest("hex");
-		const account = {
-			provider: "carddav" as const,
-			email: login.user,
-			token: "vault-ref",
-			book: { ...book, id, cursor: "" },
-			dav: { ...custom, preset },
-		};
-		const [found] = await client.discover(account);
-		assert.equal(found?.id, id);
-		const refreshed = await client.snapshot(id, [], account);
-		assert.equal(refreshed.entries.length, 2);
-		assert.equal(refreshed.book.id, id);
-	}
 });

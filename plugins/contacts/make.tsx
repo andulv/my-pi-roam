@@ -31,8 +31,7 @@ const choices = [
 export function Make({ workspace, onState, blocked, prefill }: MakeProps<Input>) {
 	const { t } = useMessages(messages);
 	// A prefill can suggest a source, never a sign-in or a tested connection.
-	const initial = prefill?.provider;
-	const [provider, pick] = useState<Provider>(initial === "domeneshop" ? "carddav" : (initial ?? "local"));
+	const [provider, pick] = useState<Provider>(prefill?.provider ?? "local");
 	const [input, stage] = useState<Input>();
 	const drafting = useHeld(BookDraft, provider === "local" ? undefined : { workspace }, []);
 	const draft = drafting.kind === "ready" ? drafting.held.plain : undefined;

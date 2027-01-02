@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { checkValue, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { Account } from "./auth.ts";
-import { type Connected, type Page, pageSize, type Query } from "./contract.ts";
-import { presets } from "./dav-presets.ts";
+import { type Page, pageSize, type Query } from "./contract.ts";
 import { BookError, Card, Conflict, display, fold } from "./model.ts";
 import type { Remote } from "./providers.ts";
 import { encode, parseCards } from "./vcard.ts";
@@ -16,10 +15,10 @@ function directory(base: string, thing: string) {
 export function destroy(base: string, thing: string) {
 	rmSync(directory(base, thing), { force: true, recursive: true });
 }
-export function open(base: string, thing: string) {
+export function open(base: string, thing: string, creating?: Account["provider"]) {
 	const root = directory(base, thing);
 	mkdirSync(root, { mode: 0o700, recursive: true });
-	return new Directory(join(root, "contacts.sqlite"));
+	return new Directory(join(root, "contacts.sqlite"), creating);
 }
 function readCard(row: Record<string, unknown>): Card {
 	return JSON.parse(String(row.card));
@@ -27,15 +26,15 @@ function readCard(row: Record<string, unknown>): Card {
 const stale = () => new Conflict("This contact changed. Cancel and reopen it before editing.");
 export class Directory {
 	private db: DatabaseSync;
-	private fresh = false;
-	constructor(path: string) {
+	private creating?: Account["provider"];
+	constructor(path: string, creating?: Account["provider"]) {
 		const db = new DatabaseSync(path);
 		this.db = db;
 		try {
 			db.exec("PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON");
 			const version = db.prepare("PRAGMA user_version").get()?.user_version;
 			if (!version) {
-				this.fresh = true;
+				this.creating = creating;
 				db.exec(`BEGIN;
  CREATE TABLE info (key INTEGER PRIMARY KEY CHECK(key=1),source TEXT NOT NULL, account TEXT,synced TEXT NOT NULL);
  CREATE TABLE people (id TEXT PRIMARY KEY,card TEXT NOT NULL,remote TEXT UNIQUE, version TEXT, search TEXT NOT NULL, givenName TEXT NOT NULL, familyName TEXT NOT NULL, company TEXT NOT NULL);
@@ -44,27 +43,11 @@ export class Directory {
  CREATE INDEX byCompany ON people(company,givenName,id);
  CREATE TABLE emails (id TEXT REFERENCES people(id) ON DELETE CASCADE, address TEXT NOT NULL, PRIMARY KEY(address,id));
  CREATE INDEX byPerson ON emails(id);
- PRAGMA user_version=1;`);
+ PRAGMA user_version=4;`);
 				db.prepare("INSERT INTO info VALUES (1,?,NULL,'')").run(uuidv7());
 				db.exec("COMMIT");
-			}
-			// Old databases, even empty ones, have already completed setup.
-			if (!version || version === 1) {
-				db.exec(
-					`BEGIN; ALTER TABLE info ADD COLUMN setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook')); PRAGMA user_version=2; COMMIT;`,
-				);
-			}
-			if (!version || version === 1 || version === 2 || version === 3) {
-				db.exec(`BEGIN;
- ALTER TABLE info RENAME COLUMN setup TO initial;
- ALTER TABLE info ADD COLUMN setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook','carddav'));
- UPDATE info SET setup=CASE initial WHEN 'domeneshop' THEN 'carddav' ELSE initial END;
- ALTER TABLE info DROP COLUMN initial;`);
-				db.prepare(
-					`UPDATE info SET account=json_set(account,'$.provider','carddav','$.dav',json(?)) WHERE json_extract(account,'$.provider')='domeneshop'`,
-				).run(JSON.stringify({ preset: "domeneshop", server: presets.domeneshop.server }));
-				db.exec("PRAGMA user_version=4; COMMIT;");
 			} else if (version !== 4) throw new BookError("Unsupported address book database version.");
+			else if (creating) throw new BookError("Cannot configure an existing address book.");
 		} catch (e) {
 			db.close();
 			throw e;
@@ -84,15 +67,6 @@ export class Directory {
 			throw e;
 		}
 	}
-	prepare(provider: Connected) {
-		if (!this.fresh || this.count()) throw new BookError("Cannot configure an existing address book.");
-		this.db.prepare("UPDATE info SET setup=?").run(provider);
-		this.fresh = false;
-	}
-	private requireReady() {
-		if (this.info().setup) throw new BookError("Finish account setup before adding data.");
-		this.fresh = false;
-	}
 	info(expected?: string) {
 		const row = this.db.prepare("SELECT * FROM info").get();
 		if (!row) throw new BookError("Missing address book information.");
@@ -101,7 +75,6 @@ export class Directory {
 			throw new BookError("The address book account changed. Reopen it and try again.");
 		return {
 			source,
-			setup: row.setup as Connected | "",
 			account: (row.account ? JSON.parse(String(row.account)) : null) as Account | null,
 			synced: String(row.synced),
 		};
@@ -109,20 +82,11 @@ export class Directory {
 	count() {
 		return Number(this.db.prepare("SELECT count(*) AS n FROM people").get()?.n);
 	}
-	mayConnect(provider?: Connected) {
-		const info = this.info();
-		const chosen = info.account?.provider ?? info.setup;
-		if (!chosen) throw new BookError("A local address book cannot be connected.");
-		if (provider !== undefined && provider !== chosen)
-			throw new BookError("Use another address book for a different provider.");
-		return info;
-	}
 	status() {
-		const { source, account, setup } = this.info();
+		const { source, account } = this.info();
 		const dav = account?.provider === "carddav" ? account.book : null;
 		return {
 			source,
-			setup,
 			provider: account?.provider ?? ("local" as const),
 			email: account?.email ?? "",
 			bookName: dav?.name ?? "",
@@ -249,7 +213,6 @@ export class Directory {
 				this.db.prepare("INSERT OR IGNORE INTO emails VALUES (?,?)").run(card.id, email.trim().toLowerCase());
 	}
 	save(card: Card, remote: Remote | null) {
-		this.requireReady();
 		const id = card.id || uuidv7();
 		this.write(() => {
 			if (card.id) this.current(card.id, card.revision);
@@ -275,7 +238,9 @@ export class Directory {
 	// Replace only after a complete fetch. Stable remote IDs retain local metadata; removed records disappear.
 	replace(account: Account, entries: Remote[]) {
 		this.write(() => {
-			const old = this.mayConnect(account.provider);
+			const provider = this.info().account?.provider ?? this.creating;
+			if (!provider) throw new BookError("A local address book cannot be connected.");
+			if (provider !== account.provider) throw new BookError("Use another address book for a different provider.");
 			this.db.exec("CREATE TEMP TABLE incoming (remote TEXT PRIMARY KEY)");
 			const seen = this.db.prepare("INSERT INTO incoming VALUES (?)");
 			const existing = this.db.prepare("SELECT card,version FROM people WHERE remote=?");
@@ -302,10 +267,9 @@ export class Directory {
 				this.put(card, item);
 			}
 			this.db.exec("DELETE FROM people WHERE remote NOT IN (SELECT remote FROM incoming); DROP TABLE incoming");
-			this.db
-				.prepare("UPDATE info SET setup='',source=?,account=?,synced=?")
-				.run(old.account ? old.source : uuidv7(), JSON.stringify(account), new Date().toISOString());
+			this.db.prepare("UPDATE info SET account=?,synced=?").run(JSON.stringify(account), new Date().toISOString());
 		});
+		this.creating = undefined;
 	}
 	convertLocal() {
 		this.write(() => {
@@ -313,11 +277,10 @@ export class Directory {
 			this.db.function("uuidv7", () => uuidv7());
 			this.db.exec(`UPDATE people SET remote=NULL, version=NULL,
  card=json_set(json_remove(card,'$.readOnly'),'$.revision',uuidv7())`);
-			this.db.prepare("UPDATE info SET source=?,account=NULL,synced='',setup=''").run(uuidv7());
+			this.db.prepare("UPDATE info SET source=?,account=NULL,synced=''").run(uuidv7());
 		});
 	}
 	importCards(content: string) {
-		this.requireReady();
 		if (this.info().account) throw new BookError("Import into a local address book only.");
 		const contacts = parseCards(content);
 		this.write(() => {

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { kindServer } from "@earendil-works/pi-roam/v1/testing";
 import { Book, type Query } from "../contract.ts";
-import { open } from "../database.ts";
 import { blank } from "../model.ts";
 import { contactsPlugin } from "../plugin.ts";
 import { serverAt } from "../server.ts";
@@ -25,30 +24,6 @@ it("separates books, supports local CRUD without registration plugins and enforc
 	try {
 		const ann = await k.person("Ann");
 		const person = { kind: "person" as const, person: ann.person };
-		const pending = await k.thingIn(k.pi, "Work");
-		const legacy = open(path, pending);
-		legacy.prepare("outlook");
-		legacy.close();
-		await k.role(k.pi, pending, person, "editor");
-		await k.holding(ann, k.pi, pending, async (ref, ctx) => {
-			const { source, setup } = await ref.list!(all, ctx);
-			assert.equal(setup, "outlook");
-			assert.equal(ref.chooseLocal, undefined);
-			assert.equal(ref.convertLocal, undefined);
-			assert.equal(ref.testDav, undefined);
-			assert.equal(ref.connectDav, undefined);
-			assert.equal(ref.testCardDav, undefined);
-			assert.equal(ref.connectCardDav, undefined);
-			assert.match((await ref.importCards!({ source, content: "invalid" }, ctx)).error, /setup/);
-		});
-		await k.role(k.pi, pending, person, "admin");
-		await k.holding(ann, k.pi, pending, async (ref, ctx) => {
-			const { source } = await ref.list!(all, ctx);
-			assert.ok((await ref.chooseLocal!({ source }, ctx)).error);
-			assert.ok((await ref.convertLocal!({ source }, ctx)).error);
-			assert.match((await ref.testDav!({ source, user: "nobody", password: "mock" }, ctx)).error, /provider/);
-			assert.equal((await ref.list!(all, ctx)).setup, "outlook");
-		});
 		const id = await k.thingIn(k.pi),
 			second = await k.thingIn(k.pi);
 		await k.role(k.pi, id, person, "admin");
@@ -56,7 +31,6 @@ it("separates books, supports local CRUD without registration plugins and enforc
 			const { source, total } = await ref.list!(all, ctx);
 			assert.equal(total, 0);
 			assert.ok((await ref.convertLocal!({ source }, ctx)).error);
-			assert.match((await ref.testDav!({ source, user: "nobody", password: "mock" }, ctx)).error, /local/);
 			await assert.rejects(ref.startSignIn!({ provider: "google", registration: "", email: "" }, ctx));
 			const { choices, error } = await ref.registrations!({}, ctx);
 			assert.deepEqual(choices, []);
@@ -79,13 +53,15 @@ it("separates books, supports local CRUD without registration plugins and enforc
 		await k.role(k.pi, id, person, "viewer");
 		await k.holding(ann, k.pi, id, async (ref, ctx) => {
 			assert.equal(ref.save, undefined);
-			assert.equal(ref.disconnect, undefined);
+			assert.equal(ref.convertLocal, undefined);
 			assert.equal(ref.registrations, undefined);
 			assert.equal((await ref.list!(all, ctx)).total, 1);
 		});
 		await k.role(k.pi, id, person, "editor");
 		await k.holding(ann, k.pi, id, async (ref, ctx) => {
 			assert.equal(ref.refresh, undefined);
+			assert.equal(ref.convertLocal, undefined);
+			assert.equal(ref.updatePassword, undefined);
 			assert.equal(ref.startSignIn, undefined);
 			const { cards, source } = await ref.list!(all, ctx);
 			const prev = cards[0];

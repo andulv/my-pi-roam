@@ -62,7 +62,6 @@ it("vCard import/export roundtrips text, multiple numbers, folded lines, categor
 	assert.equal(db.list({ ...all, filter: "group", group: "Work" }).matches, 1);
 	assert.equal(db.list({ ...all, query: "andre GARCIA 202555" }).matches, 1);
 	assert.equal(db.list({ ...all, query: "' or 1=1 --" }).matches, 0);
-	assert.throws(() => db.mayConnect());
 	assert.throws(() => db.convertLocal());
 	db.remove(cards[0]!.id, cards[0]!.revision);
 	assert.equal(db.list({ ...all, filter: "duplicates" }).matches, 0);
@@ -81,22 +80,14 @@ it("finds a newly saved contact by ID beyond page one and clamps the page after 
 it("never connects an empty local book", (t) => {
 	const db = new Directory(":memory:");
 	t.after(() => db.close());
-	assert.throws(() => db.mayConnect(), /local/);
-	assert.throws(() => db.mayConnect("outlook"), /local/);
 	assert.throws(() => db.replace(outlook, []), /local/);
 	assert.throws(() => db.convertLocal(), /not connected/);
-	const id = db.save(sample(), null);
-	db.remove(id, db.list(all).cards[0]!.revision);
-	assert.throws(() => db.prepare("outlook"));
 });
 it("keeps local annotations and rolls back incomplete refreshes", (t) => {
-	const db = new Directory(":memory:");
+	const db = new Directory(":memory:", "outlook");
 	t.after(() => db.close());
-	db.prepare("outlook");
-	const info = db.info();
 	const entry = { id: "provider-id", version: "1", fields: sample().fields };
 	db.replace(outlook, [entry, { ...entry, id: "remove-me" }]);
-	assert.throws(() => db.info(info.source), /changed/);
 	const { source, cards } = db.list(all);
 	const card = cards[0]!;
 	db.save({ ...card, favorite: true, groups: ["Saved"] }, entry);
@@ -121,8 +112,7 @@ it("converts the cached book in place, dropping remote state and invalidating st
 	const root = await mkdtemp(join(tmpdir(), "convert-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const path = join(root, "book.sqlite");
-	const db = new Directory(path);
-	db.prepare("carddav");
+	const db = new Directory(path, "carddav");
 	const account: Account = {
 		provider: "carddav",
 		dav: { server: "https://dav.example.org/" },
@@ -145,7 +135,7 @@ it("converts the cached book in place, dropping remote state and invalidating st
 	const page = local.list(all);
 	assert.equal(page.provider, "local");
 	assert.equal(page.readOnly, false);
-	assert.deepEqual(local.info(), { source: page.source, setup: "", account: null, synced: "" });
+	assert.deepEqual(local.info(), { source: page.source, account: null, synced: "" });
 	assert.throws(() => local.info(source), /changed/);
 	assert.throws(() => local.replace(account, []), /local/);
 	assert.throws(() => local.convertLocal(), /not connected/);
@@ -168,78 +158,4 @@ it("never makes non-web protocols or embedded credentials clickable", () => {
 	])
 		assert.equal(webLink(url), undefined);
 	assert.equal(webLink("example.org"), "https://example.org/");
-});
-
-it("keeps v1 data local and remembers unfinished setup across restarts", async (t) => {
-	const base = await mkdtemp(join(tmpdir(), "setup-"));
-	t.after(() => rm(base, { recursive: true, force: true }));
-	const path = join(base, "existing.sqlite");
-	const first = new Directory(path);
-	first.save(sample(), null);
-	const { source } = first.info();
-	first.close();
-	const old = new DatabaseSync(path);
-	old.exec("ALTER TABLE info DROP COLUMN setup; PRAGMA user_version=1");
-	old.close();
-	const current = new Directory(path);
-	try {
-		assert.equal(current.info(source).setup, "");
-		assert.equal(current.list(all).total, 1);
-		assert.throws(() => current.prepare("google"));
-	} finally {
-		current.close();
-	}
-	const pending = open(base, "new");
-	pending.prepare("google");
-	assert.throws(() => pending.prepare("carddav"));
-	pending.close();
-	const resumed = open(base, "new");
-	try {
-		assert.equal(resumed.status().provider, "local");
-		assert.equal(resumed.status().setup, "google");
-		assert.throws(() => resumed.save(sample(), null), /setup/);
-		assert.throws(() => resumed.convertLocal(), /not connected/);
-		assert.throws(() => resumed.prepare("outlook"));
-		assert.throws(() => resumed.mayConnect("outlook"), /provider/);
-		assert.throws(() => resumed.replace(outlook, []), /provider/);
-		resumed.mayConnect();
-		resumed.mayConnect("google");
-	} finally {
-		resumed.close();
-	}
-});
-
-it("upgrades v2 setup constraints without changing the source or pending provider", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "dav-v2-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
-	const path = join(root, "db.sqlite");
-	const initial = new Directory(path);
-	const { source } = initial.info();
-	initial.close();
-	const raw = new DatabaseSync(path);
-	raw.exec(`ALTER TABLE info DROP COLUMN setup;
- ALTER TABLE info ADD COLUMN setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook'));
- UPDATE info SET setup='outlook'; PRAGMA user_version=2;`);
-	raw.close();
-	const db = new Directory(path);
-	try {
-		assert.equal(db.info(source).setup, "outlook");
-		assert.throws(() => db.prepare("carddav"));
-		db.replace(outlook, []);
-	} finally {
-		db.close();
-	}
-	const resumed = new Directory(path);
-	try {
-		assert.equal(resumed.status().setup, "");
-		assert.equal(resumed.status().provider, "outlook");
-		resumed.mayConnect("outlook");
-		assert.throws(() => resumed.mayConnect("google"), /provider/);
-		assert.throws(() => resumed.replace({ ...outlook, provider: "google" } as Account, []), /provider/);
-		resumed.convertLocal();
-		assert.throws(() => resumed.prepare("outlook"));
-		assert.throws(() => resumed.mayConnect("outlook"), /local/);
-	} finally {
-		resumed.close();
-	}
 });

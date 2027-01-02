@@ -25,19 +25,9 @@ import {
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type Account, type CloudLogin, connection, flow, providers, serveAuth } from "./auth.ts";
-import {
-	type AccountStatus,
-	Book,
-	BookDraft,
-	BookInput,
-	type DavLogin,
-	draftThing,
-	type LegacyTarget,
-	type Page,
-} from "./contract.ts";
+import { type AccountStatus, Book, BookDraft, BookInput, type DavLogin, draftThing } from "./contract.ts";
 import { type Directory, destroy, open } from "./database.ts";
 import { type DavAccount, dav } from "./dav.ts";
-import { presets, presetUrl } from "./dav-presets.ts";
 import { messages } from "./messages.ts";
 import { BookError, Conflict, check } from "./model.ts";
 import { contactsPlugin } from "./plugin.ts";
@@ -45,7 +35,7 @@ import { provider } from "./providers.ts";
 
 type Context = Ctx<PiRoamPrincipal>;
 const Updates = contactsPlugin.local("updates", {
-	version: 5,
+	version: 6,
 	params: { thing: ThingId },
 	members: {
 		prepare: method(obj({ input: BookInput, person: PersonId, workspace: WorkspaceId })),
@@ -59,53 +49,13 @@ function problem(e: unknown) {
 		? e.message
 		: "Could not complete this change. Refresh the address book before retrying.";
 }
-// Older readers cannot represent the new account type. Never pretend a DAV book is local.
-function legacy({ source, provider, email, total, setup }: AccountStatus) {
-	if (provider === "carddav" || setup === "carddav")
-		throw invalid("args", "Reload Contacts to open this CardDAV address book.");
-	return { source, provider, email, total, setup };
-}
-function legacyPage(page: Page) {
-	const { synced, matches, offset, groups, cards } = page;
-	return {
-		...legacy(page),
-		synced,
-		matches,
-		offset,
-		groups,
-		cards: cards.map(({ readOnly: _ignored, ...card }) => card),
-	};
-}
-function legacyDav<T extends AccountStatus>({ dav, provider, setup, ...rest }: T) {
-	if (provider === "carddav" && dav?.server !== presets.domeneshop.server)
-		throw invalid("args", "Reload Contacts to open this CardDAV address book.");
-	return {
-		...rest,
-		provider: provider === "carddav" ? ("domeneshop" as const) : provider,
-		setup: setup === "carddav" ? ("domeneshop" as const) : setup,
-	};
-}
-// Adapt the v4 preset-based connection form at the contract boundary only.
-function oldLogin<T extends { dav: LegacyTarget }>({ dav, ...input }: T) {
-	const { preset, server } = dav;
-	const url = preset === "custom" ? server : presetUrl(preset, presets[preset].server || server);
-	return { ...input, dav: { server: url } };
-}
-function oldStatus<T extends AccountStatus>({ dav, ...status }: T) {
-	return { ...status, ...(dav && { dav: { server: dav.server, preset: "custom" as const } }) };
-}
-const domeneshop = { server: presets.domeneshop.server };
-const oldSave = {
-	result: ({ error, id, count }: { error: string; id: string; count: number }) => ({ error, id, count }),
-};
 const ok = { error: "", id: "", count: 0 };
 
-type Login = Omit<DavLogin, "source">;
-type Tested = { login: Login; workspace: WorkspaceId; ids: string[] };
-async function discover({ user, password, dav: target }: Login, ctx: Context, old?: DavAccount) {
+type Tested = { login: DavLogin; workspace: WorkspaceId; ids: string[] };
+async function discover({ user, password, dav: target }: DavLogin, ctx: Context) {
 	const value = Buffer.from(password);
 	try {
-		const found = await dav(user, value, target, ctx.abortSignal).discover(old);
+		const found = await dav(user, value, target, ctx.abortSignal).discover();
 		return found.map(({ id, name, readOnly }) => ({ id, name, readOnly }));
 	} finally {
 		value.fill(0);
@@ -114,7 +64,7 @@ async function discover({ user, password, dav: target }: Login, ctx: Context, ol
 async function saveDav(
 	db: Directory,
 	thing: ThingId,
-	{ user, password, dav: target }: Login,
+	{ user, password, dav: target }: DavLogin,
 	book: string,
 	ctx: Context,
 	old?: DavAccount,
@@ -126,10 +76,7 @@ async function saveDav(
 		const secrets = await ctx.get(Secrets, {});
 		const token = await secrets.put({ thing, value }, ctx);
 		try {
-			db.replace(
-				{ provider: "carddav", token, email: user, book: result.book, dav: old?.dav ?? client.target },
-				result.entries,
-			);
+			db.replace({ provider: "carddav", token, email: user, book: result.book, dav: client.target }, result.entries);
 		} catch (e) {
 			await secrets.remove({ thing, token }, ctx);
 			throw e;
@@ -214,18 +161,16 @@ export function serverAt(base?: string) {
 					const { provider, attempt, book } = input;
 					if (!attempt || !provider || provider === "local")
 						throw invalid("args", "Finish setup before creating the address book.");
-					const db = open(base ?? runtime.value.dataDir, thing);
+					const db = open(base ?? runtime.value.dataDir, thing, provider);
 					try {
-						if (provider === "carddav" || provider === "domeneshop") {
+						if (provider === "carddav") {
 							const signIns = await ctx.get(CredentialSignIns, { person });
 							const { credential } = await signIns.adopt({ attempt, flow, thing: null }, ctx);
 							const tested = credential as Tested;
 							if (tested.workspace !== workspace || !book || !tested.ids.includes(book))
 								throw new BookError("Test the connection and select an address book.");
-							db.prepare("carddav");
 							await saveDav(db, thing, tested.login, book, ctx);
 						} else {
-							db.prepare(provider);
 							const auth = connection({ self, thing, workspace, caller: { kind: "person", person } }, apps);
 							await saveCloud(db, thing, await auth.finish(null, attempt, ctx, provider), ctx);
 						}
@@ -248,34 +193,6 @@ export function serverAt(base?: string) {
 			};
 		});
 		thingServer(host, Book, {
-			accepts: {
-				1: {
-					methods: {
-						save: oldSave,
-						list: {
-							result: (page) => {
-								const { setup: _ignored, ...old } = legacyPage(page);
-								return old;
-							},
-						},
-					},
-				},
-				2: { methods: { save: oldSave, list: { result: legacyPage }, accountStatus: { result: legacy } } },
-				3: {
-					methods: {
-						list: { result: (page) => legacyDav(page) },
-						accountStatus: { result: (page) => legacyDav(page) },
-					},
-				},
-				4: {
-					methods: {
-						list: { result: (page) => oldStatus(page) },
-						accountStatus: { result: (page) => oldStatus(page) },
-						testCardDav: { args: (input) => oldLogin(input) },
-						connectCardDav: { args: (input) => oldLogin(input) },
-					},
-				},
-			},
 			making: async ({ thing, input, by, workspace }, ctx) => {
 				if (!input.provider || input.provider === "local") {
 					if (input.attempt || input.book) throw invalid("args", "Local address books do not accept credentials.");
@@ -343,33 +260,9 @@ export function serverAt(base?: string) {
 					}
 					return page;
 				}
-				function reconnect(old: Account | null) {
-					if (args.caller.kind !== "person") throw new BookError("Only a person can connect an address book.");
-					database.value.mayConnect("carddav");
-					if (old && old.provider !== "carddav")
-						throw new BookError("Use another address book for a different provider.");
-					return old ?? undefined;
-				}
-				async function testCardDav({ source, ...input }: DavLogin, ctx: Context) {
-					try {
-						const old = reconnect(database.value.info(source).account);
-						return { books: await discover(input, ctx, old), error: "" };
-					} catch (e) {
-						return { books: [], error: problem(e) };
-					}
-				}
-				function connectCardDav({ source, book, ...input }: DavLogin & { book: string }, ctx: Context) {
-					return change(source, ctx, async (account) =>
-						saveDav(database.value, thing, input, book, ctx, reconnect(account)),
-					);
-				}
 				return {
 					revision: () => updates.revision,
 					accountStatus: async () => visible(database.value.status()),
-					testCardDav,
-					connectCardDav,
-					testDav: (input, ctx) => testCardDav({ ...input, dav: domeneshop }, ctx),
-					connectDav: (input, ctx) => connectCardDav({ ...input, dav: domeneshop }, ctx),
 					list: async (query) => visible(database.value.list(query)),
 					exportCards: async ({ id }) => {
 						try {
@@ -414,24 +307,15 @@ export function serverAt(base?: string) {
 							database.value.remove(id, revision);
 							return {};
 						}),
-					// Old clients must not invoke a destructive disconnect or silently convert a book.
-					chooseLocal: async () => ({
-						...ok,
-						error: "The source is fixed. Create a new local address book instead.",
-					}),
-					disconnect: async () => ({ ...ok, error: "Reload Contacts to convert this address book to local." }),
 					registrations: (_, ctx) => auth.registrations(ctx),
 					startSignIn: async (input, ctx) => {
-						try {
-							database.value.mayConnect(input.provider);
-						} catch (e) {
-							throw invalid("args", problem(e));
-						}
-						return auth.start(database.value.info().account, input, ctx);
+						const { account } = database.value.info();
+						if (!account) throw invalid("args", "A local address book cannot be connected.");
+						return auth.start(account, input, ctx);
 					},
 					finishSignIn: ({ source, attempt }, ctx) =>
 						change(source, ctx, async (old) => {
-							database.value.mayConnect();
+							if (!old) throw new BookError("A local address book cannot be connected.");
 							return saveCloud(database.value, thing, await auth.finish(old, attempt, ctx), ctx, old);
 						}),
 					refresh: ({ source }, ctx) =>
@@ -450,15 +334,14 @@ export function serverAt(base?: string) {
 						}),
 					updatePassword: ({ source, password }, ctx) =>
 						change(source, ctx, async (account) => {
-							const old = reconnect(account);
-							if (!old) throw new BookError("Finish setup first.");
+							if (account?.provider !== "carddav") throw new BookError("Not a CardDAV address book.");
 							return saveDav(
 								database.value,
 								thing,
-								{ user: old.email, password, dav: old.dav },
-								old.book.id,
+								{ user: account.email, password, dav: account.dav },
+								account.book.id,
 								ctx,
-								old,
+								account,
 							);
 						}),
 					convertLocal: ({ source }, ctx) =>

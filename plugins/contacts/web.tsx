@@ -18,7 +18,7 @@ import { Avatar, Detail, Editor } from "./details.tsx";
 import { Make } from "./make.tsx";
 import { messages } from "./messages.ts";
 import { blank, type Card, display } from "./model.ts";
-import { AccountSettings, providerName, Settings, Setup } from "./settings.tsx";
+import { AccountSettings, providerName, Settings } from "./settings.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, Book, {
@@ -260,18 +260,6 @@ function Client({ held, thing }: Props) {
 	}
 	const filter = query.filter === "group" ? `group:${query.group}` : query.filter;
 	const upload = () => input.current?.click();
-	if (page.setup)
-		return (
-			<Setup
-				label={held.data.name}
-				key={source}
-				{...{ held, thing, page, clear, dav }}
-				busy={pending}
-				problem={error || loadError}
-				finish={(attempt) => manage && change((ctx) => manage.finishSignIn({ source, attempt }, ctx), reset)}
-			/>
-		);
-
 	return (
 		<section ref={shell} tabIndex={-1} className={s.shell} aria-label="Address book" onKeyDown={keys}>
 			<input

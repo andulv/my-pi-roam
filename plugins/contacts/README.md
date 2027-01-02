@@ -4,7 +4,7 @@ An **Address book** is one independent SQLite database on this Pi. Create one pe
 
 ![Desktop list and contact details, with example data](preview.png)
 
-[Phone preview](phone.png) · [PIM research and design choices](RESEARCH.md) · [Changes](CHANGELOG.md)
+[Phone preview](phone.png) · [Changes](CHANGELOG.md)
 
 ## Create an address book
 
@@ -14,7 +14,7 @@ In a trusted workspace where you’re an admin, choose **Settings → + New → 
 - **Google Contacts** or **Microsoft 365 / Outlook.com**: sign in to the account you want to sync.
 - **CardDAV**: [test the connection and choose one address book](#carddav).
 
-Press **Make**. For remote books this downloads the contacts before the book is created. Canceling setup or a failed initial download leaves no new book. If opened from Settings, choose **Open address book**. If the first download fails or a sign-in expires, test the connection or sign in again before retrying. Books started with an older version can finish setup for their original source.
+Press **Make**. For remote books this downloads the contacts before the book is created. Canceling setup or a failed initial download leaves no new book. If opened from Settings, choose **Open address book**. If the first download fails or a sign-in expires, test the connection or sign in again before retrying.
 
 ### Changing credentials or stopping sync
 
@@ -59,7 +59,7 @@ Choose **CardDAV** when creating an address book. The same [connection form](car
 
 The client uses DAV sync tokens when available, otherwise an inventory of URLs and ETags. It only downloads changed vCards. Incomplete responses, unsupported vCards or a suspiciously empty full listing leave the previous cache in place. Limits: 25,000 contacts, 4 MiB per card, 16 MiB per XML response and 96 MiB per operation. An oversized response, including large embedded photos, may prevent sync.
 
-The editor fetches the full vCard before writing, checks its identity and version and patches supported fields. Existing photos, labels and custom properties are not rebuilt from the simplified export. Group cards, weak versions, missing UID and some complex entries are read-only. Structured addresses permit street changes only. Unsafe edits are refused. On a conflict you can save the visible fields as a **new contact** instead of overwriting the other edit, or, as an admin, discard the draft and sync. See [implementation and interoperability notes](CARDDAV.md).
+The editor fetches the full vCard before writing, checks its identity and version and patches supported fields. Existing photos, labels and custom properties are not rebuilt from the simplified export. Group cards, weak versions, missing UID and some complex entries are read-only. Structured addresses permit street changes only. Unsafe edits are refused. On a conflict you can save the visible fields as a **new contact** instead of overwriting the other edit, or, as an admin, discard the draft and sync.
 
 ## Permissions and accounts
 
@@ -84,9 +84,8 @@ Use the Node version required by Pi Roam (26.15.1 or newer) and this repository'
 npm ci --ignore-scripts
 npm run check
 npm test
-npm run test:browser
 ```
 
-The last command requires Chromium (`CHROMIUM_BIN` if needed); `PI_ROAM_SHOTS` optionally names a screenshot directory. Tests use temporary Pi servers and mock Google, Microsoft and CardDAV endpoints. `supports-color` is pinned because the server bundler must resolve the optional dependency of `tsdav`’s logger. No live or personal data is required. After changing either imported provider contract, reinstall the physical package copies (`.npmrc` sets `install-links=true`).
+Tests run offline with synthetic books and mock provider responses. `supports-color` is pinned because the server bundler must resolve the optional dependency of `tsdav`’s logger. No live or personal data is required. After changing either imported provider contract, reinstall the physical package copies (`.npmrc` sets `install-links=true`).
 
 For an existing Pi, first finish any pending shared plugin updates, including required dependency installs and restarts. Then register the source with `pi-roam plugin install /my-pi-roam/plugins/contacts` and check `pi-roam plugin list`. Both updated registration backends must be loaded for both sign-in options to work. No restart is needed just to create a book once Contacts is loaded.

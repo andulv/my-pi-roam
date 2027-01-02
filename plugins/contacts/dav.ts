@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { addressBookMultiGet, type DAVResponse, propfind, syncCollection } from "tsdav";
-import type { DavBook, DavTarget, LegacyTarget } from "./contract.ts";
+import type { DavBook, DavTarget } from "./contract.ts";
 import { editDavCard, newDavCard, readDavCard } from "./dav-card.ts";
 import { targetFor } from "./dav-network.ts";
 import { child, failure, folder, href, incomplete, stale, transport } from "./dav-transport.ts";
@@ -11,7 +11,7 @@ import type { Remote } from "./providers.ts";
 type Collection = DavBook & { url: string; cursor: string; v4: boolean };
 export type DavAccount = {
 	provider: "carddav";
-	dav: DavTarget | LegacyTarget;
+	dav: DavTarget;
 	email: string;
 	token: string;
 	book: Collection;
@@ -65,17 +65,6 @@ function tooLarge() {
 	throw new BookError(`CardDAV currently supports up to ${maxCards.toLocaleString()} contacts per book.`);
 }
 
-// Previously saved books use an older picker ID. Retain it only for the exact original binding.
-function collectionId(identity: string[], server: string, old?: DavAccount) {
-	const hash = (parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-	if (old && "preset" in old.dav) {
-		// v3 hashed the identity alone; v4 also supported a preset and URL suffix.
-		if (old.book.id === hash(identity) || old.book.id === hash([...identity, old.dav.preset, server]))
-			return old.book.id;
-	}
-	return hash([...identity, server]);
-}
-
 export function dav(user: string, password: Uint8Array, input: DavTarget, signal?: AbortSignal) {
 	const target = targetFor(input);
 	const { fetch, discovery, location } = transport(user, password, target.server, signal);
@@ -112,7 +101,9 @@ export function dav(user: string, password: Uint8Array, input: DavTarget, signal
 			if (!Object.hasOwn(record(p.resourcetype), "addressbook")) continue;
 			const url = folder(row.href, location());
 			if (url === `${new URL(url).origin}/` || url === home || url === folder(principal, principal)) incomplete();
-			const id = collectionId([user, folder(principal, principal), url], target.server, old);
+			const id = createHash("sha256")
+				.update(JSON.stringify([user, folder(principal, principal), url, target.server]))
+				.digest("hex");
 			if (old && (old.book.id !== id || old.book.url !== url)) continue;
 			const name = text(p.displayname).trim().slice(0, 160) || "Address book";
 			const v4 = many(record(p.supportedAddressData).addressDataType).some((t) => {
