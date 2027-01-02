@@ -5,7 +5,11 @@ export const messages = cloud.messages({
 	de: { services: "Weitere iCloud-Dienste anzeigen", title: "iCloud", access: "iCloud verbinden und durchsuchen" },
 });
 export const Browser = cloud.view("browser");
-const Extra = obj({ op: oneOf("devices", "find", "storage"), key: opt(str({ max: 48 })), refresh: opt(bool()) });
+const Extra = obj({
+	op: oneOf("family", "devices", "find", "storage"),
+	key: opt(str({ max: 48 })),
+	refresh: opt(bool()),
+});
 export type ExtraRequest = Static<typeof Extra>;
 const Query = obj({
 	op: oneOf(

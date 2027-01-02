@@ -171,6 +171,29 @@ class Cloud:
                 "entries": entries,
                 "notice": "Last report only. Refresh asks iCloud, not the devices. No family devices requested.",
             }
+        if op == "family":
+            entries = [
+                {
+                    "name": m.full_name or m.first_name or "Family member",
+                    "detail": " · ".join(
+                        filter(
+                            None,
+                            [
+                                m.apple_id,
+                                "Parent or guardian"
+                                if m.has_parental_privileges
+                                else None,
+                                "Ask to Buy" if m.has_ask_to_buy_enabled else None,
+                            ],
+                        )
+                    ),
+                }
+                for m in self.api.account.family
+            ]
+            return {
+                "entries": entries,
+                "notice": f"{len(entries)} family members · cached for this connection",
+            }
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
