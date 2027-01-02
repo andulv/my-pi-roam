@@ -1,7 +1,7 @@
 {
 	"name": "catherder.android",
 	"title": "Android",
-	"version": "0.25.1",
+	"version": "0.26.0",
 	"description": "Native Android dashboard over pinned HTTPS, with a separate PlainApp web view on the LAN.",
 	"requires": ["pi.secrets"]
 }

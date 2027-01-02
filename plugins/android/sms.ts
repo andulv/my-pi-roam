@@ -1,6 +1,6 @@
 import { bool, obj, str } from "@earendil-works/pi-roam/v1";
 import { phoneNumber } from "./connection.ts";
-import { Conversations, type Outgoing, Sims, type SmsBox, SmsPage, Texts } from "./contract.ts";
+import { Conversations, chatPageSize, type Outgoing, Sims, type SmsBox, SmsPage, Texts } from "./contract.ts";
 import { type Phone, PhoneError } from "./plainapp.ts";
 
 const fields = "id address threadId body sentAt type isMms";
@@ -8,7 +8,7 @@ export async function conversations(p: Phone, offset: number, archived: boolean)
 	const list = archived ? "archivedSmsConversations" : "smsConversations";
 	const data = await p.query(
 		obj({ items: Conversations }),
-		`query Conversations($offset:Int!){items:${list}(query:"",offset:$offset,limit:31){id address addresses snippet lastMessageAt messageCount read}}`,
+		`query Conversations($offset:Int!){items:${list}(query:"",offset:$offset,limit:${chatPageSize + 1}){id address addresses lastMessageAt messageCount read}}`,
 		{ offset },
 	);
 	return data.items;
@@ -27,12 +27,32 @@ export async function smsPage(p: Phone, box: SmsBox, offset: number) {
 	if (box !== "TRASH" && data.items.some((m) => m.type !== box)) throw new PhoneError("badReply");
 	return data;
 }
-export async function texts(p: Phone, id: string, offset: number, archived: boolean) {
+function threadFilter(id: string, archived: boolean) {
 	if (!/^\d+$/.test(id)) throw new PhoneError("badReply");
+	return `thread_id:${id}${archived ? " archived:1" : ""}`;
+}
+// One GraphQL request for the visible page, not a round trip for each participant.
+export async function recentTexts(p: Phone, ids: string[], archived: boolean) {
+	if (!ids.length || ids.length > chatPageSize) throw new PhoneError("badReply");
+	const keys = ids.map((_, i) => `chat${i}`);
+	const args = keys.map((k) => `$${k}:String!`).join(",");
+	const queries = keys.map((k) => `${k}:sms(query:$${k},offset:0,limit:3){${fields}}`).join(" ");
+	const result = await p.query(
+		obj(Object.fromEntries(keys.map((k) => [k, Texts]))),
+		`query Recent(${args}){${queries}}`,
+		Object.fromEntries(keys.map((k, i) => [k, threadFilter(ids[i], archived)])),
+	);
+	return keys.flatMap((k, i) => {
+		const items = result[k];
+		if (items.length > 3 || items.some((m) => m.threadId !== ids[i])) throw new PhoneError("badReply");
+		return items;
+	});
+}
+export async function texts(p: Phone, id: string, offset: number, archived: boolean) {
 	const data = await p.query(
 		obj({ sms: Texts }),
 		`query Messages($offset:Int!,$filter:String!){sms(query:$filter,offset:$offset,limit:31){${fields}}}`,
-		{ offset, filter: `thread_id:${id}${archived ? " archived:1" : ""}` },
+		{ offset, filter: threadFilter(id, archived) },
 	);
 	if (data.sms.some((m) => m.threadId !== id)) throw new PhoneError("badReply");
 	return data.sms.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));

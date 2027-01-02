@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.26.0]
+
+List conversations by participant with a message count and the latest three messages in chat bubbles. Open a card to see the rest. Match saved contacts when available and keep each reply tied to its actual number.
+
 ## [0.25.1]
 
 Let phone reads run in parallel. Messages shows which view is loading and how long it has waited, and reuses recently opened folders and chats until refresh.

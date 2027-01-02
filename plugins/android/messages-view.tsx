@@ -15,10 +15,11 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import s from "./android.module.css";
 import { Pager, Time } from "./browse.tsx";
+import { Chats, type Place } from "./chats.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { Composer } from "./compose.tsx";
-import type { SmsBox, Thread } from "./contract.ts";
-import { Conversation, sender } from "./conversation.tsx";
+import type { SmsBox } from "./contract.ts";
+import { contactIndex } from "./correspondents.ts";
 import { Loading } from "./message-loading.tsx";
 import { messagePages, type Reader } from "./message-pages.ts";
 import m from "./messages.module.css";
@@ -31,11 +32,13 @@ const folders = {
 	TRASH: ["Trash", DeleteIcon],
 } as const;
 type Folder = SmsBox | "ARCHIVED";
-type Source = Folder | "ALL";
+
 export function Messages({ revision, reload, ...client }: Client & { revision: number; reload: ReactNode }) {
 	const [boxes, toggle] = useState(false);
 	const [box, choose] = useState<Folder>("INBOX");
-	const [thread, select] = useState<Thread>();
+	const [place, move] = useState<Place>({ offset: 0 });
+	const contacts = useLoad(client.held, (ctx) => client.manage.smsContacts({}, ctx));
+	const names = useMemo(() => contactIndex(contacts.data ?? []), [contacts.data]);
 	const [to, write] = useState<string>();
 	const [receipt, notify] = useState("");
 	const source = boxes ? box : "ALL";
@@ -69,7 +72,7 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 						if (mode) {
 							notify("");
 							toggle(mode === "folders");
-							select(undefined);
+							move({ offset: 0 });
 						}
 					}}
 				>
@@ -97,8 +100,8 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 								aria-current={key === box ? "page" : undefined}
 								onClick={() => {
 									notify("");
-									select(undefined);
 									choose(key);
+									move({ offset: 0 });
 								}}
 							>
 								<Icon size={18} />
@@ -109,39 +112,35 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 				</nav>
 			)}
 			{receipt && <output>{receipt}</output>}
-			<div className={m.panes} data-split={!!thread}>
-				<Directory
+			{source === "ALL" || source === "ARCHIVED" ? (
+				<Chats
+					key={`${source}:${pages.revision}:${place.offset}`}
 					held={client.held}
 					manage={pages}
-					key={source}
-					source={source}
-					selected={thread?.id}
-					open={(t) => {
+					names={names}
+					unavailable={!!contacts.error}
+					archived={source === "ARCHIVED"}
+					place={place}
+					move={(p) => {
 						notify("");
-						select(t);
+						move(p);
 					}}
+					reply={write}
 				/>
-				{thread && (
-					<Conversation
-						held={client.held}
-						manage={pages}
-						key={`${source}:${thread.id}:${pages.revision}`}
-						thread={thread}
-						archived={source === "ARCHIVED"}
-						back={() => select(undefined)}
-						reply={write}
-					/>
-				)}
-			</div>
+			) : (
+				<div className={m.panes}>
+					<Directory held={client.held} manage={pages} key={source} source={source} />
+				</div>
+			)}
 		</section>
 	);
 }
-type DirectoryProps = Reader & { source: Source; selected: string | undefined; open: (thread: Thread) => void };
+type DirectoryProps = Reader & { source: SmsBox };
 function Directory(props: DirectoryProps) {
 	const [offset, go] = useState(0);
 	const [filter, find] = useState("");
 	return (
-		<section className={m.directory} aria-label={props.source === "ALL" ? "Conversations" : folders[props.source][0]}>
+		<section className={m.directory} aria-label={folders[props.source][0]}>
 			<Search
 				aria-label="Filter this page by sender or text"
 				value={filter}
@@ -162,65 +161,23 @@ function Results({
 	source,
 	held,
 	manage,
-	selected,
-	open,
 	offset,
 	go,
 	filter,
 }: DirectoryProps & { offset: number; go: (value: number) => void; filter: string }) {
-	const { data, error } = useLoad(held, async (ctx) => {
-		if (source === "ALL" || source === "ARCHIVED")
-			return { threads: await manage.threads({ offset, archived: source === "ARCHIVED" }, ctx) };
-		return { page: await manage.smsPage({ box: source, offset }, ctx) };
-	});
-	const [label, Icon] = source === "ALL" ? (["conversations", ChatBubbleIcon] as const) : folders[source];
-	if (!data) return error ? <ErrorLine text={error} /> : <Loading label={`Loading ${label}`} />;
+	const { data: page, error } = useLoad(held, (ctx) => manage.smsPage({ box: source, offset }, ctx));
+	const [label, Icon] = folders[source];
+	if (!page) return error ? <ErrorLine text={error} /> : <Loading label={`Loading ${label}`} />;
 	const matches = (text: string) => text.toLowerCase().includes(filter);
-	const threads = data.threads?.slice(0, 30).filter((t) => matches(`${sender(t)} ${t.snippet}`));
-	const messages = data.page?.items.filter((item) => matches(`${item.address} ${item.body}`));
-
+	const messages = page.items.filter((item) => matches(`${item.address} ${item.body}`));
 	return (
 		<>
-			{data.page && (
-				<RowNote>
-					{label} · {data.page.total.toLocaleString()} {data.page.total === 1 ? "message" : "messages"}
-				</RowNote>
-			)}
+			<RowNote>
+				{label} · {page.total.toLocaleString()} {page.total === 1 ? "message" : "messages"}
+			</RowNote>
 			<div className={m.scroller}>
-				{!threads?.length && !messages?.length && (
-					<RowNote>
-						{filter
-							? "No matches on this page."
-							: source === "ALL"
-								? "No conversations. Check SMS access in PlainApp."
-								: `No messages in ${label}.`}
-					</RowNote>
-				)}
-				{threads?.map((t) => (
-					<button
-						type="button"
-						key={t.id}
-						aria-current={selected === t.id ? "true" : undefined}
-						className={m.thread}
-						onClick={() => open(t)}
-					>
-						<ChatBubbleIcon className={s.mark} />
-						<span className={m.summary}>
-							<span className={m.title}>
-								{!t.read && <span className={m.unread}>Unread</span>}
-								<span className={s.snippet} title={sender(t)}>
-									{sender(t)}
-								</span>
-								<span className={m.count} title="Messages in conversation">
-									{t.messageCount.toLocaleString()}
-								</span>
-								<Stamp date={new Date(t.lastMessageAt)} />
-							</span>
-							<span className={s.snippet}>{t.snippet || "—"}</span>
-						</span>
-					</button>
-				))}
-				{messages?.map((item) => {
+				{!messages.length && <RowNote>{filter ? "No matches on this page." : `No messages in ${label}.`}</RowNote>}
+				{messages.map((item) => {
 					const body = item.body || (item.isMms ? "MMS attachment" : "—");
 					return (
 						<details className={s.entry} key={item.id}>
@@ -240,27 +197,8 @@ function Results({
 						</details>
 					);
 				})}
-				<Pager
-					offset={offset}
-					size={30}
-					go={go}
-					more={data.threads ? data.threads.length > 30 : offset + 30 < data.page.total}
-				/>
+				<Pager offset={offset} size={30} go={go} more={offset + 30 < page.total} />
 			</div>
 		</>
-	);
-}
-function Stamp({ date }: { date: Date }) {
-	const now = new Date();
-	return (
-		<time title={date.toLocaleString()}>
-			{date.toDateString() === now.toDateString()
-				? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-				: date.toLocaleDateString(undefined, {
-						day: "numeric",
-						month: "short",
-						year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-					})}
-		</time>
 	);
 }

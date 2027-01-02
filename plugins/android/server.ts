@@ -12,14 +12,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { cards } from "./book.ts";
+import { cards, smsContacts } from "./book.ts";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, media, storage } from "./files.ts";
 import { albums, photos, preview } from "./photos.ts";
 import { clipboard, clipboardHistory, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
-import { conversations, sendSms, sims, smsPage, texts } from "./sms.ts";
+import { conversations, recentTexts, sendSms, sims, smsPage, texts } from "./sms.ts";
 import { local, transport } from "./transport.ts";
 
 const saved = android.thingValue(Device, "connection", {
@@ -138,7 +138,9 @@ export default defineFacet((host) => {
 				download: (args, ctx) => connected(ctx, (p) => download(p, args.path)),
 				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset, args.filter)),
 				preview: (args, ctx) => connected(ctx, (p) => preview(p, args.id)),
+				smsContacts: (_args, ctx) => connected(ctx, smsContacts),
 				threads: (args, ctx) => connected(ctx, (p) => conversations(p, args.offset, args.archived)),
+				recentTexts: ({ ids, archived }, ctx) => connected(ctx, (p) => recentTexts(p, ids, archived)),
 				smsPage: ({ box, offset }, ctx) => connected(ctx, (p) => smsPage(p, box, offset)),
 				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset, args.archived)),
 				sims: (_args, ctx) => connected(ctx, (p) => sims(p)),

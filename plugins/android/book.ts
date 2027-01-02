@@ -1,5 +1,5 @@
 import { arr, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
-import type { Book, Card } from "./contract.ts";
+import type { Book, Card, Correspondents } from "./contract.ts";
 import type { Phone } from "./plainapp.ts";
 
 const values = arr(obj({ value: str() }));
@@ -98,4 +98,30 @@ export async function cards(
 				};
 			});
 	}
+}
+
+// Plain Desktop hooks/contacts.ts, limited to names and numbers. Never delay SMS reads on this lookup.
+export async function smsContacts(p: Phone): Promise<Correspondents> {
+	const { contacts } = await p.query(
+		obj({
+			contacts: arr(
+				obj({
+					id: str(),
+					contactId: str(),
+					firstName: str(),
+					middleName: str(),
+					lastName: str(),
+					phoneNumbers: arr(obj({ value: str(), normalizedNumber: str() })),
+				}),
+			),
+		}),
+		`query SmsContacts {contacts(query:"",offset:0,limit:5000){id contactId firstName middleName lastName phoneNumbers {value normalizedNumber}}}`,
+	);
+	return contacts
+		.map((c) => ({
+			id: /^[1-9]\d*$/.test(c.contactId) ? c.contactId : `raw:${c.id}`,
+			name: [c.firstName, c.middleName, c.lastName].filter(Boolean).join(" ").trim(),
+			numbers: c.phoneNumbers.flatMap((n) => [n.value, n.normalizedNumber].filter(Boolean)),
+		}))
+		.filter((c) => c.name && c.numbers.length);
 }

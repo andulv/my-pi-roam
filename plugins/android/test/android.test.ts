@@ -295,3 +295,57 @@ test("Messages shares pending and recent first pages but not errors, older histo
 	await messagePages(manage, 1).texts(args, ctx);
 	assert.equal(calls, 7);
 });
+
+test("Conversation cards batch the last three messages without leaking one thread into another", async () => {
+	const { recentTexts } = await import("../sms.ts");
+	const { checkValue } = await import("@earendil-works/pi-roam/v1");
+	const item = {
+		id: "1",
+		address: "123",
+		threadId: "42",
+		type: "SENT",
+		sentAt: "2026-12-19T11:30:00Z",
+		body: "One\nTwo",
+		isMms: false,
+	};
+	let calls = 0;
+	const fake = {
+		query: async (schema: Parameters<typeof checkValue>[0], query: string, variables: object) => {
+			calls++;
+			assert.equal(query.match(/offset:0,limit:3/g)?.length, 2);
+			assert.deepEqual(variables, { chat0: "thread_id:42 archived:1", chat1: "thread_id:81 archived:1" });
+			const data = { chat0: [item], chat1: [] };
+			assert.ok(!checkValue(schema, data));
+			return data;
+		},
+	} as unknown as import("../plainapp.ts").Phone;
+	assert.deepEqual(await recentTexts(fake, ["42", "81"], true), [item]);
+	await assert.rejects(recentTexts(fake, ["42 trash:true"], false), /badReply/);
+	assert.equal(calls, 1);
+	item.threadId = "81";
+	await assert.rejects(recentTexts(fake, ["42", "81"], true), /badReply/);
+});
+test("Correspondents use unambiguous numbers, not shared names or one member of a group", async () => {
+	const { contactIndex, people } = await import("../correspondents.ts");
+	const names = contactIndex([
+		{ id: "1", name: "Sam", numbers: ["+1 202 555 0100", "+12025550101", "333"] },
+		{ id: "2", name: "Sam", numbers: ["222", "333"] },
+	]);
+	const threads = [["+12025550100"], ["222"], ["+12025550101"], ["333"], ["222", "+12025550101"]].map(
+		(addresses, i) => ({
+			id: String(i),
+			addresses,
+			address: addresses[0],
+			lastMessageAt: "",
+			messageCount: 42,
+			read: true,
+		}),
+	);
+	const list = people(threads, names);
+	assert.deepEqual(
+		list.map((g) => g.threads.map((t) => t.id)),
+		[["0", "2"], ["1"], ["3"], ["4"]],
+	);
+	assert.equal(list[0].name, "Sam");
+	assert.equal(list[2].name, "333");
+});

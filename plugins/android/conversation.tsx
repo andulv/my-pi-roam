@@ -5,13 +5,11 @@ import { ArrowBackIcon, ErrorLine, ReplyIcon, RowNote, useAction } from "@earend
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { phoneNumber } from "./connection.ts";
 import type { Thread } from "./contract.ts";
+import { type Names, type Person, sender } from "./correspondents.ts";
 import { Loading } from "./message-loading.tsx";
 import type { Reader } from "./message-pages.ts";
 import m from "./messages.module.css";
 
-export function sender(t: Thread) {
-	return t.addresses.join(", ") || t.address || "Unknown sender";
-}
 type Messages = Awaited<ReturnType<Reader["manage"]["texts"]>>;
 function dateLabel(date: Date) {
 	const today = new Date();
@@ -25,9 +23,18 @@ export function Conversation({
 	manage,
 	thread,
 	archived,
-	back,
+	open,
+	person,
+	names,
 	reply,
-}: Reader & { thread: Thread; archived: boolean; back: () => void; reply: (number: string) => void }) {
+}: Reader & {
+	thread: Thread;
+	archived: boolean;
+	open: (id: string) => void;
+	person: Person;
+	names: Names;
+	reply: (number: string) => void;
+}) {
 	const number = thread.addresses.length <= 1 ? phoneNumber(sender(thread)) : "";
 	const [items, set] = useState<Messages>([]);
 	const [loaded, ready] = useState(false);
@@ -56,17 +63,32 @@ export function Conversation({
 		if (el && items.length) el.scrollTop = el.scrollHeight - distance.current;
 	}, [items]);
 	return (
-		<section className={m.chat} aria-label={`Conversation with ${sender(thread)}`}>
+		<section className={m.chat} aria-label={`Conversation with ${person.name}`}>
 			<header>
 				<IconButton
 					hierarchy="tertiary"
 					aria-label="Back to conversations"
 					title="Back to conversations"
-					onClick={back}
+					onClick={() => open("")}
 				>
 					<ArrowBackIcon />
 				</IconButton>
-				<h3>{sender(thread)}</h3>
+				<div className={m.identity}>
+					<h3>
+						{person.name} <Count value={thread.messageCount} />
+					</h3>
+					{person.threads.length > 1 ? (
+						<select aria-label="Conversation number" value={thread.id} onChange={(e) => open(e.target.value)}>
+							{person.threads.map((t) => (
+								<option key={t.id} value={t.id}>
+									{sender(t)}
+								</option>
+							))}
+						</select>
+					) : (
+						person.name !== sender(thread) && <span>{sender(thread)}</span>
+					)}
+				</div>
 				{number && (
 					<Button onClick={() => reply(number)}>
 						<ReplyIcon size={18} />
@@ -100,7 +122,7 @@ export function Conversation({
 								<small>
 									{incoming
 										? thread.addresses.length > 1
-											? `${item.address} · `
+											? `${names.get(phoneNumber(item.address))?.name || item.address} · `
 											: ""
 										: item.type === "SENT"
 											? "You · "
@@ -130,5 +152,13 @@ export function Conversation({
 				</div>
 			)}
 		</section>
+	);
+}
+
+export function Count({ value }: { value: number }) {
+	return (
+		<span className={m.count} title={`${value.toLocaleString()} ${value === 1 ? "message" : "messages"}`}>
+			{value.toLocaleString()}
+		</span>
 	);
 }

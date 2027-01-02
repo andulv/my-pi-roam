@@ -147,16 +147,18 @@ export const Photo = obj({
 	updatedAt: str(),
 });
 export type Photo = Static<typeof Photo>;
+export const Correspondents = arr(obj({ id: str(), name: str(), numbers: arr(str()) }));
+export type Correspondents = Static<typeof Correspondents>;
 export const Thread = obj({
 	id: str(),
 	address: str(),
 	addresses: arr(str()),
-	snippet: str(),
 	lastMessageAt: str(),
 	messageCount: int(),
 	read: bool(),
 });
 export type Thread = Static<typeof Thread>;
+export const chatPageSize = 12;
 export const Conversations = arr(Thread);
 export const Texts = arr(
 	obj({ id: str(), address: str(), threadId: str(), body: str(), sentAt: str(), type: str(), isMms: bool() }),
@@ -190,7 +192,7 @@ export const Choices = obj({
 });
 export type Choices = Static<typeof Choices>;
 export const Device = android.thing("device", {
-	version: 19,
+	version: 20,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -214,7 +216,9 @@ export const Device = android.thing("device", {
 			obj({ items: arr(Photo), total: int(), thumbs: arr(str()) }),
 		),
 		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
+		smsContacts: method(obj({}), Correspondents),
 		threads: method(obj({ offset: Offset, archived: bool() }), Conversations),
+		recentTexts: method(obj({ ids: arr(str({ max: 22 }), { min: 1, max: chatPageSize }), archived: bool() }), Texts),
 		smsPage: method(obj({ box: SmsBox, offset: Offset }), SmsPage),
 		texts: method(obj({ id: str({ max: 22 }), offset: Offset, archived: bool() }), Texts),
 		sims: method(obj({}), Sims),
