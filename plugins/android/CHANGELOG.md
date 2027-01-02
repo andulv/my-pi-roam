@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.6.0]
+
+Browse shared phone storage and download individual files up to 12 MiB.
+
+
 ## [0.5.0]
 
 Native opens on a phone dashboard with device information, storage, battery, permissions and library counts.

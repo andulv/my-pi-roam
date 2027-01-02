@@ -5,7 +5,7 @@ import { endpoint, fingerprint, type Login, valid } from "./connection.ts";
 import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
 export class PhoneError extends Error {
-	readonly key: "invalid" | "pinWrong" | "offline" | "denied" | "badReply" | "rejected" | "missing";
+	readonly key: "tooLarge" | "invalid" | "pinWrong" | "offline" | "denied" | "badReply" | "rejected" | "missing";
 	constructor(key: PhoneError["key"]) {
 		super(key);
 		this.key = key;
@@ -69,7 +69,7 @@ export function phone(host: string, pin: string, login: Login) {
 							let total = 0;
 							for await (const chunk of res) {
 								total += chunk.length;
-								if (total > limit) throw new PhoneError("badReply");
+								if (total > limit) throw new PhoneError(body ? "badReply" : "tooLarge");
 								chunks.push(chunk);
 							}
 							resolve(Buffer.concat(chunks));
@@ -99,7 +99,14 @@ export function phone(host: string, pin: string, login: Login) {
 		if (checkValue(schema, reply.data)) throw new PhoneError("badReply");
 		return reply.data as Static<S>;
 	}
-	return { query };
+	async function resource(id: string, action: string, limit: number) {
+		try {
+			return await exchange(`/fs?id=${encodeURIComponent(id)}&action=${action}`, undefined, limit);
+		} catch (e) {
+			throw e instanceof PhoneError ? e : new PhoneError("offline");
+		}
+	}
+	return { query, resource };
 }
 export type Phone = ReturnType<typeof phone>;
 const app = obj({ deviceName: str({ max: 180 }), capabilities: Features, access: Features });

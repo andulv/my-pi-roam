@@ -1,35 +1,42 @@
 import { Button } from "@earendil-works/elanor-react";
-import { type Context, formatBytes } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, RefreshIcon, RowNote, type ThingViewProps, useAction } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { formatBytes } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, FolderIcon, HomeIcon, RefreshIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
 import s from "./android.module.css";
-import { categories, type Device } from "./contract.ts";
+import { type Client, useLoad } from "./client.ts";
+import { categories } from "./contract.ts";
+import { Files } from "./files-view.tsx";
 
-type Held = ThingViewProps<typeof Device, readonly ["connection"]>["held"];
-export type Client = { held: Held; manage: NonNullable<Held["can"]["manage"]> };
-// Each view is keyed by its request. Keep only this page's result, never phone content in thing state.
-export function useLoad<T>(held: Held, read: (ctx: Context) => Promise<T>) {
-	const [data, set] = useState<T>();
-	const { run, pending, error } = useAction(held);
-	const [initial] = useState(() => read);
-	useEffect(() => {
-		void run(initial).then((r) => {
-			if (r.kind === "done") set(r.value);
-		});
-	}, [initial, run]);
-	return { data, pending, error };
-}
+const views = [
+	["Home", HomeIcon],
+	["Files", FolderIcon],
+] as const;
+export type View = (typeof views)[number][0];
 export function Native(client: Client) {
+	const [view, show] = useState<View>("Home");
 	const [tick, refresh] = useState(0);
 	return (
 		<div className={s.native}>
 			<div className={s.line}>
-				<strong>Home</strong>
+				<nav className={s.nav}>
+					{views.map(([label, Icon]) => (
+						<Button
+							hierarchy={label === view ? "secondary" : "tertiary"}
+							aria-pressed={label === view}
+							key={label}
+							onClick={() => show(label)}
+						>
+							<Icon />
+							{label}
+						</Button>
+					))}
+				</nav>
 				<Button hierarchy="tertiary" onClick={() => refresh((n) => n + 1)}>
 					<RefreshIcon /> Refresh
 				</Button>
 			</div>
-			<Home {...client} key={tick} />
+			{view === "Home" && <Home {...client} key={tick} />}
+			{view === "Files" && <Files {...client} key={tick} />}
 		</div>
 	);
 }

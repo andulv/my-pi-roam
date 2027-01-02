@@ -1,4 +1,4 @@
-import { admin, arr, bool, int, method, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { admin, arr, bool, bytes, int, method, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { android } from "./plugin.ts";
 export const framePath = android.route("plainapp");
 export const AndroidView = android.view("phone");
@@ -44,6 +44,7 @@ export const messages = android.messages({
 		pinWrong: "The phone certificate does not match. No credentials were sent.",
 		offline: "Could not reach PlainApp. Check the network, HTTPS address and tunnel.",
 		denied: "PlainApp refused access. Check the token, matching client ID and phone permissions.",
+		tooLarge: "This file is too large. Downloads are limited to 12 MiB.",
 		badReply: "Unexpected PlainApp response. Check the app version and API permissions.",
 		missing: "No credentials saved. Connect the phone first.",
 	},
@@ -89,8 +90,13 @@ export const Status = obj({
 export const Counts = arr(obj({ label: str(), count: int() }));
 export type Status = Static<typeof Status>;
 export const Summary = union([obj({ host: str(), pin: str() }), nul()]);
+export const Offset = int({ min: 0, max: 10000000 });
+export const Path = str({ min: 1, max: 4096 });
+export const Volumes = arr(obj({ path: str(), name: str(), isAvailable: bool(), driveType: str() }));
+export const Entries = arr(obj({ path: str(), name: str(), isDir: bool(), size: Long, updatedAt: str() }));
+export const maxDownload = 12 * 1024 * 1024;
 export const Device = android.thing("device", {
-	version: 3,
+	version: 4,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -106,6 +112,9 @@ export const Device = android.thing("device", {
 		),
 		check: method(obj({}), Status),
 		counts: method(obj({}), Counts),
+		volumes: method(obj({}), Volumes),
+		files: method(obj({ root: Path, offset: Offset, recent: bool() }), Entries),
+		download: method(obj({ path: Path }), bytes({ max: maxDownload })),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -114,7 +123,17 @@ export const Device = android.thing("device", {
 			label: messages.message("manage"),
 			for: "people",
 			atLeast: admin,
-			gives: ["connection", "save", "check", "counts", "switchToTunnel", "disconnect"],
+			gives: [
+				"connection",
+				"save",
+				"check",
+				"counts",
+				"volumes",
+				"files",
+				"download",
+				"switchToTunnel",
+				"disconnect",
+			],
 		},
 	},
 });
