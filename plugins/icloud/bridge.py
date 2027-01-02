@@ -18,6 +18,8 @@ from time import monotonic
 from zipfile import ZipFile
 
 from pyicloud import PyiCloudService
+from pyicloud.exceptions import PyiCloudFailedLoginException, PyiCloudServiceUnavailable
+from pyicloud.services.notes.exceptions import NoteLockedError, NotesZoneNotFoundError
 from pyicloud.services.notes.models.dto import Attachment
 from pyicloud.services.photos.service import (
     _ASSET_DATE_LIST_TYPES,
@@ -26,6 +28,7 @@ from pyicloud.services.photos.service import (
     SmartPhotoAlbum,
     record_field_value,
 )
+from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
 
 logging.disable(logging.CRITICAL)
 os.umask(0o077)
@@ -59,6 +62,7 @@ class Cloud:
             authenticate=password is not None,
             refresh_interval=None,
             with_family=False,
+            locate=False,
         )
 
     def connect(self, api):
@@ -72,6 +76,27 @@ class Cloud:
         return {"state": "ready"}
 
     def request(self, q):
+        try:
+            return self.dispatch(q)
+        except RemindersZoneNotFoundError:
+            return {
+                "error": "No iCloud Reminders database is available. Check that Reminders is enabled for this Apple Account."
+            }
+        except NotesZoneNotFoundError:
+            return {"error": "Notes isn't set up for this iCloud account."}
+        except NoteLockedError:
+            return {"error": "This note is locked. Open it in Apple Notes."}
+        except (PyiCloudFailedLoginException, PyiCloudServiceUnavailable):
+            if self.api is None:
+                return {
+                    "state": "login",
+                    "error": "Apple couldn't sign you in. Check your account and try again.",
+                }
+            return {
+                "error": "Apple didn't grant this session access to this service. Other iCloud sections may still work."
+            }
+
+    def dispatch(self, q):
         op = q["op"]
         if op in ("login", "disconnect"):
             self.__init__(self.root)

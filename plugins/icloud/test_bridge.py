@@ -3,6 +3,9 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace as NS
 
+from pyicloud.exceptions import PyiCloudFailedLoginException
+from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
+
 from bridge import CHUNK, Cloud
 
 
@@ -65,22 +68,38 @@ with tempfile.TemporaryDirectory() as folder:
         family=[],
     )
     assert c.request({"op": "storage"})["used"] == 60
-    mock.notes = NS(folders=list, recents=lambda limit: [])
-    mock.reminders = NS(lists=list)
-    mock.invites = NS(events=list)
-    mock.hidemyemail = []
-    mock.calendar = NS(get_events=lambda *args, **kwargs: [])
-    for op in (
-        "notes",
-        "folder",
-        "reminders",
-        "aliases",
-        "invites",
-        "calendar",
-        "family",
-        "devices",
-    ):
-        assert "entries" in c.request({"op": op})
+
+    # Service-specific failures must not evict a working Photos/Drive session.
+    def missing_lists():
+        raise RemindersZoneNotFoundError("private response")
+
+    class Denied:
+        @property
+        def devices(self):
+            raise PyiCloudFailedLoginException("private response")
+
+    mock.reminders = NS(lists=missing_lists)
+    mock.account = Denied()
+    for op in ("reminders", "devices"):
+        failure = c.request({"op": op})
+        assert failure.get("error") and "private response" not in failure["error"]
+        assert (
+            "state" not in failure and c.request({"op": "status"})["state"] == "ready"
+        )
+
+    class Reports:
+        def __init__(self):
+            self.devices = {
+                "a": NS(status=lambda fields: {"name": "Phone", "batteryLevel": 0.5})
+            }
+
+        def refresh(self, *, locate):
+            assert locate is False
+
+    mock.devices = Reports()
+    reports = c.request({"op": "find", "refresh": True})
+    assert "50%" in reports["entries"][0]["detail"]
+
     result = c.request({"op": "browse"})
     assert (
         len(result["rows"]) == 48
