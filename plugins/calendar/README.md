@@ -11,7 +11,7 @@ Independent calendars and appointments for Pi Roam. Choose **Local calendar**, *
 In a trusted workspace where you're an admin, choose **Settings → + New → Calendar**. Use the pencil to name it. Choose the [account type](create.png) and press **Make**.
 
 - **Local calendar** (default): no sign-in required. Choose **Open calendar** if you started in Settings. Select a date and press **New** to add an appointment.
-- **Google Calendar** or **Microsoft 365 / Outlook.com**: the selected sign-in form opens directly. If interrupted, reopen the calendar to continue, or choose **Use a local calendar instead**. No account is connected until sign-in succeeds.
+- **Google Calendar** or **Microsoft 365 / Outlook.com**: the selected sign-in form opens directly. Choose an application (a single choice is preselected) and sign in. If interrupted, reopen the calendar to continue, or choose **Use a local calendar instead**. No account is connected until sign-in succeeds.
 
 Each calendar has its own database. A personal calendar and a team calendar can have completely different access settings.
 
@@ -47,17 +47,17 @@ Export one appointment, a local series or the full calendar from the detail view
 Choose your provider when creating the calendar. Existing empty local calendars still offer **Connect account** and the gear. A calendar with local data cannot be converted; create another instead. Reuse the client registration, **not** a mailbox, Contacts or Drive sign-in. Each Thing requests its own grant through Pi's `/x/pi.auth/callback` on the configured origin.
 
 - **Google Calendar** uses the primary calendar. Configure [Google App Registrations](../google-auth/) for people, enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), and allow the person signing in to use the registration. Select it and sign in. Requests `openid email https://www.googleapis.com/auth/calendar.events.owned`. External testing grants may expire after seven days. Use a Web client for remote access; Desktop requires loopback.
-- **Outlook** uses the default calendar. Enable [IMAP Mailboxes](../imap-mailboxes/), which provides the **Global → Settings → Things → Microsoft Mail sign-in** registration. Grant the Entra Web app delegated Microsoft Graph `Calendars.ReadWrite` permission and allow consent. Enter the primary sign-in address. Requests `openid profile email offline_access https://graph.microsoft.com/Calendars.ReadWrite`, not IMAP. Outlook timed appointments are stored and edited in UTC, displayed in the selected zone.
+- **Outlook** uses the default calendar. Enable [Microsoft App Registrations](../microsoft-auth/). In workspace Settings, create and name a **Microsoft app registration** for an Entra Web app. Grant the app delegated Microsoft Graph `Calendars.ReadWrite` permission and allow the connecting person to use the registration. Choose that application, enter the primary Microsoft sign-in address and sign in. Requests `openid profile email offline_access https://graph.microsoft.com/Calendars.ReadWrite`, not IMAP. Outlook timed appointments are stored and edited in UTC, displayed in the selected zone.
 
 Initial sign-in and **Sync calendar** download a 12-month window around the selected month, with a small boundary margin. Sync replaces the cached window only after a complete download. Navigate to another period and sync there to change the window. External edits are not pushed. Local browsing remains available if the provider is unreachable. A failed fetch keeps the previous snapshot. Saving or deleting writes to the provider immediately; no offline write queue. If a write times out, sync and inspect the provider before trying again.
 
 Only ordinary, solo appointments are writable here. Meetings, recurring events, invitations and special or imprecisely represented events are read-only. Edit rich notes and detailed Outlook locations at the provider. The plugin requests no invitations. Updates/deletes recheck the event and its version before sending a conditional write. This reduces conflicts but cannot guarantee atomicity on every endpoint. Avoid concurrent changes, especially adding guests during a deletion: Microsoft can send cancellation mail for a meeting.
 
-Reconnect is for the same identity. **Disconnect and clear** forgets the grant and clears the cached events, not provider data or provider-side consent. Deleting the Thing removes its database. Refresh tokens live in Pi Secrets, not in SQLite. Back up `server/catherder.calendar/<thing>/calendar.sqlite` under Pi's data directory securely; the plugin does not encrypt SQLite.
+**Reconnect account** requires the same identity. Use it to choose an application if an Outlook calendar has no registration. Sync never switches applications automatically. **Disconnect and clear** forgets the grant and clears the cached events, not provider data or provider-side consent. Deleting the Thing removes its database. Refresh tokens live in Pi Secrets, not in SQLite. Back up `server/catherder.calendar/<thing>/calendar.sqlite` under Pi's data directory securely; the plugin does not encrypt SQLite.
 
 ## Install and verify
 
-Use Pi Roam's supported Node version (26.15.1 or newer). Keep the sibling `google-auth` and `imap-mailboxes` sources for their server contracts. From `plugins/calendar/`:
+Use Pi Roam's supported Node version (26.15.1 or newer). Keep the sibling `google-auth` and `microsoft-auth` sources for their server contracts. From `plugins/calendar/`:
 
 ```sh
 npm ci --ignore-scripts
@@ -67,4 +67,4 @@ npm test
 
 Reinstall after changes to sibling contracts: `.npmrc` requests physical copies for Chord. Tests run offline with sample appointments and mock provider responses.
 
-Register with `pi-roam plugin install /my-pi-roam/plugins/calendar`. Check `pi-roam plugin list` and make sure the updated registration backends are loaded before using their provider options.
+Register with `pi-roam plugin install /my-pi-roam/plugins/calendar`. Check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local calendars need neither.

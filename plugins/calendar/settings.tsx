@@ -167,23 +167,18 @@ function Connection({ held, thing, page, finish, busy, clear }: ConnectProps) {
 	const { overlap } = useAction(held);
 	const available = manage && (connected || !page.total);
 	useEffect(() => {
-		if (!available || provider !== "google") return;
+		if (!available) return;
 		let mounted = true;
-		void overlap((ctx) => manage.registrations({}, ctx)).then((r) => {
+		void overlap((ctx) => manage.registrations({ provider }, ctx)).then((r) => {
 			if (mounted) received(r.kind === "done" ? r.value : { choices: [], error: r.error });
 		});
 		return () => {
 			mounted = false;
 		};
 	}, [available, manage, overlap, provider]);
-	const registration = selected
-		? apps?.choices.some((app) => app.id === selected)
-			? selected
-			: ""
-		: apps?.choices.length === 1
-			? (apps.choices[0]?.id ?? "")
-			: "";
-	const ready = provider === "google" ? !!registration : /^[^\s@"\\]+@[^\s@"\\]+$/.test(user.trim());
+	const single = apps?.choices.length === 1 ? apps.choices[0] : undefined;
+	const registration = single?.id ?? apps?.choices.find((app) => app.id === selected)?.id ?? "";
+	const ready = !!registration && (provider === "google" || /^[^\s@"\\]+@[^\s@"\\]+$/.test(user.trim()));
 	const name = provider === "google" ? "Google" : "Microsoft";
 	return (
 		<>
@@ -204,6 +199,8 @@ function Connection({ held, thing, page, finish, busy, clear }: ConnectProps) {
 									value={provider}
 									onChange={(e) => {
 										clear?.();
+										received(undefined);
+										select("");
 										pick(e.target.value as Cloud);
 									}}
 								>
@@ -212,52 +209,49 @@ function Connection({ held, thing, page, finish, busy, clear }: ConnectProps) {
 								</select>
 							</label>
 						)}
-						{provider === "google" ? (
-							<>
-								<label>
-									Google application
-									<select
-										disabled={!apps?.choices.length}
-										value={registration}
-										onChange={(e) => select(e.target.value)}
-									>
-										{!registration && (
-											<option disabled value="">
-												{apps
-													? apps.choices.length
-														? "Choose an application"
-														: "No applications available"
-													: "Loading…"}
-											</option>
-										)}
-										{apps?.choices.map((c) => (
-											<option value={c.id} key={c.id}>
-												{c.name || c.id}
-											</option>
-										))}
-									</select>
-								</label>
-								<small>
-									{apps?.error || "Use a Google app registration for people with the Calendar API enabled."}
-								</small>
-							</>
-						) : (
-							<>
-								<label>
-									Microsoft sign-in email
-									<input
-										type="email"
-										autoComplete="username"
-										placeholder="you@outlook.com"
-										value={user}
-										onChange={(e) => input(e.target.value)}
-										maxLength={320}
-									/>
-								</label>
-								<small>
-									Uses Microsoft Mail sign-in in Global Settings and separate Calendars.ReadWrite consent.
-								</small>
-							</>
+						<label>
+							{name} application
+							<select
+								disabled={!apps?.choices.length}
+								value={registration}
+								onChange={(e) => select(e.target.value)}
+							>
+								{!registration && (
+									<option disabled value="">
+										{apps
+											? apps.choices.length
+												? "Choose an application"
+												: "No applications available"
+											: "Loading…"}
+									</option>
+								)}
+								{apps?.choices.map((c) => (
+									<option value={c.id} key={c.id}>
+										{c.name || c.id}
+									</option>
+								))}
+							</select>
+						</label>
+						<small>
+							{apps?.error ||
+								(apps && !apps.choices.length
+									? `Create a ${name} app registration or ask for access.`
+									: provider === "google"
+										? "Use a Google app registration for people with the Calendar API enabled."
+										: "Requires delegated Calendars.ReadWrite permission for the selected application.")}
+						</small>
+						{provider === "outlook" && (
+							<label>
+								Microsoft sign-in email
+								<input
+									type="email"
+									autoComplete="username"
+									placeholder="you@outlook.com"
+									value={user}
+									onChange={(e) => input(e.target.value)}
+									maxLength={320}
+								/>
+							</label>
 						)}
 						{ready && (
 							<SignInResume value="started-here">
@@ -275,7 +269,7 @@ function Connection({ held, thing, page, finish, busy, clear }: ConnectProps) {
 												{
 													provider,
 													email: provider === "outlook" ? user.trim() : "",
-													registration: provider === "google" ? registration : "",
+													registration,
 												},
 												ctx,
 											),

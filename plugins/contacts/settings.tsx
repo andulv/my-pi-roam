@@ -159,9 +159,8 @@ export function CloudSignIn({
 	const [apps, received] = useState<{ choices: { id: string; name: string }[]; error: string }>();
 	const { overlap } = useAction(auth);
 	useEffect(() => {
-		if (provider !== "google") return;
 		let mounted = true;
-		void overlap((ctx) => auth.registrations({}, ctx)).then((r) => {
+		void overlap((ctx) => auth.registrations({ provider }, ctx)).then((r) => {
 			if (mounted) received(r.kind === "done" ? r.value : { choices: [], error: r.error });
 		});
 		return () => {
@@ -169,39 +168,42 @@ export function CloudSignIn({
 		};
 	}, [auth, overlap, provider]);
 	const single = apps?.choices.length === 1 ? apps.choices[0] : undefined;
-	const registration = single?.id ?? selected;
-	const ready = provider === "google" ? !!registration : /^[^\s@"\\]+@[^\s@"\\]+$/.test(user.trim());
+	const registration = single?.id ?? apps?.choices.find((app) => app.id === selected)?.id ?? "";
+	const ready = !!registration && (provider === "google" || /^[^\s@"\\]+@[^\s@"\\]+$/.test(user.trim()));
 	const name = provider === "google" ? "Google" : "Microsoft";
 	return (
 		<>
 			{email && provider === "google" && <small>Sign in again as {email}.</small>}
-			{provider === "google" &&
-				(apps && apps.choices.length > 1 ? (
-					<label>
-						Google application
-						<select
-							value={registration}
-							onChange={(e) => {
-								clear();
-								select(e.target.value);
-							}}
-						>
-							<option disabled value="">
-								Choose an application
+			{apps && apps.choices.length > 1 ? (
+				<label>
+					{name} application
+					<select
+						value={registration}
+						onChange={(e) => {
+							clear();
+							select(e.target.value);
+						}}
+					>
+						<option disabled value="">
+							Choose an application
+						</option>
+						{apps.choices.map((c) => (
+							<option value={c.id} key={c.id}>
+								{c.name || c.id}
 							</option>
-							{apps.choices.map((c) => (
-								<option value={c.id} key={c.id}>
-									{c.name || c.id}
-								</option>
-							))}
-						</select>
-					</label>
-				) : (
-					<small>
-						Google application:{" "}
-						{single ? single.name || single.id : apps ? apps.error || "No applications available" : "Loading…"}
-					</small>
-				))}
+						))}
+					</select>
+				</label>
+			) : (
+				<small>
+					{name} application:{" "}
+					{single
+						? single.name || single.id
+						: apps
+							? apps.error || `No applications available. Create a ${name} app registration or ask for access.`
+							: "Loading…"}
+				</small>
+			)}
 			{provider === "outlook" && (
 				<>
 					<label>
@@ -219,7 +221,7 @@ export function CloudSignIn({
 							maxLength={320}
 						/>
 					</label>
-					<small>Uses Microsoft Mail sign-in in Global Settings and separate Contacts.ReadWrite consent.</small>
+					<small>Requires delegated Contacts.ReadWrite permission for the selected application.</small>
 				</>
 			)}
 			{ready && (
@@ -238,7 +240,7 @@ export function CloudSignIn({
 									{
 										provider,
 										email: provider === "outlook" ? user.trim() : "",
-										registration: provider === "google" ? registration : "",
+										registration,
 									},
 									ctx,
 								),

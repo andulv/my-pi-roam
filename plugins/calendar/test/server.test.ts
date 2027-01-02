@@ -48,9 +48,11 @@ it("separates calendars, supports local CRUD without registration plugins and en
 		await k.holding(ann, k.pi, id, async (ref, ctx) => {
 			const { source, total } = await ref.list!(all, ctx);
 			assert.equal(total, 0);
-			const { choices, error } = await ref.registrations!({}, ctx);
-			assert.deepEqual(choices, []);
-			assert.match(error, /Google/);
+			for (const provider of ["google", "outlook"] as const) {
+				const { choices, error } = await ref.registrations!({ provider }, ctx);
+				assert.deepEqual(choices, []);
+				assert.match(error, provider === "google" ? /Google/ : /Microsoft/);
+			}
 			const appointment = { id: "", revision: "", fields: { ...blank("2027-01-10", "UTC"), title: "Team" } };
 			const saved = await ref.save!({ source, ...appointment }, ctx);
 			assert.equal(saved.error, "");

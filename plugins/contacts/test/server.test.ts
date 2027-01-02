@@ -32,9 +32,11 @@ it("separates books, supports local CRUD without registration plugins and enforc
 			assert.equal(total, 0);
 			assert.ok((await ref.convertLocal!({ source }, ctx)).error);
 			await assert.rejects(ref.startSignIn!({ provider: "google", registration: "", email: "" }, ctx));
-			const { choices, error } = await ref.registrations!({}, ctx);
-			assert.deepEqual(choices, []);
-			assert.match(error, /Google/);
+			for (const provider of ["google", "outlook"] as const) {
+				const { choices, error } = await ref.registrations!({ provider }, ctx);
+				assert.deepEqual(choices, []);
+				assert.match(error, provider === "google" ? /Google/ : /Microsoft/);
+			}
 			const card = blank();
 			card.fields.given = "Anna";
 			const saved = await ref.save!({ source, card }, ctx);

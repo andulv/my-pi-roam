@@ -19,7 +19,7 @@ import {
 	type Binding as GoogleBinding,
 	googleOAuth,
 } from "catherder-google-auth/server";
-import { type Binding as OutlookBinding, outlookContacts, type Result } from "catherder-imap-mailboxes/server";
+import { microsoftOAuth, type Binding as OutlookBinding, type Result } from "catherder-microsoft-auth/server";
 import { Book, type Cloud, draftThing } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BookError } from "./model.ts";
@@ -44,7 +44,7 @@ function unwrap<T>(result: Result<T>) {
 }
 export function providers(self: Pick<Self<PiRoamPrincipal>, "registry">) {
 	const currentGoogle = googleOAuth(self);
-	const currentOutlook = outlookContacts(self);
+	const currentOutlook = microsoftOAuth(self);
 	function google() {
 		const provider = currentGoogle();
 		if (!provider) throw new BookError("Enable Google App Registrations to connect Google Contacts.");
@@ -52,21 +52,24 @@ export function providers(self: Pick<Self<PiRoamPrincipal>, "registry">) {
 	}
 	function outlook() {
 		const provider = currentOutlook();
-		if (!provider) throw new BookError("Enable IMAP Mailboxes and set up Microsoft Mail sign-in to connect Outlook.");
+		if (!provider) throw new BookError("Enable Microsoft App Registrations to connect Outlook.");
 		return provider;
 	}
 	async function bind(by: Authorizer, input: Start, ctx: Context): Promise<Pin> {
+		if (!input.registration) throw new BookError("Choose an app registration.");
 		if (input.provider === "google") {
-			if (!input.registration) throw new BookError("Choose a Google app registration.");
 			const provider = google();
 			const pin = unwrap(await provider.bind(by, input.registration as ThingId, "google-contacts", ctx));
 			return { provider: "google", ...pin, generation: provider.generation };
 		}
 		if (!/^[^\s@"\\]+@[^\s@"\\]+$/.test(input.email)) throw new BookError("Enter your Microsoft sign-in address.");
-		return { provider: "outlook", ...unwrap(await outlook().pin(by, ctx)), generation: "" };
+		const provider = outlook();
+		const pin = unwrap(await provider.bind(by, input.registration as ThingId, "outlook-contacts", ctx));
+		return { provider: "outlook", ...pin, generation: provider.generation };
 	}
 	// Renewals use today's registration secret, but only for the same application and original authorizer.
 	async function pin(link: Link, ctx: Context): Promise<Pin> {
+		if (!link.binding?.registration) throw new BookError("Choose an app registration and sign in again.");
 		if (link.provider === "google" && link.binding.purpose === "google-contacts") {
 			const provider = google();
 			const validated = unwrap(await provider.check(link.binding, ctx));
@@ -75,12 +78,9 @@ export function providers(self: Pick<Self<PiRoamPrincipal>, "registry">) {
 		}
 		if (link.provider !== "outlook" || link.binding.purpose !== "outlook-contacts") throw new BookError(changed);
 		const provider = outlook();
-		const validated = unwrap(await provider.pin(link.binding.by, ctx));
+		const validated = unwrap(await provider.check(link.binding, ctx));
 		if (currentOutlook() !== provider) throw new BookError(changed);
-		if (validated.binding.client !== link.binding.client)
-			throw new BookError("The Microsoft app changed. Reconnect Outlook.");
-		// The Mail provider includes the plugin generation in its revision.
-		return { provider: "outlook", ...validated, generation: "" };
+		return { provider: "outlook", ...validated, generation: provider.generation };
 	}
 	async function check(expected: Pin, ctx: Context) {
 		const current = await pin(expected, ctx);
@@ -149,15 +149,21 @@ export function connection(
 		return { consumer: thing, workspace, person: caller.person };
 	}
 	return {
-		registrations: async (ctx: Context) => {
+		registrations: async ({ provider }: { provider: Cloud }, ctx: Context) => {
 			const authorizer = by();
 			try {
-				const list = unwrap(await auth.google().choices(authorizer, ctx));
-				return { choices: list.filter((c) => !c.agentMarked).map(({ id, name }) => ({ id, name })), error: "" };
+				const list =
+					provider === "google"
+						? unwrap(await auth.google().choices(authorizer, ctx)).filter((c) => !c.agentMarked)
+						: unwrap(await auth.outlook().choices(authorizer, ctx));
+				return { choices: list.map(({ id, name }) => ({ id, name })), error: "" };
 			} catch (error) {
 				return {
 					choices: [],
-					error: error instanceof BookError ? error.message : "Google sign-in is unavailable.",
+					error:
+						error instanceof BookError
+							? error.message
+							: `${provider === "google" ? "Google" : "Microsoft"} sign-in is unavailable.`,
 				};
 			}
 		},
@@ -229,7 +235,7 @@ export function connection(
 		},
 		// The caller holds the book lock. Persist a rotation even if an intervening app change invalidates access.
 		access: async (account: OAuthAccount, ctx: Context): Promise<string> => {
-			if (account.binding.by.consumer !== thing) throw new BookError(changed);
+			if (account.binding?.by?.consumer !== thing) throw new BookError(changed);
 			const pin = await auth.pin(account, ctx);
 			const secrets = await ctx.get(Secrets, {});
 			const ref = { thing, token: account.token };

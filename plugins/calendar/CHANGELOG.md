@@ -1,5 +1,9 @@
 # Calendar changes
 
+## Unreleased
+
+- Choose a named Microsoft app registration when connecting Outlook. IMAP Mailboxes is no longer required. For a calendar without a registration, use **Reconnect account** and sign in to the same account.
+
 ## [0.2.0]
 
 - Choose Local, Google or Microsoft 365 / Outlook.com in the New dialog. The chosen provider’s sign-in appears directly in the new Thing or its Settings. Unfinished setup resumes on reopening; use the local option instead at any point before connecting.

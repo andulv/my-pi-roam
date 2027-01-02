@@ -158,7 +158,7 @@ export function serverAt(base?: string) {
 							database.value.chooseLocal();
 							return {};
 						}),
-					registrations: (_, ctx) => auth.registrations(ctx),
+					registrations: auth.registrations,
 					startSignIn: async (input, ctx) => {
 						if (!database.value.info().account && database.value.count())
 							throw invalid("args", "Connect an empty calendar.");

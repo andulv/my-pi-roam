@@ -67,8 +67,15 @@ export const BookInput = obj({
 	attempt: opt(AttemptId),
 	book: opt(str({ max: 128 })),
 });
+const signInMethods = {
+	registrations: method(
+		obj({ provider: Cloud }),
+		obj({ choices: arr(obj({ id: str(), name: str() })), error: str() }),
+	),
+	startSignIn: method(obj({ provider: Cloud, registration: str({ max: 128 }), email: str({ max: 320 }) }), AttemptId),
+};
 export const Book = contactsPlugin.thing("book", {
-	version: 7,
+	version: 8,
 	input: BookInput,
 	make: { atLeast: admin, for: "people" },
 	state: { revision: int() },
@@ -79,11 +86,7 @@ export const Book = contactsPlugin.thing("book", {
 		save: method(obj({ ...Source, card: EditableCard }), obj({ ...outcome, conflict: opt(bool()) })),
 		remove: method(obj({ ...Source, ...Key }), Result),
 		importCards: method(obj({ ...Source, content: str({ max: maxFile }) }), Result),
-		registrations: method(obj({}), obj({ choices: arr(obj({ id: str(), name: str() })), error: str() })),
-		startSignIn: method(
-			obj({ provider: Cloud, registration: str({ max: 128 }), email: str({ max: 320 }) }),
-			AttemptId,
-		),
+		...signInMethods,
 		finishSignIn: method(obj({ ...Source, attempt: AttemptId }), Result),
 		refresh: method(obj(Source), Result),
 		convertLocal: method(obj(Source), Result),
@@ -113,17 +116,13 @@ export const Book = contactsPlugin.thing("book", {
 
 // Only opaque, single-use handles reach Make. No secrets in the creation input.
 export const BookDraft = contactsPlugin.remote("book-draft", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {},
 	methods: {
-		registrations: method(obj({}), obj({ choices: arr(obj({ id: str(), name: str() })), error: str() })),
-		startSignIn: method(
-			obj({ provider: Cloud, registration: str({ max: 128 }), email: str({ max: 320 }) }),
-			AttemptId,
-		),
+		...signInMethods,
 		testCardDav: method(DavLogin, obj({ attempt: opt(AttemptId), books: arr(DavBook), error: str() })),
 		forget: method(obj({ attempt: AttemptId })),
 	},

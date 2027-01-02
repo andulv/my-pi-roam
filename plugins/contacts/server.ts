@@ -117,7 +117,7 @@ export function serverAt(base?: string) {
 				const auth = connection({ self, caller, workspace, thing: draftThing(workspace) });
 				const signIns = self.get(CredentialSignIns, { person: caller.person });
 				return {
-					registrations: (_, ctx) => auth.registrations(ctx),
+					registrations: auth.registrations,
 					startSignIn: (input, ctx) => auth.start(null, input, ctx),
 					testCardDav: async (login, ctx) => {
 						try {
@@ -307,7 +307,7 @@ export function serverAt(base?: string) {
 							database.value.remove(id, revision);
 							return {};
 						}),
-					registrations: (_, ctx) => auth.registrations(ctx),
+					registrations: auth.registrations,
 					startSignIn: async (input, ctx) => {
 						const { account } = database.value.info();
 						if (!account) throw invalid("args", "A local address book cannot be connected.");

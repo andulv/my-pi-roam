@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose a named Microsoft app registration before **Make** or when updating Outlook credentials. IMAP Mailboxes is no longer required. For a book without a registration, use **Update credentials** and sign in to the same account.
 - Set up remote books in New only. Existing books can renew credentials or convert to local. Retired the old setup screen, database upgrades and preset-specific CardDAV identifiers.
 
 ## [0.6.1]

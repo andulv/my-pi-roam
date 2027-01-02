@@ -27,7 +27,7 @@
 	},
 	"dependencies": {
 		"catherder-google-auth": "file:../google-auth",
-		"catherder-imap-mailboxes": "file:../imap-mailboxes",
+		"catherder-microsoft-auth": "file:../microsoft-auth",
 		"ical.js": "2.2.1",
 		"ipaddr.js": "2.5.0",
 		"supports-color": "8.1.1",

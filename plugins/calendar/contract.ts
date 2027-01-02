@@ -46,7 +46,7 @@ const Page = obj({
 });
 export type Page = Static<typeof Page>;
 export const Calendar = calendarPlugin.thing("calendar", {
-	version: 2,
+	version: 3,
 	input: obj({ provider: opt(oneOf("local", "google", "outlook")) }),
 	make: { atLeast: admin, for: "people" },
 	state: { revision: int() },
@@ -58,7 +58,10 @@ export const Calendar = calendarPlugin.thing("calendar", {
 		save: method(obj({ ...Source, ...Key, fields: Fields }), Result),
 		remove: method(obj({ ...Source, ...Key }), Result),
 		importEvents: method(obj({ ...Source, ...Zone, content: str({ max: maxFile }) }), Result),
-		registrations: method(obj({}), obj({ choices: arr(obj({ id: str(), name: str() })), error: str() })),
+		registrations: method(
+			obj({ provider: Cloud }),
+			obj({ choices: arr(obj({ id: str(), name: str() })), error: str() }),
+		),
 		startSignIn: method(
 			obj({ provider: Cloud, registration: str({ max: 128 }), email: str({ max: 320 }) }),
 			AttemptId,

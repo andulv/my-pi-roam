@@ -11,7 +11,7 @@ An **Address book** is one independent SQLite database on this Pi. Create one pe
 In a trusted workspace where you’re an admin, choose **Settings → + New → Address book**. Name the book and pick a [source](create.png) from the four rows. A checkmark shows your selection.
 
 - **Local address book** (default): no sign-in. Add contacts or import a vCard.
-- **Google Contacts** or **Microsoft 365 / Outlook.com**: sign in to the account you want to sync.
+- **Google Contacts** or **Microsoft 365 / Outlook.com**: choose an application (a single choice appears by name) and sign in to the account you want to sync.
 - **CardDAV**: [test the connection and choose one address book](#carddav).
 
 Press **Make**. For remote books this downloads the contacts before the book is created. Canceling setup or a failed initial download leaves no new book. If opened from Settings, choose **Open address book**. If the first download fails or a sign-in expires, test the connection or sign in again before retrying.
@@ -70,7 +70,9 @@ The editor fetches the full vCard before writing, checks its identity and versio
 Google and Outlook have separate OAuth grants. Neither needs mailbox or Drive credentials. Both use Pi's normal `/x/pi.auth/callback` on the exact registered origin.
 
 - **Google Contacts**: enable [Google App Registrations](../google-auth/), configure a registration for people (not marked for AI agents), enable the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com), and grant the connecting person use of the registration. Choose the application and sign in. Requests `openid email https://www.googleapis.com/auth/contacts`. Web clients work remotely; Desktop clients need loopback. External testing grants may expire after seven days. Covers saved contacts, not a directory or Other Contacts.
-- **Outlook**: enable the updated [IMAP Mailboxes](../imap-mailboxes/) plugin. Its Global **Microsoft Mail sign-in** registration currently owns the Microsoft client. Add the Microsoft Graph **delegated** `Contacts.ReadWrite` permission to the Entra Web app and allow consent. Enter the primary Microsoft sign-in address and sign in. Requests `openid profile email offline_access https://graph.microsoft.com/Contacts.ReadWrite`, not IMAP. Covers the default contacts folder only, not subfolders or the organizational directory.
+- **Outlook**: enable [Microsoft App Registrations](../microsoft-auth/). In workspace Settings, create and name a **Microsoft app registration** for an Entra Web app. Grant the app delegated Microsoft Graph `Contacts.ReadWrite` permission and allow the connecting person to use the registration. Choose that application, enter the primary Microsoft sign-in address and sign in. Requests `openid profile email offline_access https://graph.microsoft.com/Contacts.ReadWrite`, not IMAP. Covers the default contacts folder only, not subfolders or the organizational directory.
+
+If an Outlook book has no registration, use **Update credentials** to choose one and sign in again as the same user. Sync never switches applications automatically.
 
 **Sync contacts** fetches a full snapshot for Google and Outlook or an incremental CardDAV refresh; external edits are not pushed to Pi. Saving or deleting updates the provider immediately, then the local copy. There is no background timer or offline write queue. Local search and browsing still work while disconnected from the network. A failed download leaves the previous snapshot intact. If a write times out, sync and check the provider before trying again. Providers can take time to reflect a recent change. Stale edits are rejected rather than merged; preflight cannot guarantee atomic conflict detection on every endpoint.
 
@@ -80,7 +82,7 @@ Deleting the Thing removes its database, not the provider's contacts. Reauthoriz
 
 ## Install and verify
 
-Use the Node version required by Pi Roam (26.15.1 or newer) and this repository's sibling `google-auth` and `imap-mailboxes` folders. They supply server contracts, not mandatory running plugins. From `plugins/contacts/`:
+Use the Node version required by Pi Roam (26.15.1 or newer) and this repository's sibling `google-auth` and `microsoft-auth` folders. They supply server contracts, not mandatory running plugins. From `plugins/contacts/`:
 
 ```sh
 npm ci --ignore-scripts
@@ -90,4 +92,4 @@ npm test
 
 Tests run offline with synthetic books and mock provider responses. `supports-color` is pinned because the server bundler must resolve the optional dependency of `tsdav`’s logger. No live or personal data is required. After changing either imported provider contract, reinstall the physical package copies (`.npmrc` sets `install-links=true`).
 
-For an existing Pi, first finish any pending shared plugin updates, including required dependency installs and restarts. Then register the source with `pi-roam plugin install /my-pi-roam/plugins/contacts` and check `pi-roam plugin list`. Both updated registration backends must be loaded for both sign-in options to work. No restart is needed just to create a book once Contacts is loaded.
+For an existing Pi, first finish any pending shared plugin updates, including required dependency installs and restarts. Then register the source with `pi-roam plugin install /my-pi-roam/plugins/contacts` and check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local and CardDAV books need neither. No restart is needed just to create a book once Contacts is loaded.
