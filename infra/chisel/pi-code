@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Provision one Pi's forward-only login. Print reusable codes only to a private tty."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+BASE = Path(__file__).resolve().parent
+USERS = BASE / 'config/users.json'
+RULE = [r'^127\.0\.0\.1:18443$']
+
+
+def change(name, revoke=False):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,31}', name):
+        sys.exit('Use a short lowercase Pi name, e.g. laptop or pi2.')
+    prefix = 'pi-' + name + ':'
+    with (USERS.parent / '.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        users = json.loads(USERS.read_text())
+        if not users or not isinstance(users, dict):
+            sys.exit('Missing server ACL. Run init.sh first.')
+        keys = [key for key in users if key.startswith(prefix)]
+        if len(keys) > 1 or (keys and users[keys[0]] != RULE):
+            sys.exit('Unexpected Pi ACL; not changing it.')
+        if revoke:
+            if not keys:
+                sys.exit('No such Pi.')
+            if len(users) == 1:
+                sys.exit('Refusing to leave an empty auth map.')
+            del users[keys[0]]
+        elif keys:
+            return keys[0]
+        else:
+            login = prefix + secrets.token_urlsafe(32)
+            users[login] = RULE
+        # The server watches this directory. Never present an empty or half-written map.
+        with tempfile.NamedTemporaryFile('w', dir=USERS.parent, delete=False) as out:
+            json.dump(users, out)
+            out.write('\n')
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(out.name, USERS)
+        if not revoke:
+            return login
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('name')
+    parser.add_argument('--revoke', action='store_true')
+    args = parser.parse_args()
+    if args.revoke:
+        change(args.name, True)
+        print('Login removed. Restart Chisel to terminate existing sessions immediately.')
+        return
+    if not sys.stdout.isatty():
+        sys.exit('Use a private interactive terminal. This displays a reusable credential.')
+    logs = subprocess.check_output(['docker', 'compose', 'logs', '--no-color', 'chisel'], cwd=BASE, text=True)
+    pins = re.findall(r'server: Fingerprint ([A-Za-z0-9+/]{43}=)', logs)
+    if not pins:
+        sys.exit('No Chisel startup fingerprint in logs.')
+    print('Private Pi pairing code (do not share):')
+    print(pins[-1] + ':' + change(args.name))
+
+
+if __name__ == '__main__':
+    main()

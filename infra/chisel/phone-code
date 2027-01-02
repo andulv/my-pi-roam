@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""For the owner to run privately, never from the shared conversation."""
+import ctypes as c
+import json
+import os
+import select
+import pathlib
+import re
+import subprocess
+import sys
+
+def show_qr(value):
+    # Use the system library directly: no external generator, file or secret in argv.
+    class Code(c.Structure):
+        _fields_ = [('version', c.c_int), ('width', c.c_int), ('data', c.POINTER(c.c_ubyte))]
+
+    lib = c.CDLL('libqrencode.so.4')
+    lib.QRcode_encodeString8bit.argtypes = [c.c_char_p, c.c_int, c.c_int]
+    lib.QRcode_encodeString8bit.restype = c.POINTER(Code)
+    lib.QRcode_free.argtypes = [c.POINTER(Code)]
+    lib.QRcode_free.restype = None
+    qr = lib.QRcode_encodeString8bit(value.encode('ascii'), 0, 0)
+    if not qr:
+        sys.exit('QR encoding failed.')
+    try:
+        n = qr.contents.width
+        bits = c.string_at(qr.contents.data, n * n)
+    finally:
+        lib.QRcode_free(qr)
+
+    def bit(x, y):
+        return bits[y*n + x] & 1 if 0 <= x < n and 0 <= y < n else 0
+
+    # Two square modules per terminal cell, with four white modules of quiet zone.
+    lines = [''.join(' ▀▄█'[bit(x, y) + 2*bit(x, y+1)] for x in range(-4, n+4))
+             for y in range(-4, n+4, 2)]
+    cols, rows = os.get_terminal_size(sys.stdout.fileno())
+    while cols <= n+8 or rows < len(lines)+1:
+        input(f'Enlarge the terminal to {n+9} columns by {len(lines)+1} rows or more, then press Enter: ')
+        cols, rows = os.get_terminal_size(sys.stdout.fileno())
+    try:
+        sys.stdout.write('\033[?1049h\033[2J\033[H\033[?25l')
+        for line in lines:
+            print('\033[30;107m' + line + '\033[0m')
+        print('Private QR - Enter to close (90s timeout)', end='', flush=True)
+        if select.select([sys.stdin], [], [], 90)[0]:
+            sys.stdin.readline()
+    finally:
+        print('\033[0m\033[2J\033[H\033[?25h\033[?1049l', end='', flush=True)
+
+
+if sys.argv[1:] not in ([], ['--qr']):
+    sys.exit('Usage: phone-code [--qr]')
+if not sys.stdout.isatty() or (sys.argv[1:] and not sys.stdin.isatty()):
+    sys.exit('Use a private interactive terminal. This displays a reusable credential.')
+base = pathlib.Path(__file__).resolve().parent
+logs = subprocess.check_output(['docker', 'compose', 'logs', '--no-color', 'chisel'], cwd=base, text=True)
+pins = re.findall(r'server: Fingerprint ([A-Za-z0-9+/]{43}=)', logs)
+if not pins:
+    sys.exit('Chisel startup fingerprint not found. Check the service logs.')
+users = json.loads((base / 'config/users.json').read_text())
+login, = [login for login in users if login.startswith('phone1:')]
+if users[login] != [r'^R:0\.0\.0\.0:18443$']:
+    sys.exit('Unexpected port permissions for phone1.')
+value = pins[-1] + ':' + login
+if sys.argv[1:]:
+    show_qr(value)
+else:
+    print('Private Termux setup value (reusable, do not share):')
+    print(value)

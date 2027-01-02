@@ -1,0 +1,26 @@
+name: catherder-tunnel
+services:
+  chisel:
+    image: jpillora/chisel:1.13.1@sha256:4b6e4c590a55d9f6aa733404277d1e5fa5879e9cad324b4a30d9f33dab335c95
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 100
+    mem_limit: 192m
+    command:
+      - server
+      - --port=9080
+      - --reverse
+      - --authfile=/config/users.json
+      - --keyfile=/config/server-key.pem
+      - --keepalive=25s
+    ports:
+      - "127.0.0.1:9080:9080"
+    volumes:
+      - "./config:/config:ro,Z"
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"

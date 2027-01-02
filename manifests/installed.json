@@ -32,6 +32,16 @@
       }
     },
     {
+      "name": "catherder.chisel",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/chisel",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.compact-layout",
       "enabled": true,
       "source": {

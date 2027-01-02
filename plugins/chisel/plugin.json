@@ -1,0 +1,7 @@
+{
+	"name": "catherder.chisel",
+	"title": "Chisel",
+	"version": "0.1.0",
+	"description": "Manage a private Chisel forward for PlainApp on this Pi.",
+	"requires": ["pi.secrets"]
+}

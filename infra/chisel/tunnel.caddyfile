@@ -1,0 +1,10 @@
+tunnel.catherder.eu {
+	@chisel {
+		path /
+		header Upgrade websocket
+	}
+	route {
+		reverse_proxy @chisel 127.0.0.1:9080
+		respond 404
+	}
+}

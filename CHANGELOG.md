@@ -1,6 +1,7 @@
 # Customization log
 
 ## 2027-01-01
+- Added [Chisel](plugins/chisel/): one outbound client per Pi and a single private TCP forward. Android can test and switch to it with its existing credentials. Removed the shared Docker network.
 - Replaced Pinned Tabs with [Tiles](https://github.com/nwyin/pi-roam-tiles). Alt-click a chat or document in the sidebar to open it beside the current view.
 - Added [Agent Messages](plugins/agent-messages/): messages an agent sends to another session now show in its own chat with the recipient, full text and time, including those sent earlier. History copied from another session shows a short preview.
 - Contacts 0.6.0 completes setup in New. Each book has one source. Convert to local keeps downloaded contacts, groups and favorites without touching the remote book.
