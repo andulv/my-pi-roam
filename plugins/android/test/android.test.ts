@@ -146,6 +146,7 @@ test("pinned TLS, safe responses, admin-only vault save, replacement and disconn
 		join(root, "node_modules", "@earendil-works"),
 		"dir",
 	);
+	symlinkSync(join(process.cwd(), "node_modules", "@noble"), join(root, "node_modules", "@noble"), "dir");
 	const app = await testServer({ plugins: [root] }, context);
 	t.after(() => app.close(context));
 	const store = await thingsStore(app.host, context);

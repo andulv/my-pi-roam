@@ -8,6 +8,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **Native** uses the LAN or private `chisel` endpoint. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
 - **Files** lists shared Android storage by name or modification date. Save individual files up to 12 MiB. PlainApp must allow file access. File links and the session key stay on the server.
 - **Photos** shows the newest photos first. Open a thumbnail for a larger preview or save the original.
+- **Messages** reads conversations on demand, newest first, without changing the phone’s read flags. Requires SMS access on the phone and in PlainApp.
 
 ## Pairing
 

@@ -1,17 +1,27 @@
 import { Button } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, FolderIcon, HomeIcon, ImageIcon, RefreshIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
+import {
+	ChatBubbleIcon,
+	ErrorLine,
+	FolderIcon,
+	HomeIcon,
+	ImageIcon,
+	RefreshIcon,
+	RowNote,
+} from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
 import { type Client, useLoad } from "./client.ts";
 import { categories } from "./contract.ts";
 import { Files } from "./files-view.tsx";
+import { Messages } from "./messages-view.tsx";
 import { Photos } from "./photos-view.tsx";
 
 const views = [
 	["Home", HomeIcon],
 	["Files", FolderIcon],
 	["Photos", ImageIcon],
+	["Messages", ChatBubbleIcon],
 ] as const;
 export type View = (typeof views)[number][0];
 export function Native(client: Client) {
@@ -39,6 +49,7 @@ export function Native(client: Client) {
 			</div>
 			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
+			{view === "Messages" && <Messages {...client} key={tick} />}
 			{view === "Photos" && <Photos {...client} key={tick} />}
 		</div>
 	);

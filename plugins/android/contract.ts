@@ -104,8 +104,22 @@ export const Photo = obj({
 	updatedAt: str(),
 });
 export type Photo = Static<typeof Photo>;
+export const Thread = obj({
+	id: str(),
+	address: str(),
+	addresses: arr(str()),
+	snippet: str(),
+	lastMessageAt: str(),
+	messageCount: int(),
+	read: bool(),
+});
+export type Thread = Static<typeof Thread>;
+export const Conversations = arr(Thread);
+export const Texts = arr(
+	obj({ id: str(), address: str(), threadId: str(), body: str(), sentAt: str(), type: str(), isMms: bool() }),
+);
 export const Device = android.thing("device", {
-	version: 5,
+	version: 6,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -126,6 +140,8 @@ export const Device = android.thing("device", {
 		download: method(obj({ path: Path }), bytes({ max: maxDownload })),
 		photos: method(obj({ offset: Offset }), obj({ items: arr(Photo), more: bool(), thumbs: arr(str()) })),
 		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
+		threads: method(obj({ offset: Offset }), Conversations),
+		texts: method(obj({ id: str({ max: 22 }), offset: Offset }), Texts),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -144,6 +160,8 @@ export const Device = android.thing("device", {
 				"download",
 				"photos",
 				"preview",
+				"threads",
+				"texts",
 				"switchToTunnel",
 				"disconnect",
 			],

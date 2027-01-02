@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.8.0]
+
+Browse text conversations and read SMS threads on demand.
+
+
 ## [0.7.0]
 
 Browse photos with thumbnails, larger previews and original downloads.

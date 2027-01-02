@@ -196,3 +196,28 @@ button.tile:hover,
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+.snippet {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.incoming,
+.outgoing {
+	max-width: 85%;
+	border-radius: 14px;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	justify-self: start;
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+.outgoing {
+	justify-self: end;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.outgoing small,
+.incoming small {
+	color: var(--semantic-color-text-secondary);
+	display: block;
+	margin-bottom: 0.25rem;
+}

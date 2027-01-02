@@ -17,6 +17,7 @@ import { download, entries, storage } from "./files.ts";
 import { photos, preview } from "./photos.ts";
 import { counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
+import { conversations, texts } from "./sms.ts";
 
 const saved = android.thingValue(Device, "connection", {
 	version: 1,
@@ -126,6 +127,8 @@ export default defineFacet((host) => {
 				download: (args, ctx) => connected(ctx, (p) => download(p, args.path)),
 				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset)),
 				preview: (args, ctx) => connected(ctx, (p) => preview(p, args.id)),
+				threads: (args, ctx) => connected(ctx, (p) => conversations(p, args.offset)),
+				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset)),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {
