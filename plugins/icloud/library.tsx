@@ -20,10 +20,15 @@ export type Item = {
 	longitude?: number;
 	dated?: boolean;
 	smart?: boolean;
+	shared?: boolean;
+	fixed?: boolean;
+	public?: boolean;
+	likes?: number;
 };
 export type Query = Request | { op: "link"; keys: string[]; video?: boolean };
 export type Result = {
 	state?: string;
+	notice?: string;
 	error?: string;
 	rows?: Item[];
 	data?: string;
@@ -150,7 +155,19 @@ const Thumb = memo(function Thumb({ item, thumbs }: { item: Item; thumbs: Thumbs
 		</span>
 	);
 });
-function Albums({ albums, album, choose }: { albums: Item[]; album: Item; choose: (a: Item) => void }) {
+function Albums({
+	albums,
+	album,
+	choose,
+	shared,
+	loadShared,
+}: {
+	shared: string;
+	loadShared: () => void;
+	albums: Item[];
+	album: Item;
+	choose: (a: Item) => void;
+}) {
 	const [query, set] = useState("");
 	const matches = albums.filter((a) => a.name.toLowerCase().includes(query.toLowerCase()));
 	return (
@@ -163,11 +180,20 @@ function Albums({ albums, album, choose }: { albums: Item[]; album: Item; choose
 				onChange={(e) => set(e.target.value)}
 			/>
 			{query && <small>Local album filter</small>}
-			{[true, false].map((smart) => {
-				const group = matches.filter((a) => !!a.smart === smart);
+			{["Shared", "Collections", "Albums"].map((section) => {
+				const group = matches.filter((a) => (a.shared ? "Shared" : a.smart ? "Collections" : "Albums") === section);
 				return (
-					<div key={String(smart)}>
-						<small>{smart ? "Collections" : `Albums · ${group.length}`}</small>
+					<div key={section}>
+						{section === "Shared" ? (
+							<>
+								<button type="button" onClick={loadShared} disabled={shared === "Loading…"}>
+									{shared ? "Refresh shared" : "Browse shared…"}
+								</button>
+								{shared && <small>{shared}</small>}
+							</>
+						) : (
+							<small>{section === "Collections" ? "Collections" : `Albums · ${group.length}`}</small>
+						)}
 						{group.map((a) => (
 							<button
 								key={a.key}
@@ -177,6 +203,7 @@ function Albums({ albums, album, choose }: { albums: Item[]; album: Item; choose
 								onClick={() => choose(a)}
 							>
 								{a.name}
+								{a.public ? " · Public" : ""}
 							</button>
 						))}
 					</div>
@@ -205,6 +232,16 @@ export function Library({
 		[albums, choices] = useState([all]),
 		[rail, toggle] = useState(false),
 		[path, trail] = useState<Item[]>([]);
+	const [shared, setShared] = useState<Item[]>([]),
+		[sharedStatus, report] = useState("");
+	async function loadShared() {
+		report("Loading…");
+		const r = await ask({ op: "shared", refresh: true });
+		const items = r.rows || [];
+		setShared(items);
+		report(r.error || r.notice || (items.length ? `Shared · ${items.length}` : "No shared collections"));
+		return items;
+	}
 	const [type, filter] = useState(""),
 		[sort, sortBy] = useState("native"),
 		[order, direction] = useState<"asc" | "desc" | "native">("native");
@@ -342,7 +379,7 @@ export function Library({
 		if (!photos) return drive(path, true);
 		wait(true);
 		const id = ++request.current;
-		const options = await collection(true);
+		const options = album.shared ? await loadShared() : await collection(true);
 		if (request.current !== id) return;
 		pages.current.clear();
 		const a = options.find((i) => i.key === album.key) || all;
@@ -416,7 +453,15 @@ export function Library({
 				</button>
 			</header>
 			<div className={s.body}>
-				{photos && rail && <Albums albums={albums} album={album} choose={choose} />}
+				{photos && rail && (
+					<Albums
+						shared={sharedStatus}
+						loadShared={loadShared}
+						albums={[...albums, ...shared]}
+						album={album}
+						choose={choose}
+					/>
+				)}
 				<div className={s.main}>
 					<nav>
 						{photos ? (
@@ -481,7 +526,7 @@ export function Library({
 									<option value="server:native">
 										{dates.some(Boolean) ? "Date range" : album.key ? "Album order" : "Newest first"}
 									</option>
-									{!dates.some(Boolean) && (
+									{!album.fixed && !dates.some(Boolean) && (
 										<>
 											<option value="server:asc">
 												{album.key && !album.dated ? "Forward" : "Oldest first"}
@@ -525,11 +570,11 @@ export function Library({
 										aria-label="iCloud collection"
 										value={album.key}
 										onChange={(e) => {
-											const a = albums.find((i) => i.key === e.target.value);
+											const a = [...albums, ...shared].find((i) => i.key === e.target.value);
 											if (a) choose(a);
 										}}
 									>
-										{albums.map((i) => (
+										{[...albums, ...shared].map((i) => (
 											<option key={i.key} value={i.key}>
 												{i.name}
 											</option>

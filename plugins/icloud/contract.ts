@@ -15,6 +15,7 @@ const Query = obj({
 		"disconnect",
 		"drive",
 		"albums",
+		"shared",
 		"browse",
 		"next",
 		"thumb",

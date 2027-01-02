@@ -64,6 +64,7 @@ export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Pro
 								[item.photo ? "Taken (UTC)" : "Modified (UTC)", item.date],
 								["Added (UTC)", item.added],
 								["Favorite", item.favorite ? "Yes" : ""],
+								["Likes", item.likes?.toString()],
 								[
 									"Coordinates",
 									item.latitude != null && item.longitude != null ? `${item.latitude}, ${item.longitude}` : "",

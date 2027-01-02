@@ -141,6 +141,52 @@ class Cloud:
                     rows, key=lambda r: (not r["folder"], r["name"].casefold())
                 )
             }
+        if op == "shared":
+            photos = self.api.photos
+            rows = []
+            warnings = []
+
+            def shared(source, album, name, stream):
+                token = "shared-" + hashlib.sha256(source.encode()).hexdigest()[:24]
+                self.albums[token] = album
+                rows.append(
+                    {
+                        "key": token,
+                        "name": name,
+                        "shared": True,
+                        "dated": not stream,
+                        "fixed": stream,
+                        "public": bool(getattr(album, "is_public", False)),
+                    }
+                )
+
+            try:
+                for source, library in photos.libraries.items():
+                    if getattr(library, "scope", None) == "shared-library":
+                        n = len(rows) + 1
+                        shared(
+                            source,
+                            library.all,
+                            "Shared Library" if n == 1 else f"Shared Library {n}",
+                            False,
+                        )
+            except Exception:  # noqa: BLE001 - albums may remain available independently
+                warnings.append("Shared Library unavailable.")
+            try:
+                stream = photos.libraries.get("shared")
+                if stream is not None:
+                    for album in (
+                        stream.refresh_albums() if q.get("refresh") else stream.albums
+                    ):
+                        shared(
+                            "stream:" + album.id,
+                            album,
+                            album.name or "Untitled album",
+                            True,
+                        )
+            except Exception:  # noqa: BLE001 - do not discard usable shared libraries
+                warnings.append("Shared Albums unavailable.")
+            return {"rows": rows, "notice": " ".join(warnings)}
         if op == "albums":
             photos = self.api.photos
             albums = (
@@ -163,7 +209,9 @@ class Cloud:
                         "dated": album._list_type in _ASSET_DATE_LIST_TYPES,
                     }
                 )
-            self.albums = updated
+            self.albums = {
+                k: v for k, v in self.albums.items() if k.startswith("shared-")
+            } | updated
             return {"rows": rows}
         if op in ("next", "browse"):
             total = None
@@ -311,7 +359,11 @@ class Cloud:
             "name": a.filename or "Photo",
             "photo": True,
             "size": a.size,
-            "date": str(a.recorded_asset_date or "")[:19],
+            "date": str(
+                a.recorded_asset_date
+                or (a.asset_date if hasattr(a, "like_count") else "")
+            )[:19],
+            "likes": getattr(a, "like_count", None),
             "added": str(a.recorded_added_date or "")[:19],
             "dimensions": f"{w} × {h}" if w and h else "",
             "movie": a.item_type == "movie",
