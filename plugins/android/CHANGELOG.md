@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.24.0]
+
+Choose All, Inbox, Sent, Drafts, Archived or Trash in Messages. Browse individual messages by folder and open archived conversations without changing anything on the phone.
+
 ## [0.23.0]
 
 Carry the Home design into the content views with coordinated icons, search and paging, clearer file and contact rows, a tighter photo gallery, and more readable SMS conversations and review.

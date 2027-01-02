@@ -228,3 +228,42 @@ test("Clipboard reads one page on request and preserves full text and sensitive 
 	} as unknown as import("../plainapp.ts").Phone;
 	assert.deepEqual(await clipboardHistory(fixture, 20), result);
 });
+
+test("Message folders page on the phone and keep archived threads separate", async () => {
+	const { conversations, smsPage, texts } = await import("../sms.ts");
+	const { checkValue } = await import("@earendil-works/pi-roam/v1");
+	const { SmsBox } = await import("../contract.ts");
+	assert.ok(checkValue(SmsBox, "INBOX trash:true"));
+	const calls: { query: string; variables: object }[] = [];
+	const p = {
+		query: async (_schema: unknown, query: string, variables: object) => {
+			calls.push({ query, variables });
+			return { items: [], total: 0, sms: [] };
+		},
+	} as unknown as import("../plainapp.ts").Phone;
+	for (const [box, filter] of [
+		["INBOX", "type:INBOX"],
+		["SENT", "type:SENT"],
+		["DRAFT", "type:DRAFT"],
+		["TRASH", "trash:true"],
+	] as const) {
+		await smsPage(p, box, 30);
+		const call = calls.pop();
+		assert.deepEqual(call?.variables, { offset: 30, filter });
+		assert.match(call?.query ?? "", /sms\(query:\$filter,offset:\$offset,limit:30\)/);
+		assert.match(call?.query ?? "", /smsCount\(query:\$filter\)/);
+	}
+	for (const archived of [false, true]) {
+		await conversations(p, 0, archived);
+		assert.ok(calls.pop()?.query.includes(archived ? "items:archivedSmsConversations(" : "items:smsConversations("));
+		await texts(p, "42", 0, archived);
+		assert.deepEqual(calls.pop()?.variables, {
+			offset: 0,
+			filter: archived ? "thread_id:42 archived:1" : "thread_id:42",
+		});
+	}
+	await assert.rejects(texts(p, "42 trash:true", 0, false), /badReply/);
+	assert.equal(calls.length, 0);
+	const mixed = { ...p, query: async () => ({ items: [{ type: "SENT" }], total: 1 }) as never };
+	await assert.rejects(smsPage(mixed, "INBOX", 0), /badReply/);
+});

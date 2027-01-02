@@ -1,7 +1,12 @@
+import { ArchiveIcon } from "@earendil-works/elanor-icons-react/archive";
+import { InboxIcon } from "@earendil-works/elanor-icons-react/inbox";
+import { SendIcon } from "@earendil-works/elanor-icons-react/send";
 import { Button, IconButton, Search } from "@earendil-works/elanor-react";
 import {
 	ArrowBackIcon,
 	ChatBubbleIcon,
+	DeleteIcon,
+	DraftIcon,
 	EditSquareIcon,
 	ErrorLine,
 	ReplyIcon,
@@ -13,12 +18,26 @@ import { Pager, Time } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { Composer } from "./compose.tsx";
 import { phoneNumber } from "./connection.ts";
-import type { Thread } from "./contract.ts";
+import type { SmsBox, Thread } from "./contract.ts";
 
 function sender(t: Thread) {
 	return t.addresses.join(", ") || t.address || "Unknown sender";
 }
-export function Messages(client: Client) {
+// Plain Desktop MessagesSidebar: conversations for All and Archived, messages for the boxes.
+const folders = {
+	ALL: ["All", ChatBubbleIcon],
+	INBOX: ["Inbox", InboxIcon],
+	SENT: ["Sent", SendIcon],
+	DRAFT: ["Drafts", DraftIcon],
+	ARCHIVED: ["Archived", ArchiveIcon],
+	TRASH: ["Trash", DeleteIcon],
+} as const;
+type Folder = SmsBox | "ALL" | "ARCHIVED";
+export function Messages({ revision, ...client }: Client & { revision: number }) {
+	const [folder, choose] = useState<Folder>("ALL");
+	return <FolderView {...client} key={`${folder}:${revision}`} folder={folder} choose={choose} />;
+}
+function FolderView({ folder, choose, ...client }: Client & { folder: Folder; choose: (f: Folder) => void }) {
 	const [writing, compose] = useState(false);
 	const [notice, notify] = useState("");
 	const [thread, select] = useState<Thread>();
@@ -43,6 +62,25 @@ export function Messages(client: Client) {
 	}
 	return (
 		<>
+			<nav aria-label="Message folders" className={s.folders}>
+				{(Object.keys(folders) as Folder[]).map((key) => {
+					const [label, Icon] = folders[key];
+					return (
+						<button
+							key={key}
+							type="button"
+							aria-current={key === folder ? "page" : undefined}
+							onClick={() => {
+								if (key === folder) select(undefined);
+								else choose(key);
+							}}
+						>
+							<Icon size={18} />
+							{label}
+						</button>
+					);
+				})}
+			</nav>
 			{notice && <output>{notice}</output>}
 			{thread ? (
 				<>
@@ -65,10 +103,18 @@ export function Messages(client: Client) {
 							</Button>
 						)}
 					</div>
-					<Conversation {...client} thread={thread} key={`${thread.id}:${page}`} offset={page} go={turn} />
+					<Conversation
+						{...client}
+						archived={folder === "ARCHIVED"}
+						thread={thread}
+						key={`${thread.id}:${page}`}
+						offset={page}
+						go={turn}
+					/>
 				</>
 			) : (
-				<Inbox
+				<List
+					folder={folder}
 					{...client}
 					key={offset}
 					offset={offset}
@@ -85,24 +131,30 @@ export function Messages(client: Client) {
 	);
 }
 type Page = { offset: number; go: (n: number) => void };
-function Inbox({
+function List({
+	folder,
 	held,
 	manage,
 	offset,
 	go,
 	open,
 	start,
-}: Client & Page & { open: (t: Thread) => void; start: () => void }) {
-	const { data, error, pending } = useLoad(held, (ctx) => manage.threads({ offset }, ctx));
+}: Client & Page & { folder: Folder; open: (t: Thread) => void; start: () => void }) {
+	const { data, error, pending } = useLoad(held, async (ctx) => {
+		if (folder === "ALL" || folder === "ARCHIVED")
+			return { threads: await manage.threads({ offset, archived: folder === "ARCHIVED" }, ctx) };
+		return { page: await manage.smsPage({ box: folder, offset }, ctx) };
+	});
 	const [filter, find] = useState("");
-	const matches = data
-		?.slice(0, 30)
-		.filter((t) => `${sender(t)} ${t.snippet}`.toLowerCase().includes(filter.toLowerCase()));
+	const matches = (text: string) => text.toLowerCase().includes(filter.toLowerCase());
+	const threads = data?.threads?.slice(0, 30).filter((t) => matches(`${sender(t)} ${t.snippet}`));
+	const messages = data?.page?.items.filter((m) => matches(`${m.address} ${m.body}`));
+	const [label, Icon] = folders[folder];
 	return (
 		<>
 			<div className={s.inboxBar}>
 				<Search
-					aria-label="Filter conversations on this page"
+					aria-label="Filter this page by sender or text"
 					value={filter}
 					onValueChange={find}
 					placeholder="Filter this page"
@@ -113,12 +165,23 @@ function Inbox({
 				</Button>
 			</div>
 			<ErrorLine text={error} />
-			{pending && <RowNote>Loading conversations…</RowNote>}
-			{matches && matches.length === 0 && (
-				<RowNote>{filter ? "No matches on this page." : "No conversations. Check SMS access in PlainApp."}</RowNote>
+			{pending && <RowNote>Loading messages…</RowNote>}
+			{data?.page && (
+				<RowNote>
+					{label} · {data.page.total.toLocaleString()} {data.page.total === 1 ? "message" : "messages"}
+				</RowNote>
+			)}
+			{data && !threads?.length && !messages?.length && (
+				<RowNote>
+					{filter
+						? "No matches on this page."
+						: folder === "ALL"
+							? "No conversations. Check SMS access in PlainApp."
+							: `No messages in ${label}.`}
+				</RowNote>
 			)}
 			<div>
-				{matches?.map((t) => (
+				{threads?.map((t) => (
 					<button type="button" key={t.id} className={s.row} onClick={() => open(t)}>
 						<ChatBubbleIcon className={s.mark} />
 						<span>
@@ -138,13 +201,47 @@ function Inbox({
 						<Time value={t.lastMessageAt} />
 					</button>
 				))}
+				{messages?.map((m) => {
+					const body = m.body || (m.isMms ? "MMS attachment" : "—");
+					return (
+						<details className={s.entry} key={m.id}>
+							<summary className={s.row}>
+								<Icon className={s.mark} />
+								<span>
+									{m.address || (m.type === "DRAFT" ? "No recipient" : "Unknown address")}
+									{folder === "TRASH" && ` · ${m.type.toLowerCase()}`}
+									{m.isMms ? " · MMS" : ""}
+									<small className={s.snippet}>{body}</small>
+								</span>
+								<Time value={m.sentAt} />
+							</summary>
+							<div className={s.note} dir="auto">
+								{body}
+							</div>
+						</details>
+					);
+				})}
 			</div>
-			{data && <Pager offset={offset} size={30} go={go} more={data.length > 30} />}
+			{data && (
+				<Pager
+					offset={offset}
+					size={30}
+					go={go}
+					more={data.threads ? data.threads.length > 30 : offset + 30 < data.page.total}
+				/>
+			)}
 		</>
 	);
 }
-function Conversation({ held, manage, thread, offset, go }: Client & Page & { thread: Thread }) {
-	const { data, error, pending } = useLoad(held, (ctx) => manage.texts({ id: thread.id, offset }, ctx));
+function Conversation({
+	held,
+	manage,
+	thread,
+	offset,
+	go,
+	archived,
+}: Client & Page & { thread: Thread; archived: boolean }) {
+	const { data, error, pending } = useLoad(held, (ctx) => manage.texts({ id: thread.id, offset, archived }, ctx));
 	return (
 		<>
 			<ErrorLine text={error} />

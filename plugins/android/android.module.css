@@ -977,3 +977,33 @@ summary.row:hover {
 		justify-content: flex-end;
 	}
 }
+.folders {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 4px;
+}
+.folders button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 9px 0;
+	font: inherit;
+	font-weight: 500;
+	cursor: pointer;
+	background: none;
+	border: 0;
+	color: var(--muted);
+}
+.folders button:hover {
+	background: var(--hover);
+}
+.folders button[aria-current] {
+	color: var(--ink);
+	background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+@container (max-width: 665px) {
+	.folders {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}

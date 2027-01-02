@@ -19,7 +19,7 @@ import { download, entries, media, storage } from "./files.ts";
 import { albums, photos, preview } from "./photos.ts";
 import { clipboard, clipboardHistory, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
-import { conversations, sendSms, sims, texts } from "./sms.ts";
+import { conversations, sendSms, sims, smsPage, texts } from "./sms.ts";
 import { local, transport } from "./transport.ts";
 
 const saved = android.thingValue(Device, "connection", {
@@ -129,8 +129,9 @@ export default defineFacet((host) => {
 				download: (args, ctx) => connected(ctx, (p) => download(p, args.path)),
 				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset, args.filter)),
 				preview: (args, ctx) => connected(ctx, (p) => preview(p, args.id)),
-				threads: (args, ctx) => connected(ctx, (p) => conversations(p, args.offset)),
-				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset)),
+				threads: (args, ctx) => connected(ctx, (p) => conversations(p, args.offset, args.archived)),
+				smsPage: ({ box, offset }, ctx) => connected(ctx, (p) => smsPage(p, box, offset)),
+				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset, args.archived)),
 				sims: (_args, ctx) => connected(ctx, (p) => sims(p)),
 				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
 				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),

@@ -84,7 +84,7 @@ export function Native(client: Client) {
 					view === "Apps" ||
 					view === "Contacts" ||
 					view === "Calls") && <Collection {...client} kind={view} key={`${view}:${tick}`} />}
-				{view === "Messages" && <Messages {...client} key={tick} />}
+				{view === "Messages" && <Messages {...client} revision={tick} />}
 				{(view === "Videos" || view === "Audio" || view === "Documents") && (
 					<MediaList {...client} key={`${view}:${tick}`} kind={view} />
 				)}

@@ -161,6 +161,9 @@ export const Conversations = arr(Thread);
 export const Texts = arr(
 	obj({ id: str(), address: str(), threadId: str(), body: str(), sentAt: str(), type: str(), isMms: bool() }),
 );
+export const SmsBox = union([lit("INBOX"), lit("SENT"), lit("DRAFT"), lit("TRASH")]);
+export type SmsBox = Static<typeof SmsBox>;
+export const SmsPage = obj({ items: Texts, total: int({ min: 0 }) });
 export const Sims = arr(obj({ label: str(), subscriptionId: int() }));
 export const Outgoing = obj({
 	number: str({ min: 1, max: 24 }),
@@ -187,7 +190,7 @@ export const Choices = obj({
 });
 export type Choices = Static<typeof Choices>;
 export const Device = android.thing("device", {
-	version: 18,
+	version: 19,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -211,8 +214,9 @@ export const Device = android.thing("device", {
 			obj({ items: arr(Photo), total: int(), thumbs: arr(str()) }),
 		),
 		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
-		threads: method(obj({ offset: Offset }), Conversations),
-		texts: method(obj({ id: str({ max: 22 }), offset: Offset }), Texts),
+		threads: method(obj({ offset: Offset, archived: bool() }), Conversations),
+		smsPage: method(obj({ box: SmsBox, offset: Offset }), SmsPage),
+		texts: method(obj({ id: str({ max: 22 }), offset: Offset, archived: bool() }), Texts),
 		sims: method(obj({}), Sims),
 		sendSms: method(Outgoing, obj({ requiresConfirmation: bool() })),
 		media: method(obj({ kind: MediaKind, offset: Offset }), Media),
@@ -242,6 +246,7 @@ export const Device = android.thing("device", {
 				"photos",
 				"preview",
 				"threads",
+				"smsPage",
 				"texts",
 				"sims",
 				"sendSms",
