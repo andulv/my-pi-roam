@@ -146,7 +146,7 @@ test("pinned TLS, safe responses, admin-only vault save, replacement and disconn
 		join(root, "node_modules", "@earendil-works"),
 		"dir",
 	);
-	symlinkSync(join(process.cwd(), "node_modules", "@noble"), join(root, "node_modules", "@noble"), "dir");
+	cpSync(join(process.cwd(), "node_modules", "@noble"), join(root, "node_modules", "@noble"), { recursive: true });
 	const app = await testServer({ plugins: [root] }, context);
 	t.after(() => app.close(context));
 	const store = await thingsStore(app.host, context);
@@ -202,4 +202,21 @@ test("pinned TLS, safe responses, admin-only vault save, replacement and disconn
 		context,
 		{ principal },
 	);
+});
+test("SMS submission uses fixed variables, one request and a matching receipt", async () => {
+	const { sendSms } = await import("../sms.ts");
+	const { randomUUID } = await import("node:crypto");
+	const input = { number: "+15550101010", body: 'Hi "there"', requestId: randomUUID(), subscriptionId: null };
+	let calls = 0;
+	const fake = {
+		query: async (_schema: unknown, query: string, variables: object) => {
+			calls++;
+			assert.ok(!query.includes(input.number));
+			assert.deepEqual(variables, input);
+			return { sendSms: { requestId: input.requestId, requiresConfirmation: false } };
+		},
+	} as unknown as import("../plainapp.ts").Phone;
+	await assert.rejects(sendSms(fake, { ...input, number: "123,456" }), /badSms/);
+	assert.deepEqual(await sendSms(fake, input), { requiresConfirmation: false });
+	assert.equal(calls, 1);
 });

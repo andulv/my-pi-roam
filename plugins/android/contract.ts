@@ -13,7 +13,7 @@ export const messages = android.messages({
 		notSet: "Connect a phone in Device settings to use PlainApp here.",
 		privateTunnel:
 			"The tunnel is private to Pi. Use Native for device checks. The embedded web UI needs a LAN address reachable from your browser.",
-		manage: "Manage the PlainApp connection",
+		manage: "Manage the phone, read content and send SMS",
 		host: "Phone address",
 		hostHint:
 			"Use chisel for the server tunnel (18443), or enter the phone’s private IPv4 address on this LAN (8443).",
@@ -23,7 +23,7 @@ export const messages = android.messages({
 		secret: "API token or PlainApp cURL example",
 		hint: "In PlainApp → Connections → API Tokens, create a dedicated token. Paste the cURL example below and leave Client ID empty, or enter both values separately. Only the two headers are read. No command is run.",
 		privacy:
-			"Only administrators can connect and check this phone. Home reads device status, permissions and library counts. The token itself may grant broader access.",
+			"Human administrators can browse your phone and send SMS with this connection. Allow only the features you need in PlainApp.",
 		linked: (address: string) => `Paired with ${address} · credentials in Pi’s vault`,
 		empty: "No phone connected",
 		save: "Test and save",
@@ -45,6 +45,8 @@ export const messages = android.messages({
 		offline: "Could not reach PlainApp. Check the network, HTTPS address and tunnel.",
 		denied: "PlainApp refused access. Check the token, matching client ID and phone permissions.",
 		tooLarge: "This file is too large. Downloads are limited to 12 MiB.",
+		badSms: "Enter one phone number and a text message.",
+		uncertain: "No SMS receipt. Check your phone before trying again; the message may already have been sent.",
 		badReply: "Unexpected PlainApp response. Check the app version and API permissions.",
 		missing: "No credentials saved. Connect the phone first.",
 	},
@@ -118,8 +120,16 @@ export const Conversations = arr(Thread);
 export const Texts = arr(
 	obj({ id: str(), address: str(), threadId: str(), body: str(), sentAt: str(), type: str(), isMms: bool() }),
 );
+export const Sims = arr(obj({ label: str(), subscriptionId: int() }));
+export const Outgoing = obj({
+	number: str({ min: 1, max: 24 }),
+	body: str({ min: 1, max: 1600 }),
+	subscriptionId: union([int({ min: 0 }), nul()]),
+	requestId: str({ min: 36, max: 36 }),
+});
+export type Outgoing = Static<typeof Outgoing>;
 export const Device = android.thing("device", {
-	version: 6,
+	version: 7,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -142,6 +152,8 @@ export const Device = android.thing("device", {
 		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
 		threads: method(obj({ offset: Offset }), Conversations),
 		texts: method(obj({ id: str({ max: 22 }), offset: Offset }), Texts),
+		sims: method(obj({}), Sims),
+		sendSms: method(Outgoing, obj({ requiresConfirmation: bool() })),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -162,6 +174,8 @@ export const Device = android.thing("device", {
 				"preview",
 				"threads",
 				"texts",
+				"sims",
+				"sendSms",
 				"switchToTunnel",
 				"disconnect",
 			],

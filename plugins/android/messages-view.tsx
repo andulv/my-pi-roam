@@ -3,6 +3,8 @@ import { ArrowBackIcon, ChatBubbleIcon, ErrorLine, RowNote } from "@earendil-wor
 import { useState } from "react";
 import s from "./android.module.css";
 import { type Client, useLoad } from "./client.ts";
+import { Composer } from "./compose.tsx";
+import { phoneNumber } from "./connection.ts";
 import type { Thread } from "./contract.ts";
 import { Pager } from "./files-view.tsx";
 
@@ -10,20 +12,52 @@ function sender(t: Thread) {
 	return t.addresses.join(", ") || t.address || "Unknown sender";
 }
 export function Messages(client: Client) {
+	const [writing, compose] = useState(false);
+	const [notice, notify] = useState("");
 	const [thread, select] = useState<Thread>();
 	const [offset, go] = useState(0);
 	const [page, turn] = useState(0);
+	const number = thread && thread.addresses.length <= 1 ? phoneNumber(sender(thread)) : "";
+	if (writing)
+		return (
+			<Composer
+				{...client}
+				initial={number}
+				close={(message) => {
+					compose(false);
+					notify(message);
+					turn(0);
+				}}
+			/>
+		);
 	return (
 		<>
 			<div className={s.line}>
 				{thread ? (
-					<Button hierarchy="tertiary" onClick={() => select(undefined)}>
+					<Button
+						hierarchy="tertiary"
+						onClick={() => {
+							notify("");
+							select(undefined);
+						}}
+					>
 						<ArrowBackIcon /> Conversations
 					</Button>
 				) : (
 					<h3>Messages</h3>
 				)}
+				{(!thread || number) && (
+					<Button
+						onClick={() => {
+							notify("");
+							compose(true);
+						}}
+					>
+						{thread ? "Reply" : "New SMS"}
+					</Button>
+				)}
 			</div>
+			{notice && <output>{notice}</output>}
 			{thread ? (
 				<>
 					<strong>{sender(thread)}</strong>
@@ -36,6 +70,7 @@ export function Messages(client: Client) {
 					offset={offset}
 					go={go}
 					open={(t) => {
+						notify("");
 						turn(0);
 						select(t);
 					}}

@@ -5,7 +5,17 @@ import { endpoint, fingerprint, type Login, valid } from "./connection.ts";
 import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
 export class PhoneError extends Error {
-	readonly key: "tooLarge" | "invalid" | "pinWrong" | "offline" | "denied" | "badReply" | "rejected" | "missing";
+	readonly key:
+		| "badSms"
+		| "uncertain"
+		| "tooLarge"
+		| "invalid"
+		| "pinWrong"
+		| "offline"
+		| "denied"
+		| "badReply"
+		| "rejected"
+		| "missing";
 	constructor(key: PhoneError["key"]) {
 		super(key);
 		this.key = key;

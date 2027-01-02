@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.9.0]
+
+Compose or reply by SMS with a recipient review, optional SIM selection and a PlainApp submission receipt.
+
+
 ## [0.8.0]
 
 Browse text conversations and read SMS threads on demand.

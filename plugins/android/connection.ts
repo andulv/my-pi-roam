@@ -33,3 +33,7 @@ export function credentials(id: string, secret: string): Login | undefined {
 	}
 	return valid(login) ? login : undefined;
 }
+export function phoneNumber(input: string) {
+	const number = input.trim().replace(/[ ()-]/g, "");
+	return /^\+?\d{3,20}$/.test(number) ? number : "";
+}
