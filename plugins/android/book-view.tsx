@@ -93,11 +93,17 @@ function Results({
 											)}
 										</div>
 									))}
-									{v.detail && (
-										<details>
-											<summary>Read</summary>
-											<div className={s.note}>{v.detail}</div>
-										</details>
+									{kind === "Feed entries" && v.detail ? (
+										<a href={v.detail} target="_blank" rel="noopener noreferrer">
+											Open article
+										</a>
+									) : (
+										v.detail && (
+											<details>
+												<summary>Read</summary>
+												<div className={s.note}>{v.detail}</div>
+											</details>
+										)
 									)}
 								</span>
 							</div>

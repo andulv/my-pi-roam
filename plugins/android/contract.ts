@@ -144,12 +144,12 @@ export type Outgoing = Static<typeof Outgoing>;
 export const MediaKind = union([lit("Videos"), lit("Audio"), lit("Documents")]);
 export type MediaKind = Static<typeof MediaKind>;
 export const Media = arr(obj({ id: str(), title: str(), path: str(), size: Long, updatedAt: str() }));
-export const Book = union([lit("Notes"), lit("Contacts"), lit("Calls")]);
+export const Book = union([lit("Feed entries"), lit("Notes"), lit("Contacts"), lit("Calls")]);
 export type Book = Static<typeof Book>;
 export const Card = obj({ id: str(), title: str(), subtitle: str(), detail: str(), date: str(), numbers: arr(str()) });
 export type Card = Static<typeof Card>;
 export const Device = android.thing("device", {
-	version: 10,
+	version: 11,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },

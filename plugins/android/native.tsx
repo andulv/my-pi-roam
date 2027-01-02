@@ -24,7 +24,7 @@ const views = [
 	["Photos", ImageIcon],
 	["Messages", ChatBubbleIcon],
 ] as const;
-const extra = ["Notes", "Contacts", "Calls", "Videos", "Audio", "Documents"] as const;
+const extra = ["Feed entries", "Notes", "Contacts", "Calls", "Videos", "Audio", "Documents"] as const;
 export type View = (typeof views)[number][0] | (typeof extra)[number];
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
@@ -51,7 +51,7 @@ export function Native(client: Client) {
 			</div>
 			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
-			{(view === "Notes" || view === "Contacts" || view === "Calls") && (
+			{(view === "Notes" || view === "Feed entries" || view === "Contacts" || view === "Calls") && (
 				<Collection {...client} kind={view} key={`${view}:${tick}`} />
 			)}
 			{view === "Messages" && <Messages {...client} key={tick} />}

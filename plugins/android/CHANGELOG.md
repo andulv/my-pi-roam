@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.13.0]
+
+Browse RSS entries and open the original articles.
+
+
 ## [0.12.0]
 
 Search and read PlainApp notes as text.
