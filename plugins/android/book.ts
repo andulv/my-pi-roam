@@ -26,6 +26,21 @@ export async function cards(
 	}
 	const empty = { date: "", detail: "", numbers: [] };
 	switch (kind) {
+		case "Notes":
+			return (
+				await read(
+					obj({ id: str(), title: str(), content: str(), updatedAt: str() }),
+					"notes",
+					"id title content updatedAt",
+				)
+			).map((v) => ({
+				...empty,
+				id: v.id,
+				title: v.title || "Untitled",
+				subtitle: v.content.slice(0, 80),
+				date: v.updatedAt,
+				detail: v.content,
+			}));
 		case "Contacts":
 			return (
 				await read(contact, "contacts", "id firstName middleName lastName phoneNumbers {value} emails {value}")

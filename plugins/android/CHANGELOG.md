@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.12.0]
+
+Search and read PlainApp notes as text.
+
+
 ## [0.11.0]
 
 Browse contacts and call history, search and start an SMS from a number.
