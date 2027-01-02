@@ -1,7 +1,10 @@
-import { Button } from "@earendil-works/elanor-react";
+import { SmartphoneIcon } from "@earendil-works/elanor-icons-react/smartphone";
+import { SortIcon } from "@earendil-works/elanor-icons-react/sort";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
+	ChevronRightIcon,
 	DownloadIcon,
 	DraftIcon,
 	ErrorLine,
@@ -11,34 +14,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
+import { icons, Pager } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { type MediaKind, maxDownload } from "./contract.ts";
 
 type Folder = { name: string; path: string; offset: number };
-export function Pager({
-	offset,
-	size,
-	more,
-	go,
-}: {
-	offset: number;
-	size: number;
-	more: boolean;
-	go: (n: number) => void;
-}) {
-	if (!more && !offset) return null;
-	return (
-		<div className={s.line}>
-			<Button hierarchy="secondary" disabled={!offset} onClick={() => go(Math.max(0, offset - size))}>
-				Previous
-			</Button>
-			<span>Page {1 + offset / size}</span>
-			<Button hierarchy="secondary" disabled={!more} onClick={() => go(offset + size)}>
-				Next
-			</Button>
-		</div>
-	);
-}
 export function Files(client: Client) {
 	const [stack, visit] = useState<Folder[]>([]);
 	const [recent, sort] = useState(false);
@@ -50,10 +30,19 @@ export function Files(client: Client) {
 	if (!folder) return <Drives {...client} enter={enter} />;
 	return (
 		<>
-			<div className={s.line}>
-				<Button hierarchy="tertiary" onClick={() => visit(stack.slice(0, -1))}>
-					<ArrowBackIcon /> {stack.at(-2)?.name || "Storage"}
-				</Button>
+			<div className={s.folderBar}>
+				<IconButton
+					hierarchy="tertiary"
+					title={`Back to ${stack.at(-2)?.name || "Storage"}`}
+					aria-label={`Back to ${stack.at(-2)?.name || "Storage"}`}
+					onClick={() => visit(stack.slice(0, -1))}
+				>
+					<ArrowBackIcon />
+				</IconButton>
+				<div>
+					<h3>{folder.name}</h3>
+					<small>{folder.path}</small>
+				</div>
 				<Button
 					hierarchy="tertiary"
 					onClick={() => {
@@ -61,13 +50,9 @@ export function Files(client: Client) {
 						go(0);
 					}}
 				>
-					Sort: {recent ? "Newest" : "Name"}
+					<SortIcon /> {recent ? "Newest" : "Name"}
 				</Button>
 			</div>
-			<header>
-				<h3>{folder.name}</h3>
-				<RowNote>{folder.path}</RowNote>
-			</header>
 			<Directory
 				{...client}
 				key={JSON.stringify([folder, recent])}
@@ -88,19 +73,20 @@ function Drives({ held, manage, enter }: Client & Enter) {
 			<ErrorLine text={error} />
 			{pending && <RowNote>Looking for drives…</RowNote>}
 			{data?.length === 0 && <RowNote>No shared storage. Allow Files in PlainApp.</RowNote>}
-			<div>
+			<div className={s.drives}>
 				{data?.map((v) => (
 					<button
-						className={s.row}
+						className={s.drive}
 						type="button"
 						key={v.path}
 						onClick={() => enter(v.path, v.name || v.driveType)}
 					>
-						<FolderIcon />
+						<SmartphoneIcon size={30} />
 						<span>
 							{v.name || v.driveType}
 							<small>{v.path}</small>
 						</span>
+						<ChevronRightIcon />
 					</button>
 				))}
 			</div>
@@ -109,7 +95,12 @@ function Drives({ held, manage, enter }: Client & Enter) {
 }
 export function Download({ held, manage, path, size }: Client & { path: string; size: number }) {
 	const action = useAction(held);
-	if (size > maxDownload) return <RowNote>Over 12 MiB</RowNote>;
+	if (size > maxDownload)
+		return (
+			<small className={s.limit} title="Files over 12 MiB cannot be saved here">
+				Over 12 MiB
+			</small>
+		);
 	async function save() {
 		const r = await action.run((ctx) => manage.download({ path }, ctx));
 		if (r.kind !== "done") return;
@@ -121,7 +112,7 @@ export function Download({ held, manage, path, size }: Client & { path: string; 
 		setTimeout(() => URL.revokeObjectURL(url), 30000);
 	}
 	return (
-		<div>
+		<div className={s.download}>
 			<Button
 				hierarchy="tertiary"
 				aria-label={`Download ${path.split("/").pop()}`}
@@ -155,12 +146,13 @@ function Directory({
 				{data?.slice(0, 40).map((f) =>
 					f.isDir ? (
 						<button type="button" className={s.row} key={f.path} onClick={() => enter(f.path, f.name)}>
-							<FolderIcon />
-							{f.name}
+							<FolderIcon className={s.mark} />
+							<span>{f.name}</span>
+							<ChevronRightIcon />
 						</button>
 					) : (
 						<div className={s.row} key={f.path}>
-							<DraftIcon />
+							<DraftIcon className={s.mark} />
 							<span>
 								{f.name}
 								<small>
@@ -187,6 +179,7 @@ function MediaPage({
 	offset,
 	go,
 }: Client & { kind: MediaKind; offset: number; go: (n: number) => void }) {
+	const Icon = icons[kind];
 	const { data, pending, error } = useLoad(held, (ctx) => manage.media({ kind, offset }, ctx));
 	return (
 		<>
@@ -199,13 +192,15 @@ function MediaPage({
 					<div>
 						{data.slice(0, 30).map((item) => (
 							<div className={s.row} key={item.id}>
-								<DraftIcon />
+								<Icon className={s.mark} />
 								<span>
 									{item.title || item.path.split("/").pop()}
 									<small>
 										{formatBytes(Number(item.size))} · {new Date(item.updatedAt).toLocaleDateString()}
 									</small>
-									<small>{item.path}</small>
+									<small className={s.snippet} title={item.path}>
+										{item.path}
+									</small>
 								</span>
 								<Download held={held} manage={manage} path={item.path} size={Number(item.size)} />
 							</div>

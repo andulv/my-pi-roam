@@ -1,16 +1,15 @@
-import { Button, Input } from "@earendil-works/elanor-react";
-import { ErrorLine, RowNote } from "@earendil-works/pi-roam/v1/web";
+import { Button } from "@earendil-works/elanor-react";
+import { ChatBubbleIcon, ErrorLine, OpenInNewIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
+import { Find, icons, Pager, Time } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { Composer } from "./compose.tsx";
 import { phoneNumber } from "./connection.ts";
-import type { Book } from "./contract.ts";
-import { Pager } from "./files-view.tsx";
+import type { Book, Card } from "./contract.ts";
 export function Collection(client: Client & { kind: Book }) {
 	const [offset, go] = useState(0);
 	const [query, search] = useState("");
-	const [input, type] = useState("");
 	const [number, write] = useState("");
 	const [notice, notify] = useState("");
 	if (number)
@@ -26,25 +25,15 @@ export function Collection(client: Client & { kind: Book }) {
 		);
 	return (
 		<>
-			<form
-				className={s.search}
-				onSubmit={(e) => {
-					e.preventDefault();
+			<Find
+				label={`Search ${client.kind.toLowerCase()}`}
+				max={100}
+				query={query}
+				search={(value) => {
 					go(0);
-					search(input.trim());
+					search(value);
 				}}
-			>
-				<Input
-					aria-label={`Search ${client.kind}`}
-					value={input}
-					onValueChange={type}
-					maxLength={100}
-					placeholder={`Search ${client.kind.toLowerCase()}`}
-				/>
-				<Button type="submit" hierarchy="secondary">
-					Search
-				</Button>
-			</form>
+			/>
 			{notice && <output>{notice}</output>}
 			<Results
 				{...client}
@@ -76,41 +65,83 @@ function Results({
 					{!data.length && <RowNote>No results. Check the search and phone permissions.</RowNote>}
 					<div>
 						{data.slice(0, 20).map((v) => (
-							<div key={v.id} className={s.row}>
-								<span>
-									<strong>{v.title}</strong>
-									<small>
-										{[v.subtitle, v.date && new Date(v.date).toLocaleString()].filter(Boolean).join(" · ")}
-									</small>
-									{v.numbers.map((n) => (
-										<div className={s.nav} key={n}>
-											{n}
-											{phoneNumber(n) && (
-												<Button hierarchy="tertiary" onClick={() => write(phoneNumber(n))}>
-													SMS
-												</Button>
-											)}
-										</div>
-									))}
-									{kind === "Feed entries" && v.detail ? (
-										<a href={v.detail} target="_blank" rel="noopener noreferrer">
-											Open article
-										</a>
-									) : (
-										v.detail && (
-											<details>
-												<summary>Read</summary>
-												<div className={s.note}>{v.detail}</div>
-											</details>
-										)
-									)}
-								</span>
-							</div>
+							<Entry key={v.id} kind={kind} item={v} write={write} />
 						))}
 					</div>
 					<Pager go={go} size={20} offset={offset} more={data.length > 20} />
 				</>
 			)}
 		</>
+	);
+}
+
+// Plain Desktop ContactListItem, CallListItem and AppListItem, with local initials instead of an avatar request.
+function Entry({ item, kind, write }: { item: Card; kind: Book; write: (n: string) => void }) {
+	const Icon = icons[kind];
+	const { title, subtitle, date, numbers, detail } = item;
+	const mark =
+		kind === "Contacts" && title !== "Unnamed contact" ? (
+			<span aria-hidden="true" className={s.initials}>
+				{title
+					.trim()
+					.split(/\s+/)
+					.slice(0, 2)
+					.map((part) => Array.from(part)[0])
+					.join("")
+					.toLocaleUpperCase()}
+			</span>
+		) : (
+			<Icon className={s.mark} />
+		);
+	if (kind === "Notes")
+		return (
+			<details className={s.entry}>
+				<summary className={s.row}>
+					{mark}
+					<span>
+						{title}
+						{subtitle && <small className={s.snippet}>{subtitle}</small>}
+					</span>
+					<Time value={date} />
+				</summary>
+				<div className={s.note} dir="auto">
+					{detail || "Empty note"}
+				</div>
+			</details>
+		);
+	return (
+		<article className={s.row}>
+			{mark}
+			<div className={s.body}>
+				{kind === "Feed entries" && detail ? (
+					<a href={detail} target="_blank" rel="noopener noreferrer">
+						{title} <OpenInNewIcon size={16} />
+					</a>
+				) : (
+					title
+				)}
+				{subtitle && <small>{subtitle}</small>}
+				{date && <Time value={date} />}
+			</div>
+			{!!numbers.length && (
+				<div className={s.numbers}>
+					{numbers.map((n) => (
+						<div key={n}>
+							<span>{n}</span>
+							{phoneNumber(n) && (
+								<Button
+									hierarchy="tertiary"
+									density="compact"
+									aria-label={`Write SMS to ${n}`}
+									onClick={() => write(phoneNumber(n))}
+								>
+									<ChatBubbleIcon size={16} /> SMS
+								</Button>
+							)}
+						</div>
+					))}
+				</div>
+			)}
+		</article>
 	);
 }

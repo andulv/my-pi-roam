@@ -1,31 +1,14 @@
 // Plain Desktop AppRail + HomeSection / FeatureCard, adapted to Elanor. See PLAIN-DESKTOP-LICENSE.md.
 
-import { CallIcon } from "@earendil-works/elanor-icons-react/call";
 import { DialpadIcon } from "@earendil-works/elanor-icons-react/dialpad";
-import { MusicNoteIcon } from "@earendil-works/elanor-icons-react/music-note";
-import { RssFeedIcon } from "@earendil-works/elanor-icons-react/rss-feed";
 import { SmartphoneIcon } from "@earendil-works/elanor-icons-react/smartphone";
-import { VideocamIcon } from "@earendil-works/elanor-icons-react/videocam";
 import { Button, IconButton, Input } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
-import {
-	AppsIcon,
-	ChatBubbleIcon,
-	DescriptionIcon,
-	EditSquareIcon,
-	ErrorLine,
-	FolderIcon,
-	HomeIcon,
-	ImageIcon,
-	InfoIcon,
-	PersonIcon,
-	RefreshIcon,
-	RowNote,
-	useAction,
-} from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, InfoIcon, RefreshIcon, RowNote, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
 import { Collection } from "./book-view.tsx";
+import { icons } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { PhoneClipboard } from "./clipboard-view.tsx";
 import { phoneNumber } from "./connection.ts";
@@ -49,23 +32,10 @@ const content = [
 	"Feed entries",
 ] as const;
 export type View = "Home" | "Files" | (typeof categories)[number][0];
-const icons = {
-	Home: HomeIcon,
-	Files: FolderIcon,
-	Audio: MusicNoteIcon,
-	Photos: ImageIcon,
-	Videos: VideocamIcon,
-	Messages: ChatBubbleIcon,
-	Documents: DescriptionIcon,
-	Apps: AppsIcon,
-	Notes: EditSquareIcon,
-	"Feed entries": RssFeedIcon,
-	Calls: CallIcon,
-	Contacts: PersonIcon,
-};
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
 	const [tick, refresh] = useState(0);
+	const Icon = icons[view];
 	const reload = (
 		<IconButton
 			hierarchy="tertiary"
@@ -80,7 +50,7 @@ export function Native(client: Client) {
 		<div className={s.shell}>
 			<nav className={s.rail} aria-label="Phone">
 				{rail.map((label) => {
-					const Icon = icons[label];
+					const RailIcon = icons[label];
 					return (
 						<button
 							key={label}
@@ -90,18 +60,21 @@ export function Native(client: Client) {
 							title={label}
 							onClick={() => show(label)}
 						>
-							<Icon size={23} />
+							<RailIcon size={23} />
 							<span>{label}</span>
 						</button>
 					);
 				})}
 			</nav>
-			<div key={view} className={view === "Home" ? `${s.native} ${s.home}` : s.native}>
+			<div key={view} data-kind={view} className={view === "Home" ? `${s.native} ${s.home}` : s.native}>
 				{view === "Home" ? (
 					<Home {...client} show={show} key={tick} reload={reload} />
 				) : (
 					<header className={s.line}>
-						<h2>{view}</h2>
+						<h2 className={s.viewTitle}>
+							<Icon size={26} />
+							{view}
+						</h2>
 						{reload}
 					</header>
 				)}

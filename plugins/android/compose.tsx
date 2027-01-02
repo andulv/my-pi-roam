@@ -1,3 +1,4 @@
+import { SendIcon } from "@earendil-works/elanor-icons-react/send";
 import { Button, Field, Input, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, RowNote, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
@@ -30,28 +31,29 @@ export function Composer({
 	}
 	if (review)
 		return (
-			<>
+			<section className={s.composer}>
 				<h3>Send SMS to {review.number}?</h3>
-				<div className={s.incoming} dir="auto">
+				<div className={s.review} dir="auto">
 					{review.body}
 				</div>
 				<RowNote>
-					{data?.find((v) => v.subscriptionId === sim)?.label || "Phone default SIM"} · Carrier charges may apply.
-					Long texts may be split.
+					{sim === null ? "Phone default SIM" : data?.find((v) => v.subscriptionId === sim)?.label || `SIM ${sim}`}{" "}
+					· Carrier charges may apply. Long texts may be split.
 				</RowNote>
 				<ErrorLine text={action.error} />
-				<div className={s.nav}>
+				<div className={s.actions}>
 					<Button hierarchy="secondary" disabled={action.pending} onClick={() => ask(undefined)}>
 						Edit
 					</Button>
 					<Button disabled={action.pending} onClick={() => void send()}>
+						<SendIcon size={18} />
 						{action.pending ? "Submitting…" : "Send SMS"}
 					</Button>
 				</div>
-			</>
+			</section>
 		);
 	return (
-		<>
+		<section className={s.composer}>
 			<h3>New SMS</h3>
 			<Field.Root>
 				<Field.Label>To</Field.Label>
@@ -60,19 +62,24 @@ export function Composer({
 			{to && !number && <RowNote>Use one phone number, including the country code if needed.</RowNote>}
 			<Field.Root>
 				<Field.Label>Message</Field.Label>
-				<TextArea value={body} onValueChange={write} maxLength={1600} />
+				<TextArea rows={5} placeholder="Write a message" value={body} onValueChange={write} maxLength={1600} />
 			</Field.Root>
 			<RowNote>{body.length} / 1600 characters</RowNote>
 			{error && <RowNote>SIM list unavailable. The phone will choose the SIM.</RowNote>}
 			{data && data.length > 0 && (
 				<div className={s.nav}>
-					<Button hierarchy={sim === null ? "secondary" : "tertiary"} onClick={() => choose(null)}>
+					<Button
+						aria-pressed={sim === null}
+						hierarchy={sim === null ? "secondary" : "tertiary"}
+						onClick={() => choose(null)}
+					>
 						Phone default
 					</Button>
 					{data
 						.filter((v) => v.subscriptionId >= 0)
 						.map((v) => (
 							<Button
+								aria-pressed={sim === v.subscriptionId}
 								hierarchy={sim === v.subscriptionId ? "secondary" : "tertiary"}
 								key={v.subscriptionId}
 								onClick={() => choose(v.subscriptionId)}
@@ -82,7 +89,7 @@ export function Composer({
 						))}
 				</div>
 			)}
-			<div className={s.nav}>
+			<div className={s.actions}>
 				<Button hierarchy="secondary" onClick={() => close("")}>
 					Cancel
 				</Button>
@@ -93,6 +100,6 @@ export function Composer({
 					Review SMS
 				</Button>
 			</div>
-		</>
+		</section>
 	);
 }

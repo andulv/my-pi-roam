@@ -8,9 +8,9 @@ import { Button, IconButton, TextArea } from "@earendil-works/elanor-react";
 import { CheckIcon, ErrorLine, RefreshIcon, RowNote, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import s from "./android.module.css";
+import { Pager, Time } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { type Clip, clipPageSize } from "./contract.ts";
-import { Pager } from "./files-view.tsx";
 
 export function PhoneClipboard({ held, manage }: Client) {
 	const [text, edit] = useState("");
@@ -137,7 +137,7 @@ function Item({ item, copied, mark }: { item: Clip; copied: boolean; mark: (id: 
 	const [blocked, report] = useState(false);
 	const hidden = item.sensitive && !expanded;
 	const long = item.text.length > 250;
-	const when = new Date(/^\d+$/.test(item.createdAt) ? Number(item.createdAt) : item.createdAt);
+
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(item.text);
@@ -150,15 +150,7 @@ function Item({ item, copied, mark }: { item: Clip; copied: boolean; mark: (id: 
 	return (
 		<article className={s.clip}>
 			<div>
-				<time title={when.toLocaleString()}>
-					{when.toLocaleString(undefined, {
-						month: "short",
-						day: "numeric",
-						year: when.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
-						hour: "numeric",
-						minute: "2-digit",
-					})}
-				</time>
+				<Time value={item.createdAt} />
 				{hidden ? (
 					<span className={s.sensitive}>
 						<LockIcon size={16} /> Sensitive clipboard item

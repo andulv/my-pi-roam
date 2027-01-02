@@ -34,6 +34,7 @@
 }
 .shell {
 	--accent: var(--semantic-color-text-link);
+	--ink: var(--accent);
 	--muted: var(--semantic-color-text-secondary);
 	--edge: var(--semantic-color-border-secondary);
 	--hover: var(--semantic-color-background-fill-ghost-neutral-hover);
@@ -194,7 +195,6 @@ button.row:hover {
 	grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .tile {
-	--ink: var(--accent);
 	min-height: 100px;
 	display: flex;
 	flex-direction: column;
@@ -209,14 +209,14 @@ button.row:hover {
 	border: 1px solid transparent;
 	border-radius: 12px;
 }
-.tile:is([data-kind="Audio"], [data-kind="Photos"], [data-kind="Videos"]) {
+:is(.tile, .native):is([data-kind="Audio"], [data-kind="Photos"], [data-kind="Videos"]) {
 	--ink: color-mix(
 		in srgb,
 		var(--primitive-color-amethyst-violet, var(--accent)) 60%,
 		var(--semantic-color-text-primary)
 	);
 }
-.tile:is([data-kind="Messages"], [data-kind="Calls"], [data-kind="Contacts"]) {
+:is(.tile, .native):is([data-kind="Messages"], [data-kind="Calls"], [data-kind="Contacts"]) {
 	--ink: var(--semantic-color-text-positive);
 }
 .tile:is(:hover, [aria-expanded="true"]) {
@@ -406,57 +406,366 @@ button.row:hover {
 	flex-wrap: wrap;
 	gap: 0.2rem;
 }
-.row {
+/* Content views share Home's tint and a single list rhythm. */
+.native:not([data-kind="Home"], [data-kind="Photos"]) {
+	grid-template-columns: minmax(0, 1024px);
+	justify-content: center;
+}
+.viewTitle,
+.folderBar,
+.drive,
+.row,
+.pager,
+.filters,
+.numbers > div,
+.actions {
 	display: flex;
 	align-items: center;
-	gap: 0.65rem;
-	width: 100%;
-	font: inherit;
-	color: inherit;
-	text-align: start;
-	background: none;
-	border: 0;
-	border-bottom: 1px solid var(--edge);
-	padding: 0.85rem 0.5rem;
-	overflow-wrap: anywhere;
+	gap: 12px;
 }
-.row > span {
+.viewTitle svg,
+.drive > svg:first-child,
+.sender strong {
+	color: var(--ink);
+}
+.pager,
+.filters,
+.numbers > div {
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.pager,
+.row > time,
+.body time,
+.drive small,
+.folderBar small,
+.row small,
+.sender > span,
+.limit {
+	font-size: 13px;
+	color: var(--muted);
+	font-weight: 400;
+}
+.native:not(.home) button:not(.row, .photo, .drive),
+.lightbox button:not(.preview) {
+	border-radius: 7px;
+}
+.find,
+.inboxBar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+}
+.find {
+	flex: 1 1 260px;
+	max-width: 38rem;
+}
+.find > *,
+.inboxBar > *,
+.filters .nav,
+.filters .nav button {
+	min-width: 0;
+	max-width: 100%;
+}
+.filters .nav button {
+	font-size: 14px;
+	min-height: 32px;
+}
+.folderBar {
+	padding-block: 6px;
+}
+.folderBar > :nth-child(2),
+.drive span,
+.row > span:not(.initials),
+.body {
 	flex: 1;
 	min-width: 0;
 }
-.row > svg {
-	color: var(--semantic-color-icon-secondary);
+.drives {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.drive,
+.row {
+	width: 100%;
+	font: inherit;
+	font-size: 15px;
+	font-weight: 500;
+	color: inherit;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+.drive {
+	padding: 22px 16px;
+	min-width: 0;
+	border-radius: 12px;
+	border: 0;
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+	cursor: pointer;
+}
+.row {
+	background: none;
+	border: 0;
+	border-bottom: 1px solid var(--edge);
+	padding: 13px 6px;
+}
+button.row,
+summary.row {
+	cursor: pointer;
+}
+.drive:hover,
+summary.row:hover {
+	background: var(--hover);
+}
+.row > svg:last-child,
+.drive > svg:last-child {
+	flex: none;
+	color: var(--muted);
+}
+.mark,
+.initials {
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: 11px;
+	color: var(--ink);
+	background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.mark {
+	padding: 8px;
+}
+.initials {
+	border-radius: 50%;
+	display: grid;
+	place-content: center;
+	font-size: 14px;
+	font-weight: 600;
+}
+.row small,
+.drive small,
+.body time {
+	display: block;
+	margin-top: 3px;
+}
+.row > time,
+.row > .limit {
+	text-wrap: balance;
+	flex: none;
+	text-align: end;
+	max-width: 34%;
+}
+.row > .download {
+	max-width: 35%;
+}
+.download button,
+.pager button,
+.numbers button {
+	font-size: 14px;
+}
+.numbers {
+	font-weight: 400;
+	font-size: 14px;
+	max-width: 50%;
+}
+.numbers > div {
+	gap: 4px 14px;
+}
+.numbers button {
+	padding-inline: 6px;
+	min-height: 30px;
+}
+.body a {
+	text-decoration: none;
+	color: var(--ink);
+}
+.body a:hover {
+	text-decoration: underline;
+}
+.body a svg {
+	vertical-align: middle;
+}
+.entry summary::after {
+	content: "";
+	height: 6px;
+	width: 6px;
+	border: solid var(--muted);
+	border-width: 0 1.5px 1.5px 0;
+	transform: rotate(45deg);
+	margin: 0 6px;
 	flex: none;
 }
-.row small {
+.entry[open] summary::after {
+	transform: rotate(225deg);
+}
+.entry[open] summary {
+	border: 0;
+}
+.entry[open] small {
+	display: none;
+}
+.note {
+	white-space: pre-wrap;
+	line-height: 1.6;
+	padding: 0 12px 20px 56px;
+	border-bottom: 1px solid var(--edge);
+}
+.note,
+.body,
+.numbers span,
+.incoming,
+.outgoing,
+.review,
+.folderBar small {
+	-webkit-user-select: text;
+	user-select: text;
+}
+.snippet {
 	display: block;
-	font-size: 0.78rem;
-	margin-top: 0.25rem;
-	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
 }
-button.row {
-	cursor: pointer;
+.sender > span {
+	margin-inline-start: 4px;
+	padding: 1px 6px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	border-radius: 8px;
+	background: var(--semantic-color-background-fill-secondary);
 }
-.photo {
-	cursor: pointer;
-	background: var(--semantic-color-background-fill-ghost-neutral);
-	font: inherit;
-	color: var(--semantic-color-text-link);
+.unread {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	margin-inline-end: 6px;
+	background: var(--ink);
+	overflow: hidden;
+	vertical-align: middle;
+	font-size: 0;
 }
-.photo:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	border-color: currentColor;
+.incoming,
+.outgoing,
+.review {
+	max-width: min(85%, 40rem);
+	justify-self: start;
+	line-height: 1.5;
+	font-size: 15px;
+}
+.incoming > div,
+.outgoing > div,
+.review {
+	border-radius: 16px 16px 16px 4px;
+	background: var(--semantic-color-background-fill-secondary);
+	white-space: pre-wrap;
+	padding: 10px 14px;
+}
+.outgoing {
+	justify-self: end;
+}
+.outgoing > div,
+.review {
+	border-radius: 16px 16px 4px;
+	background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.incoming small,
+.outgoing small {
+	display: block;
+	font-size: 12px;
+	color: var(--muted);
+	padding: 4px 4px 0;
+}
+.outgoing small {
+	text-align: end;
+}
+.composer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	width: 100%;
+	max-width: 40rem;
+	justify-self: center;
+	border: 1px solid var(--edge);
+	border-radius: 12px;
+	padding: 20px;
+}
+.composer textarea {
+	resize: vertical;
+	min-height: 100px;
+}
+.actions {
+	justify-content: end;
+	gap: 8px;
+}
+@container (max-width: 560px) {
+	.row {
+		gap: 8px;
+		padding: 12px 0;
+		font-size: 14px;
+	}
+	.mark,
+	.initials {
+		width: 32px;
+		height: 32px;
+		padding: 6px;
+	}
+	.row > time,
+	.row small,
+	.limit {
+		font-size: 12px;
+	}
+	.row:has(.numbers) {
+		flex-wrap: wrap;
+	}
+	.numbers {
+		flex-basis: 100%;
+		max-width: 100%;
+		margin-inline-start: 40px;
+	}
+	.note {
+		padding-inline: 4px;
+	}
+	.composer {
+		border: 0;
+		padding: 4px 0;
+	}
+	.filters .nav {
+		gap: 2px;
+	}
+	.pager {
+		gap: 4px;
+	}
+}
+.search {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.6rem;
+}
+.group {
+	margin-top: 16px;
+}
+.native .group h3 {
+	margin: 0 0 10px;
+	font-size: 15px;
 }
 .gallery {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
-	gap: 0.45rem;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+	gap: 6px;
 }
 .photo {
+	cursor: pointer;
+	background: var(--hover);
+	font: inherit;
+	color: var(--ink);
 	position: relative;
 	padding: 0;
 	aspect-ratio: 1;
-	border: 1px solid var(--semantic-color-border-secondary);
+	border: 0;
 	overflow: hidden;
 	border-radius: 9px;
 	min-width: 0;
@@ -467,80 +776,46 @@ button.row {
 	height: 100%;
 	object-fit: cover;
 }
-@container (max-width: 560px) {
-	.gallery {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-.snippet {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.incoming,
-.outgoing {
-	max-width: 85%;
-	border-radius: 14px;
-	padding: 0.75rem 1rem;
-	border: 1px solid var(--semantic-color-border-secondary);
-	justify-self: start;
-	line-height: 1.5;
-	white-space: pre-wrap;
-}
-.outgoing {
-	justify-self: end;
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-.outgoing small,
-.incoming small {
-	color: var(--semantic-color-text-secondary);
-	display: block;
-	margin-bottom: 0.25rem;
-}
-.search {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 0.6rem;
-}
-.native summary {
-	cursor: pointer;
-	font-weight: 500;
-}
-.note {
-	white-space: pre-wrap;
-	line-height: 1.5;
-	margin-top: 0.45rem;
-}
-.group {
-	margin: 8px 0;
-}
-.native .group h3 {
-	display: flex;
-	align-items: center;
-	min-height: 40px;
-	margin: 0;
-	padding-inline-start: 2px;
-	font-size: 0.9rem;
-	font-weight: 600;
-}
 .photo small {
 	position: absolute;
-	bottom: 0;
-	right: 0;
+	bottom: 6px;
+	right: 6px;
 	font-size: 12px;
-	background: rgb(0 0 0 / 45%);
+	background: rgb(0 0 0 / 60%);
 	color: white;
-	border-radius: 8px 0;
-	padding: 4px 8px;
+	border-radius: 5px;
+	padding: 2px 6px;
+}
+@media (hover: hover) {
+	.photo:not(:hover, :focus-visible) small {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.photo img {
+		transition: transform 0.18s ease;
+	}
+	.photo:hover img {
+		transform: scale(1.035);
+	}
 }
 .photoList img {
 	width: 50px;
 	height: 50px;
 	object-fit: cover;
-	border-radius: 6px;
+	border-radius: 7px;
+}
+@container (max-width: 560px) {
+	.gallery {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 4px;
+	}
+	.photo {
+		border-radius: 6px;
+	}
 }
 .options {
+	max-width: min(85vw, 26rem);
 	max-height: min(55vh, 400px);
 	overflow: auto;
 }
@@ -568,8 +843,16 @@ button.row {
 .lightbox footer {
 	text-align: center;
 	overflow-wrap: anywhere;
+	font-size: 14px;
+	padding: 4px;
 	max-height: 20vh;
 	overflow: auto;
+}
+.lightbox footer div {
+	margin-top: 4px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 13px;
+	user-select: text;
 }
 .stage {
 	flex: 1;
@@ -579,6 +862,22 @@ button.row {
 	grid-template-rows: 100%;
 	gap: 4px;
 	align-items: center;
+}
+/* The modal fills the browser viewport, independent of the size of its Pi pane. */
+@media (max-width: 560px) {
+	.stage {
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+	.stage > button {
+		justify-self: center;
+		width: 64px;
+		height: 40px;
+	}
+	.canvas {
+		grid-column: 1 / -1;
+		grid-row: 1;
+	}
 }
 .canvas {
 	height: 100%;

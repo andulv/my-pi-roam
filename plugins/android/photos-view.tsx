@@ -1,5 +1,5 @@
 // Adapted from Plain Desktop ImagesView, media-list, media-groups and MediaGridItem.
-import { Button, IconButton, Input } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
 import {
 	AppsIcon,
@@ -13,13 +13,13 @@ import {
 	InfoIcon,
 	Menu,
 	RowNote,
-	SearchIcon,
 	useAction,
 	usePopup,
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import s from "./android.module.css";
+import { Find, Time } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import type { Photo, PhotoFilter } from "./contract.ts";
 import { Download } from "./files-view.tsx";
@@ -46,7 +46,7 @@ function Choice<T extends string>({
 	return (
 		<Menu.Root popup={popup}>
 			<Menu.Trigger render={<Button hierarchy="tertiary" density="compact" />}>
-				{options.find((row) => row[0] === value)?.[1]}
+				<span className={s.snippet}>{options.find((row) => row[0] === value)?.[1]}</span>
 				<ExpandMoreIcon />
 			</Menu.Trigger>
 			<Menu.Portal>
@@ -64,7 +64,6 @@ function Choice<T extends string>({
 	);
 }
 export function Photos(client: Client) {
-	const [input, type] = useState("");
 	const [query, search] = useState("");
 	const [sort, order] = useState<PhotoFilter["sort"]>("TAKEN_AT_DESC");
 	const [album, choose] = useState("");
@@ -73,28 +72,8 @@ export function Photos(client: Client) {
 	const filter = { query, sort, album };
 	return (
 		<>
-			<div className={s.line}>
-				<form
-					className={s.search}
-					onSubmit={(e) => {
-						e.preventDefault();
-						search(input.trim());
-					}}
-				>
-					<Input
-						value={input}
-						maxLength={160}
-						onValueChange={(v) => {
-							type(v);
-							if (!v) search("");
-						}}
-						aria-label="Search photos"
-						placeholder="Search photos"
-					/>
-					<IconButton hierarchy="tertiary" aria-label="Search" type="submit">
-						<SearchIcon />
-					</IconButton>
-				</form>
+			<div className={s.filters}>
+				<Find label="Search photos" max={160} query={query} search={search} />
 				<div className={s.nav}>
 					<Choice
 						value={album}
@@ -179,7 +158,11 @@ function Gallery({ held, manage, filter, list }: Client & { filter: PhotoFilter;
 						total={total}
 					/>
 				)}
-				<strong>Photos {total !== undefined && `(${total.toLocaleString()})`}</strong>
+				{total !== undefined && total > 0 && (
+					<RowNote>
+						{total.toLocaleString()} {total === 1 ? "photo" : "photos"}
+					</RowNote>
+				)}
 				{!total && total !== undefined && (
 					<RowNote>No matching photos. Check the filters and image access in PlainApp.</RowNote>
 				)}
@@ -203,7 +186,7 @@ function Gallery({ held, manage, filter, list }: Client & { filter: PhotoFilter;
 										<span>
 											{item.title}
 											<small>
-												{formatBytes(Number(item.size))} · {new Date(item.updatedAt).toLocaleString()}
+												{formatBytes(Number(item.size))} · <Time value={item.updatedAt} />
 											</small>
 										</span>
 									) : (
@@ -285,7 +268,7 @@ function Lightbox({
 			</header>
 			<div className={s.stage}>
 				<IconButton
-					hierarchy="secondary"
+					hierarchy="tertiary"
 					aria-label="Previous photo"
 					disabled={!index}
 					onClick={() => move(index - 1)}
@@ -294,7 +277,7 @@ function Lightbox({
 				</IconButton>
 				<Picture held={held} manage={manage} item={item} key={item.id} />
 				<IconButton
-					hierarchy="secondary"
+					hierarchy="tertiary"
 					aria-label="Next photo"
 					disabled={index + 1 >= length}
 					onClick={() => move(index + 1)}

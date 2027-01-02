@@ -82,13 +82,20 @@ export async function cards(
 				numbers: v.phoneNumbers.map((n) => n.value),
 			}));
 		case "Calls":
-			return (await read(call, "calls", "id name number type startedAt durationSec")).map((v) => ({
-				...empty,
-				id: v.id,
-				title: v.name || v.type,
-				subtitle: [v.name && v.type, `${v.durationSec} s`].filter(Boolean).join(" · "),
-				date: v.startedAt,
-				numbers: [v.number],
-			}));
+			return (await read(call, "calls", "id name number type startedAt durationSec")).map((v) => {
+				const type = v.type.charAt(0) + v.type.slice(1).toLowerCase().replaceAll("_", " ");
+				const duration =
+					v.durationSec < 60
+						? `${v.durationSec} s`
+						: `${Math.floor(v.durationSec / 60)} min ${v.durationSec % 60} s`;
+				return {
+					...empty,
+					id: v.id,
+					title: v.name || type,
+					subtitle: [v.name && type, duration].filter(Boolean).join(" · "),
+					date: v.startedAt,
+					numbers: [v.number],
+				};
+			});
 	}
 }
