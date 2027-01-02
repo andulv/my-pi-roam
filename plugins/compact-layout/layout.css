@@ -5,3 +5,24 @@
 		var(--semantic-dimension-space-padding-x-large)
 	);
 }
+
+/* Strengthen Tiles' existing focus ring, not the session panes nested inside a tile. */
+:root
+	[data-tiles]
+	[data-pane-group][data-focused]:not(
+		[data-pane-group] [data-pane-group]
+	)::after {
+	border: 2px solid var(--semantic-color-background-fill-selected);
+}
+
+/* Only the active tab of the outer group's own tab bar is the Rail destination. */
+[data-tiles]
+	[data-pane-group][data-focused]:not([data-pane-group] [data-pane-group])
+	> [data-pane-tabs]
+	[data-pane-tab][data-active] {
+	background-color: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 16%,
+		var(--semantic-color-background-canvas)
+	);
+}
