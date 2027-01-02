@@ -269,7 +269,6 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, Mailbox, {
-		accepts: { 2: {}, 3: {}, 4: {}, 5: {} },
 		implement: (held) => {
 			const { thing, self } = held;
 			const app = self.get(OneThing, { kind: MicrosoftApp.name });
