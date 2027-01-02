@@ -2,15 +2,13 @@
 
 ## Unreleased
 
+Choose a named registration from [Microsoft App Registrations](../microsoft-auth/) when connecting Outlook or Microsoft 365. Existing Microsoft mailboxes without a registration need an explicit reconnect with the same account. Check IMAP before replacing credentials, and recheck registration and mailbox access even when reusing cached tokens. SMTP still requires separate consent.
+
 Use the native mailbox tab icon without storing mailbox IDs or injecting styles. Replace the Pi, browser and IMAP test setups with offline regression tests and one optional SMTP check.
 
 Resume the current folder, search, results page, preview, scroll positions and tab layout when returning to a mailbox within the same page. Remember grouping and list/split preferences across reloads. Pause UI polling and the read timer while the mailbox tab is hidden.
 
 Choose the provider and sign-in method in one step. Expand a settings row to edit it. Keep Sending open after Microsoft authorization without enabling it automatically.
-
-Allow Contacts sign-in in the creation dialog for people who can make an address book. Renewals still require management access to the created book.
-
-Allow Calendar and Contacts to reuse the Microsoft application registration with their own consent, without sharing mailbox tokens or changing mail permissions.
 
 Add opt-in, human-only Send with authenticated SMTP, verified TLS and separate Microsoft consent. Submit the reviewed revision, protect Bcc, preserve uncertain submissions and retry Sent filing or draft cleanup without resending. Verify the Domeneshop and Gmail round trip with a blind copy to Outlook.
 
@@ -54,7 +52,7 @@ Add per-mailbox, opt-in organizing for Editors and Admins. Create folders, move 
 
 Show sync stage, elapsed time during first sync and pending edits without scanning mail or parsing terminal output. Report the failed stage and recovery steps without showing private server output.
 
-Check new Microsoft app credentials with an OpenID-only sign-in before saving, flag pasted IDs and masked values as you type, and explain redirect, consent and sign-in errors. Check new IMAP passwords with a folder listing before storing them. Failed validation keeps the previous credential.
+Check new IMAP passwords with a folder listing before storing them. Failed validation keeps the previous credential.
 
 Show recipients in Sent instead of the sender, including the latest matching outgoing message in Threads mode.
 
@@ -66,7 +64,7 @@ Show time below each date, tighten pane spacing and add list, split and reader v
 
 Show the same blue envelope on mailbox tabs and in the sidebar, including restored tabs.
 
-Add Microsoft 365 / Outlook.com sign-in with pi.auth and PKCE. Store the shared app secret separately from rotating mailbox grants in Pi Secrets. Keep existing IMAPS password accounts, mbsync pull-only sync and Notmuch tools unchanged. Microsoft IMAP requires the SASL XOAUTH2 module (`libsasl2-modules-kdexoauth2` on Debian 13).
+Add Microsoft 365 / Outlook.com sign-in with pi.auth and PKCE. Store rotating mailbox grants in Pi Secrets. Keep existing IMAPS password accounts, mbsync pull-only sync and Notmuch tools unchanged. Microsoft IMAP requires the SASL XOAUTH2 module (`libsasl2-modules-kdexoauth2` on Debian 13).
 
 Compact the reader header. Show the primary email separately from the IMAP username, move refresh beside it and put settings at the right. Start with individual messages and show both grouping choices.
 

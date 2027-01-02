@@ -10,7 +10,7 @@ Choose **Settings → + New → Mailbox**, name it and open it. A human administ
 |---|---|
 | IMAP password or app password | Enter the IMAPS host, port (usually 993), username and password in the form. Supply an email address if the username isn't one. Pi checks login before replacing a working password. |
 | [Gmail](#gmail) | Choose a Google registration or an app password. |
-| [Microsoft](#microsoft-365-and-outlookcom) | Sign in after the Pi administrator sets up the Global app. |
+| [Microsoft](#microsoft-365-and-outlookcom) | Choose a Microsoft registration and sign in with your mailbox account. |
 
 **Settings → Connection** controls automatic refresh (default 5 minutes; 0 means manual). First sync shows the current stage and elapsed time while downloading folders and building the search index. Allow space for both. You can close the tab. **Refresh** retries a failed stage without rebuilding the account. Later refreshes leave the previous index readable.
 
@@ -25,10 +25,11 @@ Labels appear as folders. A message can occupy space in several folders but appe
 
 ### Microsoft 365 and Outlook.com
 
-1. In **Global → Settings → Things → Microsoft Mail sign-in**, copy Pi’s callback. Register a **Web** application in Microsoft Entra for organizational and personal accounts. Add the exact redirect URI for each Pi address, e.g. `http://localhost:8799/x/pi.auth/callback`. `127.0.0.1` and `localhost` differ.
-2. Allow delegated `openid`, `profile`, `email`, `offline_access` and `IMAP.AccessAsUser.All`. For sending, add Exchange Online `SMTP.Send`. No Graph mail permissions are needed. [Calendar and Contacts](../../docs/AUTH.md) use their own grants.
-3. Enter the Application (client) ID and the secret’s **Value**, not its ID. **Verify and save with Microsoft** checks the app and redirect, not mailbox permissions. For invalid or expired secrets (`AADSTS7000215`, `AADSTS7000222`), replace the Value on the same client. Changing client ID requires reconnecting each mailbox.
-4. In the Mailbox, sign in with the **mailbox account**, not necessarily the administrator. Keep the page open until sync starts. Pi uses `outlook.office365.com:993` and XOAUTH2. Tenant policy may block IMAP or SMTP AUTH. Reconnect under **Connection** using the same identity.
+1. Ask a workspace admin to create and verify a named [Microsoft app registration](../microsoft-auth/) using an Entra **Web** application. Allow delegated `openid`, `profile`, `email`, `offline_access` and `IMAP.AccessAsUser.All`. For sending, add Exchange Online `SMTP.Send`. No Graph mail permissions are needed. Calendar and Contacts use separate grants.
+2. In the Mailbox, select **Microsoft 365 / Outlook.com**, enter the primary Microsoft sign-in address and choose the registration. Sign in with the **mailbox account**, not necessarily the registration administrator. Pi checks IMAP before saving. Keep the page open until sync starts. Pi uses `outlook.office365.com:993` and XOAUTH2. Tenant policy may block IMAP or SMTP AUTH.
+3. Use **Settings → Connection** to reconnect with the same Microsoft identity and address. If the previous registration is missing, explicitly choose a registration and sign in again. Sending requires separate consent under **Sending**.
+
+Microsoft and Google connections require the connecting person to retain Manage access to the mailbox and Use access to its app registration. Disabling the provider or registration stops remote access even with cached credentials. You can still read the local copy.
 
 ## Read and search
 
@@ -154,9 +155,9 @@ Default sync pulls only. Organizing pushes new and old messages and flags (Gmail
 
 The Mailbox is a single `thingPage()` view with `keepMounted: true`. Its own `PaneLayout` manages the internal tabs without session APIs. `usePaneShown()` is relative to the enclosing grid: check the outer mailbox for polling and both grids for marking mail read. The layout and browsing context use in-memory `pageSlot()` values keyed by workspace and mailbox. Only display preferences use `stored` slots. See [What Mail remembers](#what-mail-remembers).
 
-Use the Node version required by Pi Roam. Install the pinned runtime dependencies with the plugin. Tiptap and DOMPurify are bundled into the web UI; ImapFlow is loaded by Node on the server (`chord.external`), not in the page. Keep `../google-auth` alongside Mail at install time; `.npmrc` installs a physical copy of its contract. Reinstall after changing the contract. The provider is optional at runtime except for Google sign-in.
+Use the Node version required by Pi Roam. Install the pinned runtime dependencies with the plugin. Tiptap and DOMPurify are bundled into the web UI; ImapFlow is loaded by Node on the server (`chord.external`), not in the page. Keep `../google-auth` and `../microsoft-auth` alongside Mail at install time; `.npmrc` installs physical copies of their contracts. Reinstall after changing a contract. Both providers are optional at runtime; enable only those used for sign-in.
 
-- `npm ci --ignore-scripts` then `npm run check` and `npm test`. The offline tests use synthetic mail. They check permissions, draft conflicts and privacy, recipient and HTML safety, sync boundaries and sending retries. No Pi instance, browser, mail tools or account required.
+- `npm ci --ignore-scripts` then `npm run check` and `npm test`. The offline tests use synthetic mail. They check permissions, OAuth cache and refresh rotation, draft conflicts and privacy, recipient and HTML safety, sync boundaries and sending retries. No Pi instance, browser, mail tools or account required.
 - `npm run test:smtp` (optional, requires OpenSSL) checks Nodemailer against a loopback TLS server. Run after changing SMTP or upgrading Nodemailer: partial recipient refusal must stop delivery before the first message byte, and a lost final reply must not trigger a resend.
 
 **Still to verify with owner approval:** provider-side move and Trash behaviour on disposable mail, draft formatting in webmail, Microsoft outbound SMTP, Gmail app passwords, Desktop callback, renewal and multi-account isolation. Outbound attachments and signatures remain future work.

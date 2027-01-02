@@ -10,7 +10,8 @@ import { type Outgoing, outgoing } from "./smtp.ts";
 import { type Account, index, sentBox } from "./sync.ts";
 
 export async function checkSending(root: string, config: Account, settings: Sending) {
-	if (config.microsoft && !config.microsoft.smtp) throw new MailError("Sign in with Microsoft to allow SMTP sending.");
+	if (config.microsoft && config.microsoft.binding?.purpose !== "imap-smtp")
+		throw new MailError("Sign in with Microsoft to allow SMTP sending.");
 	if (!/^[^@\s]+@[^@\s]+$/.test(config.email || config.user))
 		throw new MailError("Set the sending email address first.");
 	if (settings.sentFolder) {

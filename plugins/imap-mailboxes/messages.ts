@@ -1,11 +1,8 @@
 import { mailPlugin } from "./plugin.ts";
 export const messages = mailPlugin.messages({
 	en: {
-		microsoft: "Microsoft Mail sign-in",
 		signIn: "Sign in with Microsoft",
 		google: "Sign in with Google",
-		clientRead: "View app registration",
-		clientManage: "Manage app registration",
 		attachment: "Attachment",
 		compose: "New mail",
 		title: "Mailbox",
@@ -18,11 +15,8 @@ export const messages = mailPlugin.messages({
 		manage: "Manage account",
 	},
 	de: {
-		microsoft: "Microsoft Mail-Anmeldung",
 		signIn: "Mit Microsoft anmelden",
 		google: "Mit Google anmelden",
-		clientRead: "App-Registrierung ansehen",
-		clientManage: "App-Registrierung verwalten",
 		attachment: "Anhang",
 		compose: "Neue E-Mail",
 		title: "Postfach",

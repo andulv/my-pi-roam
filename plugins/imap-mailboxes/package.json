@@ -3,8 +3,7 @@
 	"version": "0.1.0",
 	"type": "module",
 	"exports": {
-		"./contract": "./contract.ts",
-		"./server": "./contract.server.ts"
+		"./contract": "./contract.ts"
 	},
 	"engines": {
 		"node": ">=26.15.1"
@@ -32,6 +31,7 @@
 		"@tiptap/core": "3.35.4",
 		"@tiptap/starter-kit": "3.35.4",
 		"catherder-google-auth": "file:../google-auth",
+		"catherder-microsoft-auth": "file:../microsoft-auth",
 		"dompurify": "3.5.3",
 		"imapflow": "2.16.0",
 		"nodemailer": "11.4.1",

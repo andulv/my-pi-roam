@@ -80,9 +80,7 @@ const Status = obj({
 	...Account,
 	microsoft: bool(),
 	gmail: opt(oneOf("oauth", "password")),
-	registration: opt(str()),
-	clientReady: bool(),
-	app: ThingId,
+	registration: opt(ThingId),
 	phase: str(),
 	last: str(),
 	attempt: str(),
@@ -119,27 +117,6 @@ const Letter = obj({
 	files: arr(obj({ part: int(), name: str(), size: int(), mime: opt(str()), cid: opt(str()) })),
 });
 export type Letter = Static<typeof Letter>;
-export const MicrosoftApp = mailPlugin.thing("microsoft", {
-	version: 1,
-	seed: { name: "Microsoft Mail sign-in", input: {} },
-	state: { client: str() },
-	methods: {
-		startCheck: method(obj({ id: str({ max: 64 }) }), AttemptId),
-		setClient: method(
-			obj({ attempt: AttemptId, id: str({ max: 64 }), secret: bytes({ max: 4096 }) }),
-			obj({ error: str() }),
-		),
-	},
-	ticks: {
-		read: { label: messages.message("clientRead"), atLeast: viewer, gives: ["client"] },
-		manage: {
-			label: messages.message("clientManage"),
-			atLeast: admin,
-			for: "people",
-			gives: ["read", "startCheck", "setClient"],
-		},
-	},
-});
 // A working copy may have incomplete addresses. Locked forwards keep the original letter intact.
 export const Draft = obj({
 	mode: oneOf("new", "reply", "replyAll", "forward"),
@@ -221,32 +198,33 @@ const SendArgs = obj({ id, revision: int({ min: 1, max: Number.MAX_SAFE_INTEGER 
 const SendResult = obj({ outcome: oneOf("accepted", "unknown", "rejected", "filed"), error: str() });
 export type SendResult = Static<typeof SendResult>;
 
+const SignInMethod = oneOf("google", "microsoft");
+export type SignInMethod = Static<typeof SignInMethod>;
+const StartSignIn = obj({
+	method: SignInMethod,
+	smtp: opt(bool()),
+	registration: ThingId,
+	user: Account.user,
+	email: Account.email,
+	minutes: Account.minutes,
+});
+export type StartSignIn = Static<typeof StartSignIn>;
+export const signInTarget = (registration: ThingId, smtp?: boolean) => `${registration}:${smtp ? "smtp" : "imap"}`;
 export const Mailbox = mailPlugin.thing("mailbox", {
-	version: 7,
+	version: 8,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
 		status: method(obj({}), Status),
 		configure: method(obj({ ...Account, password: str({ max: 1024 }) }), obj({ error: str() })),
-		googleRegistrations: method(
-			obj({}),
+		registrations: method(
+			obj({ method: SignInMethod }),
 			obj({
-				available: bool(),
-				choices: arr(obj({ id: str(), name: str(), clientId: str(), web: bool() })),
+				choices: arr(obj({ id: ThingId, name: str(), clientId: str(), web: bool() })),
 				error: str(),
 			}),
 		),
-		startSignIn: method(
-			obj({
-				method: str(),
-				smtp: opt(bool()),
-				registration: opt(str({ max: 128 })),
-				user: Account.user,
-				email: Account.email,
-				minutes: Account.minutes,
-			}),
-			AttemptId,
-		),
+		startSignIn: method(StartSignIn, AttemptId),
 		finishSignIn: method(obj({ attempt: AttemptId }), obj({ error: str() })),
 		refresh: method(obj({}), obj({ error: str() })),
 		run: method(obj({ command: oneOf(...Commands), args: Args }), Output),
@@ -333,7 +311,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 				"setOrganizing",
 				"configure",
 				"refresh",
-				"googleRegistrations",
+				"registrations",
 				"startSignIn",
 				"finishSignIn",
 				"compose",

@@ -1,33 +1,12 @@
-import { type Context, PI_WORKSPACE, type ThingId } from "@earendil-works/pi-roam/v1";
+import type { Context, ThingId } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { ChevronRightIcon, useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { ChevronRightIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Folder, Mailbox, type Status } from "./contract.ts";
+import { type Folder, Mailbox, type SignInMethod, type Status, signInTarget } from "./contract.ts";
 import s from "./mail.module.css";
 import { providerFiles, smtpHosts } from "./sending.ts";
 import type { Held } from "./web.tsx";
-
-function OpenRegistration({ app }: { app: ThingId }) {
-	const links = useLinks();
-	const place = useWorkspace(PI_WORKSPACE, ["info"]);
-	const info = place.kind === "ready" ? place.held.data.info : undefined;
-	return (
-		<>
-			<p>A Pi administrator must configure Microsoft Mail sign-in under Global → Settings → Things first.</p>
-			{info?.present && app && (
-				<button
-					type="button"
-					onClick={() =>
-						links.open({ kind: "thing", workspace: info.workspace, thing: app }, { kind: "settings" })
-					}
-				>
-					Open Microsoft Mail sign-in
-				</button>
-			)}
-		</>
-	);
-}
 
 type Props = {
 	held: Held;
@@ -39,7 +18,7 @@ type Props = {
 };
 type Manage = NonNullable<Held["can"]["manage"]>;
 type Save = (call: (ctx: Context) => Promise<{ error: string }>, success?: () => void) => Promise<void>;
-type Settings = Pick<Props, "thing" | "status" | "folders" | "poll"> & { manage: Manage; save: Save };
+type Settings = Omit<Props, "onDone"> & { manage: Manage; save: Save };
 
 function Setting({ title, value, children }: { title: string; value: string; children: ReactNode }) {
 	const [open, setOpen] = useState(false);
@@ -67,9 +46,9 @@ export function MailboxSettings({ held, thing, status, folders, onDone, poll }: 
 		if (result.value.error) fail(result.value.error);
 		else success();
 	};
-	const props = { manage, thing, status, folders, save, poll };
+	const props = { held, manage, thing, status, folders, save, poll };
 	const method = !status.host ? provider : (status.gmail ?? (status.microsoft ? "microsoft" : "imap"));
-	const connection = <Connection key={method} {...props} method={method} held={held} />;
+	const connection = <Connection key={method} {...props} method={method} />;
 	const name = status.gmail ? "Gmail" : status.microsoft ? "Microsoft" : "IMAP";
 	const interval = status.minutes ? `Every ${status.minutes} min` : "Manual";
 	return (
@@ -119,60 +98,35 @@ export function MailboxSettings({ held, thing, status, folders, onDone, poll }: 
 	);
 }
 
-function SignIn({
-	manage,
-	thing,
-	save,
-	label,
-	user,
-	minutes,
-	email,
-	registration,
-	smtp,
-	success,
-}: Pick<Settings, "manage" | "thing" | "save"> &
-	Pick<Status, "user" | "minutes" | "email" | "registration"> & {
-		label: string;
-		smtp?: boolean;
-		success?: () => void;
-	}) {
-	const target = registration ? "google" : smtp ? "microsoft-smtp" : "microsoft";
-	return (
-		<SignInResume value="started-here">
-			<SignInForm
-				key={JSON.stringify([user, email, minutes, registration, smtp])}
-				name={registration ? "Google" : "Microsoft"}
-				methods={[registration ? "google" : "oauth"]}
-				label={label}
-				flow={flowOf(Mailbox)}
-				forThing={{
-					thing,
-					target,
-					start: (method, ctx) => manage.startSignIn({ method, user, email, minutes, registration, smtp }, ctx),
-				}}
-				onDone={(attempt) => save((ctx) => manage.finishSignIn({ attempt }, ctx), success)}
-			/>
-		</SignInResume>
-	);
-}
-
-function GoogleSignIn({
+function AppSignIn({
 	held,
 	manage,
 	thing,
 	status,
 	save,
+	method,
+	user,
+	email,
 	minutes,
-}: Settings & { held: Held; minutes: number | undefined }) {
+	authorizeSending,
+	poll,
+}: Settings & {
+	method: SignInMethod;
+	user: string;
+	email?: string;
+	minutes: number | undefined;
+	authorizeSending?: boolean;
+}) {
 	const { overlap } = useAction(held);
-	const [list, setList] = useState<Awaited<ReturnType<Manage["googleRegistrations"]>>>();
+	const [list, setList] = useState<Awaited<ReturnType<Manage["registrations"]>>>();
 	const [selected, select] = useState<string>();
 	useEffect(() => {
-		void overlap((ctx) => manage.googleRegistrations({}, ctx)).then((r) =>
-			setList(r.kind === "done" ? r.value : { available: false, choices: [], error: r.error }),
+		void overlap((ctx) => manage.registrations({ method }, ctx)).then((r) =>
+			setList(r.kind === "done" ? r.value : { choices: [], error: r.error }),
 		);
-	}, [manage, overlap]);
-	if (!list) return <small>Loading Google applications…</small>;
+	}, [manage, method, overlap]);
+	const name = method === "google" ? "Google" : "Microsoft";
+	if (!list) return <small>Loading {name} applications…</small>;
 	const local =
 		location.protocol === "http:" && location.port && ["localhost", "127.0.0.1"].includes(location.hostname);
 	const choices = list.choices.filter((c) => c.web || local);
@@ -182,22 +136,26 @@ function GoogleSignIn({
 				{list.error ||
 					(list.choices.length
 						? "Desktop clients require local HTTP. Choose a Web client for this address."
-						: "Ask an administrator to set up a Google app registration in Settings.")}
+						: `Ask an administrator to set up a ${name} app registration in this workspace.`)}
 			</output>
 		);
-	// Never substitute another registration on reconnect.
-	const id = selected ?? status.registration ?? (choices.length === 1 ? choices[0].id : "");
-	const current = choices.find((c) => c.id === id);
+	// Never substitute another registration on reconnect, including accounts with no saved binding.
+	const id = selected ?? status.registration ?? (!status.host && choices.length === 1 ? choices[0].id : "");
+	const registration = choices.find((c) => c.id === id)?.id;
+	const smtp = method === "microsoft" && (!!status.sending || !!authorizeSending);
+	const label = authorizeSending
+		? "Authorize sending with Microsoft"
+		: `${status.host ? "Reconnect" : "Sign in"} with ${name}`;
 	return (
 		<>
 			<label>
-				Google application
-				<select value={current?.id ?? ""} onChange={(e) => select(e.target.value)}>
-					{!current && (
+				{name} app registration
+				<select value={registration ?? ""} onChange={(e) => select(e.target.value)}>
+					{!registration && (
 						<option disabled value="">
 							{status.registration
-								? "Previous application unavailable. Choose another."
-								: "Choose an application"}
+								? "Previous registration unavailable. Choose another."
+								: "Choose a registration"}
 						</option>
 					)}
 					{choices.map((c) => (
@@ -208,21 +166,35 @@ function GoogleSignIn({
 					))}
 				</select>
 			</label>
-			{!status.host && <small>Google grants full mail access, including deletion. Pi starts read-only.</small>}
-			{current && minutes !== undefined && (
-				<SignIn
-					{...{ manage, thing, save, minutes }}
-					registration={current.id}
-					user=""
-					label={status.host ? "Reconnect with Google" : "Sign in with Google"}
-				/>
+			{method === "google" && !status.host && (
+				<small>Google grants full mail access, including deletion. Pi starts read-only.</small>
+			)}
+			{smtp && <small>Microsoft will request IMAP access and permission to send mail (SMTP.Send).</small>}
+			{registration && minutes !== undefined && (
+				<SignInResume value="started-here">
+					<SignInForm
+						key={JSON.stringify([user, email, minutes, registration, smtp])}
+						name={name}
+						methods={[method]}
+						label={label}
+						flow={flowOf(Mailbox)}
+						forThing={{
+							thing,
+							target: signInTarget(registration, smtp),
+							start: (_, ctx) => manage.startSignIn({ method, user, email, minutes, registration, smtp }, ctx),
+						}}
+						onDone={(attempt) =>
+							save((ctx) => manage.finishSignIn({ attempt }, ctx), authorizeSending ? poll : undefined)
+						}
+					/>
+				</SignInResume>
 			)}
 		</>
 	);
 }
 
-function Connection({ method, ...props }: Settings & { held: Held; method: string }) {
-	const { status, manage, thing, save } = props;
+function Connection({ method, ...props }: Settings & { method: string }) {
+	const { status, manage, save } = props;
 	const configured = !!status.host;
 	const microsoft = method === "microsoft",
 		google = method === "oauth",
@@ -236,7 +208,6 @@ function Connection({ method, ...props }: Settings & { held: Held; method: strin
 	const changed = minutes !== status.minutes || email !== (status.email ?? "");
 	const address = /^[^\s@"\\]+@[^\s@"\\]+$/;
 	const canSignIn = address.test(user.trim()) && (!email.trim() || address.test(email.trim()));
-	if (microsoft && !status.clientReady) return <OpenRegistration app={status.app} />;
 	return (
 		<>
 			<form
@@ -354,15 +325,14 @@ function Connection({ method, ...props }: Settings & { held: Held; method: strin
 				)}
 			</form>
 			{!valid && <small>Enter a whole number from 0 to 1440.</small>}
-			{google && <GoogleSignIn {...props} minutes={valid ? minutes : undefined} />}
 			{microsoft && valid && !canSignIn && <small>Enter a valid Microsoft address to continue.</small>}
-			{microsoft && valid && canSignIn && (
-				<SignIn
-					{...{ manage, thing, save, minutes }}
+			{(google || microsoft) && (
+				<AppSignIn
+					{...props}
+					method={google ? "google" : "microsoft"}
 					user={user.trim()}
 					email={email.trim()}
-					smtp={!!status.sending}
-					label={configured ? "Reconnect with Microsoft" : "Sign in with Microsoft"}
+					minutes={valid && (google || canSignIn) ? minutes : undefined}
 				/>
 			)}
 		</>
@@ -484,7 +454,8 @@ function MailboxOptions({ status, manage, folders, save }: Settings) {
 	);
 }
 
-function SendingSettings({ manage, thing, status, folders, poll, save }: Settings) {
+function SendingSettings(props: Settings) {
+	const { manage, status, folders, save } = props;
 	const saved = status.sending;
 	const hosts = smtpHosts(status);
 	const [enabled, enable] = useState(!!saved);
@@ -497,19 +468,16 @@ function SendingSettings({ manage, thing, status, folders, poll, save }: Setting
 		chosen ?? (hosts[0] === "smtp.domeneshop.no" && folders?.some((f) => f.name === "Sent") ? "Sent" : "");
 	const sending = { host, port, sentFolder: provider ? "" : folder };
 	const changed = !saved || saved.host !== host || saved.port !== port || saved.sentFolder !== sending.sentFolder;
-	if (status.microsoft && !status.smtpConsent)
-		return status.clientReady ? (
-			<SignIn
-				{...{ manage, thing, save }}
+	if (status.microsoft && !status.smtpConsent && !saved)
+		return (
+			<AppSignIn
+				{...props}
+				method="microsoft"
 				user={status.user}
 				email={status.email}
 				minutes={status.minutes}
-				smtp
-				label="Authorize sending with Microsoft"
-				success={poll}
+				authorizeSending
 			/>
-		) : (
-			<OpenRegistration app={status.app} />
 		);
 	return (
 		<fieldset className={s.accountFields} disabled={!!status.phase} onChange={() => setTested(false)}>

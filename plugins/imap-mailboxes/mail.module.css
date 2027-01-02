@@ -463,24 +463,6 @@
 	font-weight: 600;
 	outline-color: currentColor;
 }
-.registration {
-	max-width: 480px;
-	overflow-wrap: anywhere;
-	font: var(--semantic-typography-ui-primary, 14px / 1.45 system-ui);
-}
-.registration input,
-.registration button {
-	font: inherit;
-	color: inherit;
-	border: 1px solid var(--semantic-color-border-secondary, #8885);
-	background: transparent;
-	border-radius: 5px;
-	padding: 9px;
-	min-width: 0;
-}
-.registration button {
-	cursor: pointer;
-}
 .fields {
 	display: grid;
 	gap: 12px;
@@ -492,11 +474,6 @@
 	padding: 14px;
 	display: grid;
 	gap: 12px;
-}
-.registration .form {
-	margin: 0;
-	padding: 0;
-	max-width: none;
 }
 .form a {
 	color: var(--accent);
@@ -1131,9 +1108,6 @@
 		padding-block: 7px;
 	}
 }
-.registration {
-	--muted: var(--semantic-color-text-secondary, inherit);
-}
 .form details {
 	font-size: 13px;
 	overflow-wrap: anywhere;
@@ -1141,12 +1115,6 @@
 .form summary {
 	cursor: pointer;
 	font-weight: 500;
-}
-.form code {
-	display: block;
-	padding: 8px 0;
-	user-select: all;
-	overflow-wrap: anywhere;
 }
 .form input[type="checkbox"] {
 	accent-color: var(--accent);
@@ -1157,10 +1125,6 @@
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-}
-.registration button:disabled {
-	opacity: 0.55;
-	cursor: default;
 }
 .importView {
 	display: grid;

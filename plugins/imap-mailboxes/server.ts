@@ -2,29 +2,19 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { constant, contribute, defineFacet, reportError, sleep, type ThingId } from "@earendil-works/pi-roam/v1";
-import { effectsOpen, Http, OneThing, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { effectsOpen, Http, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { googleOAuth } from "catherder-google-auth/server";
+import type { Context } from "catherder-google-auth/server";
 import * as collaboration from "./agent-drafts.ts";
-import {
-	type Change,
-	type EditResult,
-	Mailbox,
-	MicrosoftApp,
-	type Sending,
-	type SendResult,
-	type Status,
-} from "./contract.ts";
+import { type Change, type EditResult, Mailbox, type Sending, type SendResult, type Status } from "./contract.ts";
 import { publishDrafts } from "./draft-sync.ts";
 import * as drafts from "./drafts.ts";
 import { inside } from "./folder-rules.ts";
 import { changeFolder, interruptedMove, moveOnServer } from "./folder-server.ts";
-import * as gmail from "./gmail.ts";
 import * as mail from "./index.ts";
 import { connection, serveMailAuth } from "./mail-auth.ts";
 import { emptyFrame, framePath } from "./mail-frame.ts";
-import type { Access } from "./microsoft.ts";
-import { clientId, renew, serveMicrosoft } from "./microsoft-server.ts";
+import * as oauth from "./oauth.ts";
 import { createFolder, moveMessages, requireFolder } from "./organize.ts";
 import { mailPlugin } from "./plugin.ts";
 import { gmailRetryMinutes, MailError, problem } from "./process.ts";
@@ -61,54 +51,34 @@ async function safe<T, F>(action: () => Promise<T>, fallback: F) {
 	}
 }
 export default defineFacet((host) => {
-	serveMicrosoft(host);
 	serveMailAuth(host);
-	const tokens = new Map<ThingId, Access | gmail.Cached>();
-	let current: ReturnType<typeof googleOAuth> = () => undefined;
+	const tokens = new Map<ThingId, oauth.Cached>();
+	let apps: ReturnType<typeof oauth.providers>;
 	async function authenticated<T>(
 		id: ThingId,
 		config: Account,
 		signal: AbortSignal,
-		ctx: Parameters<typeof renew>[3],
+		ctx: Context,
 		use: (bytes: Uint8Array) => Promise<T>,
 		job?: { phase: string },
 	) {
 		if (!config.microsoft && !config.google)
 			return withSecret(await ctx.get(Secrets, {}), { thing: id, token: config.token }, use, ctx);
-		let access = tokens.get(id);
-		if (config.google) {
-			const phase = job?.phase;
-			if (job) job.phase = "Checking Google sign-in";
-			try {
-				access = await gmail.forSync(
-					id,
-					config,
-					current,
-					access && "generation" in access ? access : undefined,
-					ctx,
-				);
-			} catch (e) {
-				tokens.delete(id);
-				throw e;
-			}
-			if (job && phase) job.phase = phase;
-			tokens.set(id, access);
-		} else if (!access || "generation" in access || access.until <= Date.now()) {
-			const phase = job?.phase;
-			if (job) job.phase = "Refreshing Microsoft sign-in";
-			access = await renew(id, config, signal, ctx);
-			if (job && phase) job.phase = phase;
-			tokens.set(id, access);
-		}
-		const bytes = Buffer.from(access.token);
+		const phase = job?.phase;
+		if (job) job.phase = config.google ? "Checking Google sign-in" : "Checking Microsoft sign-in";
+		let bytes: Buffer | undefined;
 		try {
+			const access = await oauth.forSync(id, config, apps, tokens.get(id), ctx);
+			if (job && phase) job.phase = phase;
 			signal.throwIfAborted();
+			tokens.set(id, access);
+			bytes = Buffer.from(access.token);
 			return await use(bytes);
 		} catch (e) {
 			tokens.delete(id);
 			throw e;
 		} finally {
-			bytes.fill(0);
+			bytes?.fill(0);
 		}
 	}
 	const jobs = new Map<string, { phase: string; started: string; abort: AbortController; done: Promise<void> }>();
@@ -161,7 +131,7 @@ export default defineFacet((host) => {
 				},
 			},
 		});
-		current = googleOAuth(self);
+		apps = oauth.providers(self);
 		const runtime = self.registry(ServerRuntime),
 			things = self.get(Things, {}),
 			enabled = effectsOpen(self, Mailbox.name);
@@ -225,7 +195,7 @@ export default defineFacet((host) => {
 						if (config.organize) next.changes = [];
 					} catch (e) {
 						next.error = `${job.phase} failed. ${problem(e)}`;
-						if (e instanceof gmail.Reconnect) next.reconnect = true;
+						if (e instanceof oauth.Reconnect) next.reconnect = true;
 						else if (gmailAccount) next.retryAfter = Date.now() + gmailRetryMinutes * 60000;
 					}
 					await store(root, "history.json", next);
@@ -270,8 +240,7 @@ export default defineFacet((host) => {
 	});
 	thingServer(host, Mailbox, {
 		implement: (held) => {
-			const { thing, self } = held;
-			const app = self.get(OneThing, { kind: MicrosoftApp.name });
+			const { thing } = held;
 			const auth = connection(held);
 			const root = () => rootOf(thing);
 			function draftDir() {
@@ -312,7 +281,7 @@ export default defineFacet((host) => {
 					editing.delete(thing);
 				}
 			}
-			async function sending(settings: Sending | undefined, persist: boolean, ctx: Parameters<typeof renew>[3]) {
+			async function sending(settings: Sending | undefined, persist: boolean, ctx: Context) {
 				return exclusive(async (path, config) => {
 					if (held.caller.kind !== "person" || !held.granted.has("manage"))
 						throw new MailError("Manage access is required.");
@@ -331,7 +300,7 @@ export default defineFacet((host) => {
 			async function send(
 				{ id, revision }: { id: string; revision: number },
 				retry: boolean,
-				ctx: Parameters<typeof renew>[3],
+				ctx: Context,
 			): Promise<SendResult> {
 				try {
 					if (held.caller.kind !== "person" || !held.granted.has("send"))
@@ -366,7 +335,7 @@ export default defineFacet((host) => {
 				from: string,
 				folder: string,
 				ids: string[],
-				ctx: Parameters<typeof renew>[3],
+				ctx: Context,
 			): Promise<EditResult> {
 				const result: EditResult = { changed: 0, failed: [], pending: 0, error: "" };
 				try {
@@ -487,18 +456,16 @@ export default defineFacet((host) => {
 					),
 				agentUpdateDraft: ({ id, revision, ...input }) =>
 					safe(async () => changed(collaboration.update(root(), await agentConfig(), id, revision, input)), {}),
-				status: async (_args, ctx): Promise<Status> => {
+				status: async (): Promise<Status> => {
 					const config = await account(root());
 					const gmailAccount = config && isGmail(config);
 					// Never pair pre-sync history with a just-finished job's idle phase.
 					const job = jobs.get(thing);
 					const state = await history(root());
 					return {
-						app: app.thing.value,
 						microsoft: !!config?.microsoft,
 						...(gmailAccount ? { gmail: config.google ? ("oauth" as const) : ("password" as const) } : {}),
-						...(config?.google ? { registration: config.google.binding.registration } : {}),
-						clientReady: !config || config.microsoft ? !!(await clientId(ctx)) : false,
+						registration: (config?.google ?? config?.microsoft)?.binding?.registration,
 						host: config?.host ?? "",
 						port: config?.port ?? 993,
 						user: config?.user ?? "",
@@ -511,7 +478,7 @@ export default defineFacet((host) => {
 						draftFolder: config?.draftFolder,
 						agentDrafts: !!config?.agentDrafts,
 						sending: config?.sending,
-						smtpConsent: !!config?.microsoft?.smtp,
+						smtpConsent: config?.microsoft?.binding?.purpose === "imap-smtp",
 						...(held.granted.has("compose") && draftVersions.has(thing)
 							? { draftVersion: draftVersions.get(thing) }
 							: {}),
@@ -611,13 +578,7 @@ export default defineFacet((host) => {
 				create_folder: ({ folder }, ctx) => edit("create_folder", "", folder, [], ctx),
 				move: ({ from, to, messages }, ctx) => edit("move", from, to, messages, ctx),
 				trash: ({ from, messages }, ctx) => edit("trash", from, "", messages, ctx),
-				googleRegistrations: async (_args, ctx) => {
-					try {
-						return await auth.registrations(ctx);
-					} catch (e) {
-						return { available: false, choices: [], error: problem(e) };
-					}
-				},
+				registrations: ({ method }, ctx) => safe(() => auth.registrations(method, ctx), { choices: [] }),
 				startSignIn: async (args, ctx) => auth.start(await account(root()), args, ctx),
 				finishSignIn: ({ attempt }, ctx) =>
 					safe(async () => {

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Binding } from "catherder-google-auth/server";
+import type { Binding as GoogleBinding } from "catherder-google-auth/server";
+import type { Binding as MicrosoftBinding } from "catherder-microsoft-auth/server";
 import type { Change, Sending } from "./contract.ts";
 import { execute, type ImapContext, MailError } from "./process.ts";
 import { googleAppPassword } from "./validation.ts";
@@ -15,8 +16,8 @@ export type Account = {
 	draftFolder?: string;
 	agentDrafts?: boolean;
 	sending?: Sending;
-	microsoft?: { client: string; identity: string; smtp?: boolean };
-	google?: { binding: Binding; identity: string; scopes: string[]; version: string };
+	microsoft?: { binding: MicrosoftBinding; identity: string; version: string };
+	google?: { binding: GoogleBinding; identity: string; scopes: string[]; version: string };
 };
 export type History = {
 	last: string;

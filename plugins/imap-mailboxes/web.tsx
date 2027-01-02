@@ -3,7 +3,6 @@ import {
 	ArrowBackIcon,
 	EditSquareIcon,
 	InboxIcon,
-	KeyIcon,
 	pageHold,
 	plugin,
 	RefreshIcon,
@@ -17,7 +16,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCompose } from "./compose-pane.tsx";
 import { MailboxSettings } from "./connect.tsx";
-import { type Folder, Mailbox, MicrosoftApp, Reader, type Row, type Status } from "./contract.ts";
+import { type Folder, Mailbox, Reader, type Row, type Status } from "./contract.ts";
 import { DraftGuard } from "./draft-edit.tsx";
 import { DraftList, draftFolder, draftResults, useDraftListing } from "./draft-list.tsx";
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
@@ -33,15 +32,7 @@ import { MessageList, useSelection } from "./message-list.tsx";
 import { messages } from "./messages.ts";
 import { NewFolder, Organize, useOrganize } from "./organize-view.tsx";
 import { Detail } from "./reader.tsx";
-import { Registration } from "./registration.tsx";
 export default defineFacet((_host, self) => {
-	thingPage(self, MicrosoftApp, {
-		title: messages.message("microsoft"),
-		icon: KeyIcon,
-		configuration: true,
-		views: [],
-		settings: { component: Registration, read: ["client"] },
-	});
 	thingPage(self, Mailbox, {
 		title: messages.message("title"),
 		icon: MailIcon,

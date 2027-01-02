@@ -55,7 +55,8 @@ async function session(
 	});
 	if (!allowed.includes(host) || !(port === 587 || (port === 465 && !microsoft)))
 		throw new MailError("Choose a supported SMTP server and port for this mailbox.");
-	if (microsoft && !microsoft.smtp) throw new MailError("Sign in with Microsoft again to allow sending mail.");
+	if (microsoft && microsoft.binding?.purpose !== "imap-smtp")
+		throw new MailError("Sign in with Microsoft again to allow sending mail.");
 	if (!user || !bytes.length) throw new MailError("Reconnect the mailbox before testing SMTP.");
 	if (signal.aborted) throw new MailError("SMTP connection cancelled.");
 
