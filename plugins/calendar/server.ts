@@ -71,7 +71,6 @@ export function serverAt(base?: string) {
 			};
 		});
 		thingServer(host, Calendar, {
-			accepts: { 1: { methods: { list: { result: ({ setup: _setup, ...page }) => page } } } },
 			making: async ({ thing, input }, ctx) => {
 				const { provider } = input;
 				if (provider && provider !== "local") await (await ctx.get(Updates, { thing })).prepare({ provider }, ctx);

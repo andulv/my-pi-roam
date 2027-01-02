@@ -31,27 +31,29 @@ const statusFields = {
 	...Source,
 	provider: oneOf("local", "google", "outlook"),
 	email: str(),
+	setup: oneOf("", "google", "outlook"),
+	total: int(),
 };
-const setup = oneOf("", "google", "outlook");
-const AccountStatus = obj({ ...statusFields, total: int(), setup });
+const AccountStatus = obj(statusFields);
 export type AccountStatus = Static<typeof AccountStatus>;
-const pageFields = {
+const Page = obj({
 	...statusFields,
 	synced: str(),
 	from: str(),
 	to: str(),
-	total: int(),
 	events: arr(Item),
 	truncated: bool(),
-};
-const Page = obj({ ...pageFields, setup });
+});
 export type Page = Static<typeof Page>;
-const CalendarV1 = calendarPlugin.thing("calendar", {
-	version: 1,
+export const Calendar = calendarPlugin.thing("calendar", {
+	version: 2,
+	input: obj({ provider: opt(oneOf("local", "google", "outlook")) }),
 	make: { atLeast: admin, for: "people" },
 	state: { revision: int() },
 	methods: {
-		list: method(Query, obj(pageFields)),
+		list: method(Query, Page),
+		accountStatus: method(obj({}), AccountStatus),
+		chooseLocal: method(obj(Source), Result),
 		exportEvents: method(obj({ id: str({ max: 64 }) }), obj({ error: str(), content: str() })),
 		save: method(obj({ ...Source, ...Key, fields: Fields }), Result),
 		remove: method(obj({ ...Source, ...Key }), Result),
@@ -70,7 +72,7 @@ const CalendarV1 = calendarPlugin.thing("calendar", {
 			label: messages.message("read"),
 			atLeast: viewer,
 			for: "people",
-			gives: ["revision", "list", "exportEvents"],
+			gives: ["revision", "list", "exportEvents", "accountStatus"],
 		},
 		edit: {
 			label: messages.message("edit"),
@@ -82,21 +84,7 @@ const CalendarV1 = calendarPlugin.thing("calendar", {
 			label: messages.message("manage"),
 			atLeast: admin,
 			for: "people",
-			gives: ["edit", "registrations", "startSignIn", "finishSignIn", "refresh", "disconnect"],
+			gives: ["edit", "registrations", "startSignIn", "finishSignIn", "refresh", "disconnect", "chooseLocal"],
 		},
 	},
 });
-
-// Keep empty creation inputs local for existing callers. Only a provider choice crosses the make boundary.
-export const Calendar = CalendarV1.evolve(
-	(e) =>
-		e
-			.result("list", Page)
-			.addMethod("accountStatus", obj({}), AccountStatus)
-			.changeTick("read", { gives: ["revision", "list", "exportEvents", "accountStatus"] })
-			.addMethod("chooseLocal", obj(Source), Result)
-			.changeTick("manage", {
-				gives: ["edit", "registrations", "startSignIn", "finishSignIn", "refresh", "disconnect", "chooseLocal"],
-			}),
-	{ input: obj({ provider: opt(oneOf("local", "google", "outlook")) }) },
-);

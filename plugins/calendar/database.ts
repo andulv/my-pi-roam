@@ -41,18 +41,14 @@ export class Schedule {
 			const version = db.prepare("PRAGMA user_version").get()?.user_version;
 			if (!version) {
 				db.exec(`BEGIN;
- CREATE TABLE info (key INTEGER PRIMARY KEY CHECK(key=1),source TEXT NOT NULL,account TEXT,synced TEXT NOT NULL,first TEXT NOT NULL,after TEXT NOT NULL);
+ CREATE TABLE info (key INTEGER PRIMARY KEY CHECK(key=1),source TEXT NOT NULL,account TEXT,synced TEXT NOT NULL,first TEXT NOT NULL,after TEXT NOT NULL,setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook')));
  CREATE TABLE events (id TEXT PRIMARY KEY, revision TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL, fields TEXT NOT NULL, search TEXT NOT NULL, remoteId TEXT UNIQUE, remote TEXT);
  CREATE INDEX byDay ON events(first,last);
- PRAGMA user_version=1;`);
-				db.prepare("INSERT INTO info VALUES (1,?,NULL,'','','')").run(uuidv7());
-				db.exec("COMMIT");
-			}
-			// Old databases, even empty ones, have already completed setup.
-			if (!version || version === 1) {
-				db.exec(
-					`BEGIN; ALTER TABLE info ADD COLUMN setup TEXT NOT NULL DEFAULT '' CHECK(setup IN ('','google','outlook')); PRAGMA user_version=2; COMMIT;`,
+ PRAGMA user_version=2;`);
+				db.prepare("INSERT INTO info (key,source,account,synced,first,after) VALUES (1,?,NULL,'','','')").run(
+					uuidv7(),
 				);
+				db.exec("COMMIT");
 			} else if (version !== 2) throw new CalendarError("Unsupported calendar database version.");
 		} catch (e) {
 			db.close();

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import type { Account } from "../auth.ts";
 import { destroy, open, Schedule } from "../database.ts";
@@ -134,25 +133,9 @@ it("selects only overlapping appointments and partitions real time conflicts", (
 	db.close();
 });
 
-it("keeps v1 data local and remembers unfinished setup across restarts", async (t) => {
+it("remembers unfinished setup across restarts", async (t) => {
 	const base = await mkdtemp(join(tmpdir(), "setup-"));
 	t.after(() => rm(base, { recursive: true, force: true }));
-	const path = join(base, "existing.sqlite");
-	const first = new Schedule(path);
-	first.save(input, null);
-	const { source } = first.info();
-	first.close();
-	const old = new DatabaseSync(path);
-	old.exec("ALTER TABLE info DROP COLUMN setup; PRAGMA user_version=1");
-	old.close();
-	const current = new Schedule(path);
-	try {
-		assert.equal(current.info(source).setup, "");
-		assert.equal(current.list(all).total, 1);
-		assert.throws(() => current.prepare("google"));
-	} finally {
-		current.close();
-	}
 	const pending = open(base, "new");
 	pending.prepare("google");
 	pending.close();

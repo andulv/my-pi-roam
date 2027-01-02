@@ -4,7 +4,7 @@ Independent calendars and appointments for Pi Roam. Choose **Local calendar**, *
 
 ![Month view with a selected day's appointments, example data](preview.png)
 
-[Week preview](week.png) · [Phone preview](phone.png) · [Research and design choices](RESEARCH.md) · [Changes](CHANGELOG.md)
+[Week preview](week.png) · [Phone preview](phone.png) · [Changes](CHANGELOG.md)
 
 ## Create a calendar
 
@@ -61,9 +61,8 @@ Use Pi Roam's supported Node version (26.15.1 or newer). Keep the sibling `googl
 npm ci --ignore-scripts
 npm run check
 npm test
-npm run test:browser
 ```
 
-Reinstall after changes to sibling contracts: `.npmrc` requests physical copies for Chord. Browser tests require Chromium (`CHROMIUM_BIN` if needed). For screenshots set `PI_ROAM_SHOTS` to an existing directory. Tests use temporary servers, sample appointments and mock provider responses, not live accounts.
+Reinstall after changes to sibling contracts: `.npmrc` requests physical copies for Chord. Tests run offline with sample appointments and mock provider responses.
 
 Register with `pi-roam plugin install /my-pi-roam/plugins/calendar`. Check `pi-roam plugin list` and make sure the updated registration backends are loaded before using their provider options.
