@@ -1,6 +1,6 @@
 {
 	"name": "catherder-android",
-	"version": "0.16.1",
+	"version": "0.17.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -31,6 +31,7 @@
 		"pi-roam-plugin"
 	],
 	"dependencies": {
+		"@earendil-works/elanor-icons-react": "0.1.0",
 		"@noble/ciphers": "1.3.0"
 	}
 }

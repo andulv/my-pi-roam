@@ -25,3 +25,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 4. **Test and save** runs a fixed read-only check before storing credentials together in the Pi vault. **Refresh** makes a new request, not a background poll. **Disconnect** forgets the local credential. To revoke access also delete the token on the phone. Treat the token as potentially granting full PlainApp access.
 
 Development: `npm ci --ignore-scripts`, `npm run check`, `npm test` with the Pi Roam Node version and OpenSSL. Tests use local fixtures only.
+
+## PlainApp UI reference
+
+Use [Plain Desktop](https://github.com/plainhub/plain-desktop/tree/main/src) as the default for layout, controls, workflows and API calls. Adapt its Vue components to Pi Roam’s React and Elanor controls. Home follows `views/app-rail/AppRail.vue`, `views/home/{HomeView,HomeSection,FeatureCard}.vue` and `feature-list.ts`; Photos follows `views/images/ImagesView.vue` and `hooks/media-groups.ts`. The authenticated `/fs` links use the caller’s `c-id` as in `lib/api/file.ts`. See [upstream MIT notice](PLAIN-DESKTOP-LICENSE.md).

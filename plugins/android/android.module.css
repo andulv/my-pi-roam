@@ -32,10 +32,35 @@
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-large);
 }
+.shell {
+	display: grid;
+	grid-template-columns: 72px minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	height: 100%;
+}
+.rail {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: 12px;
+	padding-block: 12px;
+	overflow: auto;
+	border-right: 1px solid var(--semantic-color-border-secondary);
+}
+.rail button {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	border-radius: 12px;
+}
+.rail button[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--semantic-color-text-link) 12%, transparent);
+	color: var(--semantic-color-text-link);
+}
 .native {
-	max-width: 62rem;
-	margin: auto;
-	padding: clamp(12px, 3cqw, 28px);
+	overflow: auto;
+	align-content: start;
+	padding: 16px;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1.1rem;
@@ -61,58 +86,115 @@
 	gap: 0.5rem;
 	flex-wrap: wrap;
 }
-.stats,
-.grid {
+/* Plain Desktop HomeSection and FeatureCard */
+.grid,
+.stats {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-	gap: 0.6rem;
+	gap: 16px;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+	margin-block: 12px 4px;
 }
-.grid {
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	margin-bottom: 0.5rem;
+.stats {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.tile,
+.stats > section,
+.info {
+	padding: 16px;
+	border-radius: 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
 }
 .tile {
-	padding: 0.9rem;
-	border: 1px solid var(--semantic-color-border-secondary);
-	border-radius: 12px;
+	min-height: 120px;
 	display: flex;
 	flex-direction: column;
-	gap: 0.4rem;
-	align-items: flex-start;
+	align-items: center;
+	justify-content: center;
+	transition:
+		transform 0.2s,
+		box-shadow 0.2s;
 }
-.tile span,
-.details {
-	color: var(--semantic-color-text-secondary);
-	font-size: 0.82rem;
+.tile:hover {
+	transform: translateY(-2px);
+	box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
+}
+.tile > svg {
+	margin-bottom: 8px;
+}
+.tile span {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	font-size: 0.875rem;
+	color: var(--semantic-color-text-primary);
 }
 .tile b {
-	font-size: 1.15rem;
-	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-link);
+	font-weight: 700;
+	font-size: 1.25rem;
 }
-.tile progress {
-	height: 0.5rem;
-	width: 100%;
-	accent-color: var(--semantic-color-text-link);
+.tile small {
+	font-size: 0.75rem;
+	margin-top: 4px;
+	color: var(--semantic-color-text-secondary);
+}
+.stats > section {
+	display: grid;
+	align-content: center;
+	gap: 0.5rem;
+	min-height: 120px;
+}
+.info summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 }
 .native summary {
 	cursor: pointer;
 	font-weight: 500;
 }
 .details {
+	font-size: 0.82rem;
+	color: var(--semantic-color-text-secondary);
 	line-height: 1.65;
 	margin-top: 0.65rem;
 }
-@container (max-width: 660px) {
+@container (max-width: 768px) {
 	.grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
 	}
-	.tile {
-		padding: 0.65rem;
+	.native {
+		padding: 12px;
+		grid-row: 1;
+	}
+	.shell {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+	.rail {
+		grid-row: 2;
+		flex-direction: row;
+		justify-content: space-evenly;
+		gap: 0;
+		padding: 4px 0;
+		border-right: 0;
+		border-top: 1px solid var(--semantic-color-border-secondary);
+	}
+	.rail button {
+		height: 40px;
+		width: 40px;
 	}
 }
-@container (max-width: 390px) {
+@container (max-width: 360px) {
 	.grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.tile {
+		padding: 8px;
 	}
 }
 .nav {

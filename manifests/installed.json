@@ -18,7 +18,7 @@
         "layer": "app",
         "kind": "dir",
         "path": "plugins/android",
-        "version": "0.16.1"
+        "version": "0.17.0"
       }
     },
     {

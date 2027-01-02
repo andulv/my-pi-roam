@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.17.0]
+
+Follow PlainApp’s app rail, grouped Home cards, file storage label and phone tools with Pi Roam controls.
+
+
 ## [0.16.1]
 
 Use the authenticated caller for PlainApp photo and file resource links, not the phone identity.
