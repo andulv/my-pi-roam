@@ -368,6 +368,32 @@ class Cloud:
                     for n in drive.trash.get_children()
                 ],
             }
+        if op == "invites":
+            entries = []
+            for event in self.api.invites.events():
+                when = event.time.start if event.time else None
+                place = event.place
+                status = (
+                    "Cancelled"
+                    if event.is_cancelled
+                    else "Draft"
+                    if not event.is_published
+                    else None
+                )
+                detail = [
+                    status,
+                    when.isoformat(" ", timespec="minutes") if when else None,
+                    event.host_display_name,
+                    (place.title or place.city) if place else None,
+                ]
+                entries.append(
+                    {
+                        "name": event.title or "Untitled event",
+                        "detail": " · ".join(filter(None, detail)),
+                        "body": event.notes,
+                    }
+                )
+            return {"entries": entries}
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
