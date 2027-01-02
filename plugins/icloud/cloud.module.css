@@ -564,3 +564,38 @@
 .albums details button {
 	padding-left: 22px;
 }
+.shell select.moreServices {
+	width: 78px;
+	border-color: transparent;
+	background: var(--soft);
+}
+.service header strong {
+	max-width: 65%;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+.service section > code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+@container (max-width: 480px) {
+	.shell > header > strong {
+		display: none;
+	}
+	.shell > header button {
+		padding-inline: 5px;
+	}
+	.shell select.moreServices {
+		width: 65px;
+		padding-inline: 5px;
+	}
+	.viewer header strong {
+		flex-basis: 100%;
+		max-width: 100%;
+		order: 1;
+	}
+	.viewer header button {
+		padding-inline: 6px;
+	}
+}

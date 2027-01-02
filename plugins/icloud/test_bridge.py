@@ -65,9 +65,9 @@ with tempfile.TemporaryDirectory() as folder:
         family=[],
     )
     assert c.request({"op": "storage"})["used"] == 60
-    mock.notes = NS(folders=lambda: [], recents=lambda limit: [])
-    mock.reminders = NS(lists=lambda: [])
-    mock.invites = NS(events=lambda: [])
+    mock.notes = NS(folders=list, recents=lambda limit: [])
+    mock.reminders = NS(lists=list)
+    mock.invites = NS(events=list)
     mock.hidemyemail = []
     mock.calendar = NS(get_events=lambda *args, **kwargs: [])
     for op in (

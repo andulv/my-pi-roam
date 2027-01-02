@@ -105,7 +105,7 @@ function Client({ held, workspace }: Pick<Props, "held" | "workspace">) {
 					<p>
 						{code
 							? "Enter the code from Apple."
-							: "This unofficial client uses your Apple Account password, not an app password. Pi saves the session on this server, not your password. Only connect in a private workspace. People with iCloud access here can browse your files and photos."}
+							: "This unofficial client uses your Apple Account password, not an app password. Pi saves the session on this server, not your password. Use a private workspace. Check who can browse Photos and Drive and who can access additional services, including Notes and device locations."}
 					</p>
 					{!code && (
 						<input

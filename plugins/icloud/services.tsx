@@ -4,15 +4,15 @@ import type { ExtraRequest } from "./contract.ts";
 import { bytes, type Item } from "./library.tsx";
 
 const services = {
-	storage: "Storage",
+	notes: "Notes",
+	reminders: "Reminders",
 	calendar: "Calendar",
 	invites: "Apple Invites",
 	trash: "Recently Deleted · Drive",
-	reminders: "Reminders",
-	notes: "Notes",
-	aliases: "Hide My Email",
+	storage: "Storage",
+	devices: "Devices & Find My",
 	family: "Family Sharing",
-	devices: "Devices",
+	aliases: "Hide My Email",
 } as const;
 type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
 type Answer = {
@@ -40,7 +40,8 @@ export function Services({ ask, download }: { ask: Extra; download: (items: Item
 		const id = ++stamp.current;
 		const previous = refresh ? stack.slice(0, -1) : stack;
 		set([...previous, { name: step.name, request: step.request }]);
-		dialog.current?.showModal();
+		if (!dialog.current?.open) dialog.current?.showModal();
+		dialog.current?.scrollTo(0, 0);
 		const result = await ask({ ...step.request, refresh }).catch(() => ({ error: "Request failed. Try again." }));
 		if (id === stamp.current) set([...previous, { ...step, result }]);
 	}
@@ -52,6 +53,7 @@ export function Services({ ask, download }: { ask: Extra; download: (items: Item
 	return (
 		<>
 			<select
+				className={s.moreServices}
 				aria-label="More iCloud services"
 				value=""
 				onChange={(e) => {
@@ -68,7 +70,7 @@ export function Services({ ask, download }: { ask: Extra; download: (items: Item
 					</option>
 				))}
 			</select>
-			<dialog ref={dialog} className={s.service} onCancel={() => back(0)}>
+			<dialog aria-label={current?.name} ref={dialog} className={s.service} onCancel={() => back(0)}>
 				<header>
 					{stack.length > 1 && (
 						<button type="button" onClick={() => back(stack.length - 1)}>
@@ -77,7 +79,7 @@ export function Services({ ask, download }: { ask: Extra; download: (items: Item
 					)}
 					<strong>{current?.name}</strong>
 					<span className={s.space} />
-					{current && result && (
+					{current && result && !["family", "devices"].includes(current.request.op) && (
 						<button type="button" onClick={() => void go(current, true)}>
 							Refresh
 						</button>
