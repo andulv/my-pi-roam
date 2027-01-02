@@ -24,6 +24,7 @@ import { useState } from "react";
 import s from "./android.module.css";
 import { Collection } from "./book-view.tsx";
 import { type Client, useLoad } from "./client.ts";
+import { PhoneClipboard } from "./clipboard-view.tsx";
 import { phoneNumber } from "./connection.ts";
 import type { categories } from "./contract.ts";
 import { Files, MediaList } from "./files-view.tsx";
@@ -141,8 +142,8 @@ function Home({ held, manage, show }: Client & Navigate) {
 			<section>
 				<h3>Tools</h3>
 				<div className={s.stats}>
-					<Quick held={held} manage={manage} dial={false} />
-					<Quick held={held} manage={manage} dial />
+					<PhoneClipboard held={held} manage={manage} />
+					<Dialer held={held} manage={manage} />
 				</div>
 			</section>
 			<details className={s.info}>
@@ -198,14 +199,14 @@ function Library({ held, manage, show, storage }: Client & Navigate & { storage:
 		</section>
 	);
 }
-function Quick({ held, manage, dial }: Client & { dial: boolean }) {
+function Dialer({ held, manage }: Client) {
 	const [text, edit] = useState("");
 	const [done, report] = useState(false);
 	const action = useAction(held);
 	const number = phoneNumber(text);
-	const label = dial ? "Phone number" : "Text to copy";
+	const label = "Phone number";
 	async function submit() {
-		const r = await action.run((ctx) => (dial ? manage.dialer({ number }, ctx) : manage.clipboard({ text }, ctx)));
+		const r = await action.run((ctx) => manage.dialer({ number }, ctx));
 		if (r.kind === "done") {
 			edit("");
 			report(true);
@@ -213,12 +214,12 @@ function Quick({ held, manage, dial }: Client & { dial: boolean }) {
 	}
 	return (
 		<section>
-			<h3>{dial ? "Call phone" : "Send to phone clipboard"}</h3>
+			<h3>Call phone</h3>
 			<div className={s.search}>
 				<Input
 					placeholder={label}
 					aria-label={label}
-					maxLength={dial ? 24 : 8192}
+					maxLength={24}
 					value={text}
 					disabled={action.pending}
 					onValueChange={(v) => {
@@ -226,16 +227,12 @@ function Quick({ held, manage, dial }: Client & { dial: boolean }) {
 						report(false);
 					}}
 				/>
-				<Button
-					hierarchy="secondary"
-					onClick={() => void submit()}
-					disabled={action.pending || !(dial ? number : text.trim())}
-				>
-					{dial ? "Open dialer" : "Copy"}
+				<Button hierarchy="secondary" onClick={() => void submit()} disabled={action.pending || !number}>
+					Open dialer
 				</Button>
 			</div>
 			<ErrorLine text={action.error} />
-			{done && <output>{dial ? "Check the dialer on your phone" : "Copied to phone"}</output>}
+			{done && <output>Check the dialer on your phone</output>}
 		</section>
 	);
 }

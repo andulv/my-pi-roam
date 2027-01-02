@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.21.0]
+
+Open PlainApp clipboard history on demand in Native Home. Copy a full entry to this device, reveal sensitive text explicitly and refresh after sending.
+
 ## [0.20.0]
 
 Discover Chisel connection Things visible in this workspace. Keep the selected connection across renames and recheck access on each operation.

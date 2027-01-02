@@ -176,6 +176,10 @@ export const Book = union([lit("Apps"), lit("Feed entries"), lit("Notes"), lit("
 export type Book = Static<typeof Book>;
 export const Card = obj({ id: str(), title: str(), subtitle: str(), detail: str(), date: str(), numbers: arr(str()) });
 export type Card = Static<typeof Card>;
+export const clipPageSize = 20;
+export const Clip = obj({ id: str(), text: str(), sensitive: bool(), createdAt: str() });
+export type Clip = Static<typeof Clip>;
+export const ClipboardPage = obj({ items: arr(Clip, { max: clipPageSize }), total: int({ min: 0 }) });
 const Address = str({ min: 1, max: 300 });
 export const Choices = obj({
 	provider: union([lit("missing"), lit("unavailable"), lit("ready")]),
@@ -183,7 +187,7 @@ export const Choices = obj({
 });
 export type Choices = Static<typeof Choices>;
 export const Device = android.thing("device", {
-	version: 17,
+	version: 18,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -213,6 +217,7 @@ export const Device = android.thing("device", {
 		sendSms: method(Outgoing, obj({ requiresConfirmation: bool() })),
 		media: method(obj({ kind: MediaKind, offset: Offset }), Media),
 		cards: method(obj({ kind: Book, offset: Offset, query: str({ max: 100 }) }), arr(Card)),
+		clipboardHistory: method(obj({ offset: Offset }), ClipboardPage),
 		clipboard: method(obj({ text: str({ min: 1, max: 8192 }) }), bool()),
 		dialer: method(obj({ number: str({ min: 1, max: 24 }) }), bool()),
 		albums: method(obj({}), Albums),
@@ -242,6 +247,7 @@ export const Device = android.thing("device", {
 				"sendSms",
 				"media",
 				"cards",
+				"clipboardHistory",
 				"clipboard",
 				"dialer",
 				"albums",

@@ -17,7 +17,7 @@ import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, media, storage } from "./files.ts";
 import { albums, photos, preview } from "./photos.ts";
-import { clipboard, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
+import { clipboard, clipboardHistory, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 import { conversations, sendSms, sims, texts } from "./sms.ts";
 import { local, transport } from "./transport.ts";
@@ -135,6 +135,7 @@ export default defineFacet((host) => {
 				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
 				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),
 				cards: (args, ctx) => connected(ctx, (p) => cards(p, args)),
+				clipboardHistory: ({ offset }, ctx) => connected(ctx, (p) => clipboardHistory(p, offset)),
 				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text)),
 				dialer: (args, ctx) => connected(ctx, (p) => dialer(p, args.number)),
 				albums: (_args, ctx) => connected(ctx, albums),

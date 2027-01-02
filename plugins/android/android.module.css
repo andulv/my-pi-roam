@@ -428,3 +428,30 @@ button.tile:hover,
 	font-weight: 400;
 	min-width: 0;
 }
+.history {
+	grid-column: 1 / -1;
+	min-width: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+}
+.clip {
+	border-top: 1px solid var(--semantic-color-border-secondary);
+	padding-top: 10px;
+}
+.clip small {
+	color: var(--semantic-color-text-secondary);
+}
+.clipText,
+.previewClip {
+	white-space: pre-wrap;
+	user-select: text;
+	cursor: text;
+	margin-top: 6px;
+}
+.previewClip {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}

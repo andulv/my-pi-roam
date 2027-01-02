@@ -2,7 +2,15 @@ import { Agent, request } from "node:https";
 import { connect } from "node:tls";
 import { bool, checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
 import { type Endpoint, fingerprint, type Login, phoneNumber, valid } from "./connection.ts";
-import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
+import {
+	ClipboardPage,
+	categories,
+	clipPageSize,
+	DeviceInfo,
+	DeviceStatus,
+	Features,
+	type Status,
+} from "./contract.ts";
 
 export class PhoneError extends Error {
 	readonly key:
@@ -158,6 +166,16 @@ export async function counts(p: Phone) {
 		`query Totals { ${fields} }`,
 	);
 	return enabled.map(([label, key]) => ({ label, count: data[key] }));
+}
+export function clipboardHistory(p: Phone, offset: number) {
+	return p.query(
+		ClipboardPage,
+		`query ClipboardHistory($offset:Int!,$limit:Int!) {
+ items: clipboardItems(query:"",offset:$offset,limit:$limit) {id text sensitive createdAt}
+ total: clipboardItemCount(query:"")
+ }`,
+		{ offset, limit: clipPageSize },
+	);
 }
 export async function clipboard(p: Phone, text: string) {
 	const result = await p.query(

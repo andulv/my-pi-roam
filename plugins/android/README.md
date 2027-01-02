@@ -14,7 +14,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **Notes** lists PlainApp notes with expandable text.
 - **Apps** lists installed packages and versions when Android grants access.
 - **Feed entries** lists RSS titles and links to the original article in a new tab.
-- **Phone clipboard** sends the text you enter to the phone. PlainApp may retain it in clipboard history.
+- **Phone clipboard** in Home → Tools sends text to the phone. **Show history** reads PlainApp’s saved entries, newest first, only on request. **Copy here** copies the full entry to the device running your browser. Sensitive previews are hidden until revealed. Enable clipboard access in PlainApp if needed. Use **Refresh** for changes made on the phone. This is not continuous clipboard sync.
 - **Phone dialer** opens the number on Android. Place the call from the phone.
 
 ## Pairing
@@ -32,4 +32,4 @@ Development: `npm ci --ignore-scripts`, `npm run check`, `npm test` with the Pi 
 
 ## PlainApp UI reference
 
-Use [Plain Desktop](https://github.com/plainhub/plain-desktop/tree/main/src) as the default for layout, controls, workflows and API calls. Adapt its Vue components to Pi Roam’s React and Elanor controls. Home follows `views/app-rail/AppRail.vue`, `views/home/{HomeView,HomeSection,FeatureCard}.vue` and `feature-list.ts`; Photos follows `views/images/ImagesView.vue` and `hooks/media-groups.ts`. The authenticated `/fs` links use the caller’s `c-id` as in `lib/api/file.ts`. See [upstream MIT notice](PLAIN-DESKTOP-LICENSE.md).
+Use [Plain Desktop](https://github.com/plainhub/plain-desktop/tree/main/src) as the default for layout, controls, workflows and API calls. Adapt its Vue components to Pi Roam’s React and Elanor controls. Home follows `views/app-rail/AppRail.vue`, `views/home/{HomeView,HomeSection,FeatureCard}.vue` and `feature-list.ts`; Photos follows `views/images/ImagesView.vue` and `hooks/media-groups.ts`. Clipboard follows `views/clipboard/PClipboard.vue` and `components/ClipboardItem.vue`. The authenticated `/fs` links use the caller’s `c-id` as in `lib/api/file.ts`. See [upstream MIT notice](PLAIN-DESKTOP-LICENSE.md).

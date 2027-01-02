@@ -207,3 +207,24 @@ test("PlainApp links use the authenticated c-id for files and media", async () =
 	await get("MEDIA", "42", "PREVIEW&size=SM", 100);
 	await get("FILE", "/storage/emulated/0/test", "DOWNLOAD", 100);
 });
+test("Clipboard reads one page on request and preserves full text and sensitive flags", async () => {
+	const { clipboardHistory } = await import("../plainapp.ts");
+	const { clipPageSize, ClipboardPage } = await import("../contract.ts");
+	const { checkValue } = await import("@earendil-works/pi-roam/v1");
+	const result = {
+		items: [{ id: "example", text: "  first\nsecond  ", createdAt: "2027-01-02T01:00:00.123Z", sensitive: true }],
+		total: 21,
+	};
+	const fixture = {
+		query: async (schema: unknown, query: string, variables: object) => {
+			assert.equal(schema, ClipboardPage);
+			assert.ok(!checkValue(ClipboardPage, result));
+			assert.match(query, /clipboardItems\(query:"",offset:\$offset,limit:\$limit\)/);
+			assert.match(query, /id text sensitive createdAt/);
+			assert.doesNotMatch(query, /mutation|setClipboard|deleteClipboard/);
+			assert.deepEqual(variables, { offset: 20, limit: clipPageSize });
+			return result;
+		},
+	} as unknown as import("../plainapp.ts").Phone;
+	assert.deepEqual(await clipboardHistory(fixture, 20), result);
+});
