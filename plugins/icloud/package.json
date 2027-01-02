@@ -1,6 +1,6 @@
 {
 	"name": "catherder-icloud",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"type": "module",
 	"keywords": [
 		"pi-roam-plugin"
@@ -15,7 +15,7 @@
 		"typescript": "7.1.2"
 	},
 	"license": "MIT",
-	"description": "Browse iCloud Drive and Photos, read-only.",
+	"description": "Read-only iCloud Photos, Drive, Notes, Reminders, Calendar and account information. Save copies to Pi projects.",
 	"exports": {
 		"./contract": "./contract.ts"
 	}
