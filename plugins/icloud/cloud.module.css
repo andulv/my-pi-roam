@@ -556,3 +556,11 @@
 .resources small {
 	display: block;
 }
+.albums summary {
+	cursor: pointer;
+	padding: 7px;
+	font-weight: 550;
+}
+.albums details button {
+	padding-left: 22px;
+}

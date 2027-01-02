@@ -20,6 +20,7 @@ export type Item = {
 	latitude?: number;
 	longitude?: number;
 	dated?: boolean;
+	parent?: string;
 	smart?: boolean;
 	shared?: boolean;
 	fixed?: boolean;
@@ -195,18 +196,28 @@ function Albums({
 						) : (
 							<small>{section === "Collections" ? "Collections" : `Albums · ${group.length}`}</small>
 						)}
-						{group.map((a) => (
-							<button
-								key={a.key}
-								type="button"
-								aria-pressed={album.key === a.key}
-								title={a.name}
-								onClick={() => choose(a)}
-							>
-								{a.name}
-								{a.public ? " · Public" : ""}
-							</button>
-						))}
+						{Object.entries(Object.groupBy(group, (a) => a.parent || "")).map(([folder, children]) => {
+							const buttons = children?.map((a) => (
+								<button
+									key={a.key}
+									type="button"
+									aria-pressed={album.key === a.key}
+									title={a.name}
+									onClick={() => choose(a)}
+								>
+									{folder ? a.name.slice(folder.length + 1) : a.name}
+									{a.public ? " · Public" : ""}
+								</button>
+							));
+							return folder ? (
+								<details key={folder} open={!!query || folder === album.parent}>
+									<summary title={folder}>{folder.split("/").join(" › ")}</summary>
+									{buttons}
+								</details>
+							) : (
+								<div key="root">{buttons}</div>
+							);
+						})}
 					</div>
 				);
 			})}

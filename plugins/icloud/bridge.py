@@ -194,8 +194,15 @@ class Cloud:
                 if q.get("refresh")
                 else photos.albums
             )
-            updated = {}
-            rows = []
+            updated = {"recent": photos._get_root_library().recently_added()}
+            rows = [
+                {
+                    "key": "recent",
+                    "name": "Recently Added",
+                    "smart": True,
+                    "fixed": True,
+                }
+            ]
             for album in albums:
                 if isinstance(album, PhotoAlbumFolder) or album is photos.all:
                     continue
@@ -205,6 +212,9 @@ class Cloud:
                     {
                         "key": token,
                         "name": album.fullname or album.name,
+                        "parent": album.fullname.removesuffix(album.name).rstrip("/")
+                        if album.name and album.fullname
+                        else "",
                         "smart": isinstance(album, SmartPhotoAlbum),
                         "dated": album._list_type in _ASSET_DATE_LIST_TYPES,
                     }
@@ -239,7 +249,11 @@ class Cloud:
                 else:
                     it = iter(album)
             rows = [self.photo(a) for a in islice(it, 48)]
-            if op != "next" and not (q.get("start") or q.get("end")):
+            if (
+                key != "recent"
+                and op != "next"
+                and not (q.get("start") or q.get("end"))
+            ):
                 try:
                     total = len(album) or None
                 except Exception:  # noqa: BLE001 - counts are optional
