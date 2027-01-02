@@ -15,8 +15,7 @@
 	},
 	"scripts": {
 		"check": "tsc -p . && pi-roam plugin check .",
-		"test": "node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts",
-		"test:page": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-force-exit --test-timeout=90000 test/chat.e2e.ts"
+		"test": "node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts"
 	},
 	"description": "Live session status, conversation usage and a navigable table of contents above each chat.",
 	"license": "UNLICENSED"

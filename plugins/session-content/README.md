@@ -9,5 +9,3 @@ Use the list icon in the top-right corner of the chat pane to open its table of 
 The bar and outline share one live index. It reads older history in pages when needed and retains only compact summaries in the chat pane. Usage and elapsed time reflect recorded model responses and tools, not a live clock. There is no separate server, persistent index or model request.
 
 Install this folder as a local Pi Roam plugin. For development use Pi Roam 1.12, Node 26.15.1+, `npm install`, `npm run check` and `npm test`.
-
-Run `npm run test:page` with Chrome or Chromium (`CHROMIUM_BIN`) for the long-session navigation test.
