@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import s from "./cloud.module.css";
 import type { ExtraRequest } from "./contract.ts";
-import { bytes } from "./library.tsx";
+import { bytes, type Item } from "./library.tsx";
 
 const services = {
 	storage: "Storage",
+	notes: "Notes",
 	aliases: "Hide My Email",
 	family: "Family Sharing",
 	devices: "Devices",
 } as const;
-type Entry = { name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
+type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
 type Answer = { entries?: Entry[]; used?: number; capacity?: number; error?: string; state?: string; notice?: string };
 export type Extra = (q: ExtraRequest) => Promise<Answer>;
 type Step = { name: string; request: ExtraRequest; result?: Answer };
-export function Services({ ask }: { ask: Extra }) {
+export function Services({ ask, download }: { ask: Extra; download: (items: Item[]) => Promise<void> }) {
 	const [stack, set] = useState<Step[]>([]);
 	const current = stack.at(-1);
 	const dialog = useRef<HTMLDialogElement>(null);
@@ -90,7 +91,7 @@ export function Services({ ask }: { ask: Extra }) {
 								</>
 							)}
 							{result.notice && <p>{result.notice}</p>}
-							{result.entries?.map(({ name, detail, size, body, request }, index) => {
+							{result.entries?.map(({ name, detail, size, body, request, file }, index) => {
 								const content = (
 									<>
 										<span>
@@ -110,6 +111,11 @@ export function Services({ ask }: { ask: Extra }) {
 									<article key={key}>
 										{content}
 										{body && <pre>{body}</pre>}
+										{file && (
+											<button type="button" onClick={() => void download([{ name, key: file }])}>
+												Download attachment
+											</button>
+										)}
 									</article>
 								);
 							})}

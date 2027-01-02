@@ -459,7 +459,7 @@ export function Library({
 				<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
 					<RefreshIcon />
 				</button>
-				{extra && <Services ask={extra} />}
+				{extra && <Services ask={extra} download={download} />}
 				<button type="button" className={s.quiet} onClick={disconnect}>
 					Disconnect
 				</button>

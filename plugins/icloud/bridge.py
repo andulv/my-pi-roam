@@ -18,6 +18,7 @@ from time import monotonic
 from zipfile import ZipFile
 
 from pyicloud import PyiCloudService
+from pyicloud.services.notes.models.dto import Attachment
 from pyicloud.services.photos.service import (
     _ASSET_DATE_LIST_TYPES,
     DirectionEnum,
@@ -215,6 +216,80 @@ class Cloud:
                     }
                 )
             return {"entries": entries, "notice": f"{len(entries)} aliases"}
+        if op == "notes":
+            folders = list(self.api.notes.folders())
+            names = {f.id: f.name for f in folders}
+            entries = [
+                {
+                    "name": "Recent notes",
+                    "detail": "Latest 50",
+                    "request": {"op": "folder"},
+                }
+            ]
+            for f in folders:
+                entries.append(
+                    {
+                        "name": f.name or "Untitled folder",
+                        "detail": names.get(f.parent_id),
+                        "request": {"op": "folder", "key": self.remember(f)},
+                    }
+                )
+            return {"entries": entries, "notice": "Private iCloud notes · read-only"}
+        if op == "folder":
+            notes = self.api.notes
+            batch = (
+                notes.in_folder(self.objects[key].id, limit=201)
+                if key
+                else notes.recents(limit=50)
+            )
+            entries = []
+            for n in batch:
+                if n.is_deleted:
+                    continue
+                entry = {
+                    "name": n.title or "Untitled note",
+                    "detail": " · ".join(
+                        filter(
+                            None,
+                            [
+                                str(n.modified_at or "")[:16],
+                                n.folder_name,
+                                "Locked" if n.is_locked else (n.snippet or "")[:115],
+                            ],
+                        )
+                    ),
+                }
+                if not n.is_locked:
+                    entry["request"] = {"op": "note", "key": self.remember(n)}
+                entries.append(entry)
+            return {
+                "entries": entries[:200],
+                "notice": "Showing the latest 200 notes."
+                if len(entries) > 200
+                else None,
+            }
+        if op == "note":
+            summary = self.objects[key]
+            note = self.api.notes.get(summary.id, with_attachments=True)
+            if note.is_locked or note.is_deleted:
+                return {"error": "Note is no longer available."}
+            entries = [
+                {
+                    "name": "Plain text",
+                    "detail": str(note.modified_at or "")[:16],
+                    "body": note.text or "No plain text.",
+                }
+            ]
+            for a in note.attachments or []:
+                entries.append(
+                    {
+                        "name": a.filename or "Attachment",
+                        "detail": a.uti,
+                        "size": a.size,
+                        "file": self.remember(a) if a.download_url else None,
+                    }
+                )
+            return {"entries": entries}
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
@@ -512,14 +587,20 @@ class Cloud:
 
     @staticmethod
     def filename(item):
-        name = item.filename if hasattr(item, "download") else item.name
+        name = (
+            item.filename
+            if hasattr(item, "download") or isinstance(item, Attachment)
+            else item.name
+        )
         return (
             Path((name or "Original").replace(chr(92), "/")).name.strip(". ")
             or "Original"
         )
 
     def original(self, item, variant="original"):
-        if hasattr(item, "download"):
+        if isinstance(item, Attachment):
+            yield from item.stream(service=self.api.notes, chunk_size=CHUNK)
+        elif hasattr(item, "download"):
             url = item.download_url(variant)
             if not url:
                 raise ValueError("No original")
