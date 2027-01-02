@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.22.0]
+
+Refine Native Home with a phone status and storage header, a responsive library grid, labeled navigation and aligned tools. Give clipboard history a dedicated list and inline copy feedback.
+
 ## [0.21.0]
 
 Open PlainApp clipboard history on demand in Native Home. Copy a full entry to this device, reveal sensitive text explicitly and refresh after sending.

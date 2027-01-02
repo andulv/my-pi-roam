@@ -26,7 +26,6 @@ export function Collection(client: Client & { kind: Book }) {
 		);
 	return (
 		<>
-			<h3>{client.kind}</h3>
 			<form
 				className={s.search}
 				onSubmit={(e) => {

@@ -5,7 +5,7 @@ In the project where you want the phone, choose **+ New → Android device**, gi
 Use the **gear** for the device’s connection settings. New devices open there automatically.
 
 - **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
-- **Native** uses the LAN or a named Chisel connection. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
+- **Native** uses the LAN or a named Chisel connection. Home shows connection latency, battery and storage. Expand **Device info** for memory, uptime and permissions. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
 - **Files** lists shared Android storage by name or modification date. Save individual files up to 12 MiB. PlainApp must allow file access. File links and the session key stay on the server.
 - **Photos** groups images by date taken. Filter by folder, search, change the sort order or switch to a list. Scroll to load more. Open a thumbnail for a larger preview. Use the arrow keys to navigate, click to zoom, I for details and Escape to return to the grid. Save downloads the original.
 - **Audio, Videos and Documents** open from Home with recent files first. Save files up to 12 MiB.
@@ -14,7 +14,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **Notes** lists PlainApp notes with expandable text.
 - **Apps** lists installed packages and versions when Android grants access.
 - **Feed entries** lists RSS titles and links to the original article in a new tab.
-- **Phone clipboard** in Home → Tools sends text to the phone. **Show history** reads PlainApp’s saved entries, newest first, only on request. **Copy here** copies the full entry to the device running your browser. Sensitive previews are hidden until revealed. Enable clipboard access in PlainApp if needed. Use **Refresh** for changes made on the phone. This is not continuous clipboard sync.
+- **Phone clipboard** on Home sends text to the phone. **Show history** reads PlainApp’s saved entries, newest first, only on request. **Copy here** copies the full entry to the device running your browser. Sensitive previews are hidden until revealed. Enable clipboard access in PlainApp if needed. Use **Refresh** for changes made on the phone. This is not continuous clipboard sync.
 - **Phone dialer** opens the number on Android. Place the call from the phone.
 
 ## Pairing

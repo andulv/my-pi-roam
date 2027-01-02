@@ -33,7 +33,7 @@ export function Messages(client: Client) {
 	return (
 		<>
 			<div className={s.line}>
-				{thread ? (
+				{thread && (
 					<Button
 						hierarchy="tertiary"
 						onClick={() => {
@@ -43,8 +43,6 @@ export function Messages(client: Client) {
 					>
 						<ArrowBackIcon /> Conversations
 					</Button>
-				) : (
-					<h3>Messages</h3>
 				)}
 				{(!thread || number) && (
 					<Button

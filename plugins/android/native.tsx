@@ -1,7 +1,10 @@
 // Plain Desktop AppRail + HomeSection / FeatureCard, adapted to Elanor. See PLAIN-DESKTOP-LICENSE.md.
+
 import { CallIcon } from "@earendil-works/elanor-icons-react/call";
+import { DialpadIcon } from "@earendil-works/elanor-icons-react/dialpad";
 import { MusicNoteIcon } from "@earendil-works/elanor-icons-react/music-note";
 import { RssFeedIcon } from "@earendil-works/elanor-icons-react/rss-feed";
+import { SmartphoneIcon } from "@earendil-works/elanor-icons-react/smartphone";
 import { VideocamIcon } from "@earendil-works/elanor-icons-react/videocam";
 import { Button, IconButton, Input } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
@@ -26,7 +29,7 @@ import { Collection } from "./book-view.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { PhoneClipboard } from "./clipboard-view.tsx";
 import { phoneNumber } from "./connection.ts";
-import type { categories } from "./contract.ts";
+import type { categories, Status } from "./contract.ts";
 import { Files, MediaList } from "./files-view.tsx";
 import { Messages } from "./messages-view.tsx";
 import { Photos } from "./photos-view.tsx";
@@ -39,11 +42,11 @@ const content = [
 	"Documents",
 	"Files",
 	"Apps",
-	"Notes",
-	"Feed entries",
 	"Messages",
 	"Calls",
 	"Contacts",
+	"Notes",
+	"Feed entries",
 ] as const;
 export type View = "Home" | "Files" | (typeof categories)[number][0];
 const icons = {
@@ -63,38 +66,45 @@ const icons = {
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
 	const [tick, refresh] = useState(0);
+	const reload = (
+		<IconButton
+			hierarchy="tertiary"
+			aria-label={`Refresh ${view}`}
+			title={`Refresh ${view}`}
+			onClick={() => refresh((n) => n + 1)}
+		>
+			<RefreshIcon />
+		</IconButton>
+	);
 	return (
 		<div className={s.shell}>
 			<nav className={s.rail} aria-label="Phone">
 				{rail.map((label) => {
 					const Icon = icons[label];
 					return (
-						<IconButton
+						<button
 							key={label}
-							hierarchy={label === view ? "secondary" : "tertiary"}
-							aria-pressed={label === view}
+							type="button"
+							aria-current={label === view ? "page" : undefined}
 							aria-label={label}
 							title={label}
 							onClick={() => show(label)}
 						>
-							<Icon size={22} />
-						</IconButton>
+							<Icon size={23} />
+							<span>{label}</span>
+						</button>
 					);
 				})}
 			</nav>
-			<div key={view} className={s.native}>
-				<div className={s.line}>
-					<strong>{view}</strong>
-					<IconButton
-						hierarchy="tertiary"
-						aria-label="Refresh"
-						title="Refresh"
-						onClick={() => refresh((n) => n + 1)}
-					>
-						<RefreshIcon />
-					</IconButton>
-				</div>
-				{view === "Home" && <Home {...client} show={show} key={tick} />}
+			<div key={view} className={view === "Home" ? `${s.native} ${s.home}` : s.native}>
+				{view === "Home" ? (
+					<Home {...client} show={show} key={tick} reload={reload} />
+				) : (
+					<header className={s.line}>
+						<h2>{view}</h2>
+						{reload}
+					</header>
+				)}
 				{view === "Files" && <Files {...client} key={tick} />}
 				{(view === "Notes" ||
 					view === "Feed entries" ||
@@ -111,91 +121,110 @@ export function Native(client: Client) {
 	);
 }
 type Navigate = { show: (view: View) => void };
-function Home({ held, manage, show }: Client & Navigate) {
+function Home({ held, manage, show, reload }: Client & Navigate & { reload: React.ReactNode }) {
 	const { data: d, pending, error } = useLoad(held, (ctx) => manage.check({}, ctx));
 	if (!d)
 		return (
-			<>
-				<ErrorLine text={error} />
-				{pending && <RowNote>Connecting to phone…</RowNote>}
-			</>
+			<div className={s.line}>
+				{pending ? <RowNote>Connecting to phone…</RowNote> : <ErrorLine text={error} />}
+				{reload}
+			</div>
 		);
-	const { info: i, health: h } = d;
-	const total = Number(i.totalStorage),
-		free = Number(h.storageAvailable);
-	const battery = h.batteryLevel;
+	const total = Number(d.info.totalStorage),
+		free = Number(d.health.storageAvailable);
+	const { batteryLevel, charging } = d.health;
 	return (
 		<>
-			<div className={s.line}>
-				<h2>{d.name}</h2>
-				<RowNote>
-					{battery === null ? "" : `${battery}%${h.charging ? " ⚡" : ""} · `}
-					{held.data.connection?.host.startsWith("chisel:") ? "Chisel" : "LAN"} · {d.ms} ms
-				</RowNote>
-			</div>
-			<Library
-				show={show}
-				held={held}
-				manage={manage}
-				storage={`${formatBytes(free)} free of ${formatBytes(total)}`}
-			/>
-			<section>
-				<h3>Tools</h3>
-				<div className={s.stats}>
-					<PhoneClipboard held={held} manage={manage} />
-					<Dialer held={held} manage={manage} />
+			<header className={s.device}>
+				<div className={s.identity}>
+					<SmartphoneIcon size={34} />
+					<div>
+						<h2>{d.name}</h2>
+						<div className={s.status}>
+							<span className={s.connected}>
+								{held.data.connection?.host.startsWith("chisel:") ? "Chisel" : "LAN"} · {d.ms} ms
+							</span>
+							{batteryLevel !== null && (
+								<span>
+									{batteryLevel}% {charging ? "charging" : "battery"}
+								</span>
+							)}
+						</div>
+					</div>
 				</div>
+				{total > 0 && (
+					<div className={s.storage}>
+						<span>Storage</span>
+						<span>
+							{formatBytes(free)} free of {formatBytes(total)}
+						</span>
+						<progress aria-label="Storage used" value={total - free} max={total} />
+					</div>
+				)}
+				{reload}
+			</header>
+			<Library show={show} held={held} manage={manage} device={d} />
+			<section aria-label="Tools" className={s.tools}>
+				<PhoneClipboard held={held} manage={manage} />
+				<Dialer held={held} manage={manage} />
 			</section>
-			<details className={s.info}>
-				<summary>
-					<InfoIcon /> Device information
-				</summary>
-				<div className={s.details}>
-					<div>
-						{i.manufacturer} {i.model} · {i.osName} {i.osVersion}
-					</div>
-					<div>
-						Battery {battery === null ? "—" : `${battery}%`}
-						{h.charging ? " · Charging" : ""}
-					</div>
-					<div>
-						PlainApp {i.appVersion} · Uptime {Math.floor(Number(h.uptimeSec) / 3600)} h
-					</div>
-					<div>
-						Memory · {formatBytes(Number(i.totalMemory))}
-						{h.memoryAvailable !== null ? ` · ${formatBytes(Number(h.memoryAvailable))} free` : ""}
-					</div>
-					<div>Allowed · {d.access.join(", ") || "None"}</div>
-					<div>Supported · {d.features.join(", ") || "None"}</div>
-				</div>
-			</details>
 		</>
 	);
 }
-function Library({ held, manage, show, storage }: Client & Navigate & { storage: string }) {
-	const { data, pending, error } = useLoad(held, (ctx) => manage.counts({}, ctx));
+function DeviceDetails({ info: i, health: h, access, features }: Status) {
+	const rows = [
+		["Model", `${i.manufacturer} ${i.model}`],
+		["System", `${i.osName} ${i.osVersion}`],
+		["PlainApp", i.appVersion],
+		["Uptime", `${Math.floor(Number(h.uptimeSec) / 3600)} h`],
+		[
+			"Memory",
+			h.memoryAvailable === null
+				? formatBytes(Number(i.totalMemory))
+				: `${formatBytes(Number(h.memoryAvailable))} free of ${formatBytes(Number(i.totalMemory))}`,
+		],
+		["Battery", `${h.batteryLevel === null ? "—" : `${h.batteryLevel}%`}${h.charging ? " · Charging" : ""}`],
+		["Allowed", access.join(", ") || "None"],
+		["Supported", features.join(", ") || "None"],
+	];
 	return (
-		<section>
-			<h3>Content</h3>
-			<ErrorLine text={error} />
-			{pending && <RowNote>Loading counts…</RowNote>}
-			<div className={s.grid}>
+		<dl className={s.details}>
+			{rows.map(([label, value]) => (
+				<div key={label}>
+					<dt>{label}</dt>
+					<dd>{value}</dd>
+				</div>
+			))}
+		</dl>
+	);
+}
+function Library({ held, manage, show, device }: Client & Navigate & { device: Status }) {
+	const { data, pending, error } = useLoad(held, (ctx) => manage.counts({}, ctx));
+	const [details, toggle] = useState(false);
+	return (
+		<section aria-label="Content">
+			<div className={s.grid} aria-busy={pending}>
 				{content.map((label) => {
 					const Icon = icons[label];
 					const n = data?.find((v) => v.label === label)?.count;
 					return (
-						<button type="button" key={label} className={s.tile} onClick={() => show(label)}>
-							<Icon size={32} />
+						<button type="button" key={label} className={s.tile} data-kind={label} onClick={() => show(label)}>
+							<Icon size={29} />
 							<span>
 								{n !== undefined && <b>{n.toLocaleString()}</b>}
 								{label}
 							</span>
-							{label === "Files" && <small>{storage}</small>}
 						</button>
 					);
 				})}
+				<button type="button" className={s.tile} aria-expanded={details} onClick={() => toggle(!details)}>
+					<InfoIcon size={29} />
+					<span>Device info</span>
+				</button>
 			</div>
+			<ErrorLine text={error} />
 			{data && data.length < content.length - 1 && <RowNote>Counts appear where PlainApp allows access.</RowNote>}
+			{details && <DeviceDetails {...device} />}
 		</section>
 	);
 }
@@ -213,10 +242,15 @@ function Dialer({ held, manage }: Client) {
 		}
 	}
 	return (
-		<section>
-			<h3>Call phone</h3>
+		<section className={s.dialer}>
+			<div className={s.toolHeading}>
+				<h3>
+					<DialpadIcon /> Phone dialer
+				</h3>
+			</div>
 			<div className={s.search}>
 				<Input
+					type="tel"
 					placeholder={label}
 					aria-label={label}
 					maxLength={24}
@@ -227,7 +261,7 @@ function Dialer({ held, manage }: Client) {
 						report(false);
 					}}
 				/>
-				<Button hierarchy="secondary" onClick={() => void submit()} disabled={action.pending || !number}>
+				<Button onClick={() => void submit()} disabled={action.pending || !number}>
 					Open dialer
 				</Button>
 			</div>

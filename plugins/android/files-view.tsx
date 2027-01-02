@@ -190,7 +190,7 @@ function MediaPage({
 	const { data, pending, error } = useLoad(held, (ctx) => manage.media({ kind, offset }, ctx));
 	return (
 		<>
-			<h3>{kind} · Recently updated</h3>
+			<RowNote>Recently updated</RowNote>
 			<ErrorLine text={error} />
 			{pending && <RowNote>Loading…</RowNote>}
 			{data && (
