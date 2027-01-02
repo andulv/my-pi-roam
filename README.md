@@ -38,7 +38,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
 > - **Chisel:** Choose **+ New → Chisel connection** in Global or a project. Name it and pair it in Settings. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
-> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox.
+> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Editors can organize mail and collaborate on drafts.
 > - **Google Drive:** use separate Google app registrations for people and AI agents. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
 > - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.
@@ -63,7 +63,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
 | [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
-| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, optional organizing and human-only sending. |
+| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, organizing and human-only sending. |
 | [Microsoft App Registrations](plugins/microsoft-auth/) | Stores named Microsoft Entra Web clients for Mail, Calendar and Contacts, separately from account grants. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
 | [Subscriptions](plugins/subscriptions/) | Shows every AI provider's quota, reset times and prepaid credit in one panel: a pane in a session, the composer's footer and a panel from anywhere. |

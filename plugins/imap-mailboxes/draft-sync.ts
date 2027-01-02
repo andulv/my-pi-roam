@@ -81,8 +81,10 @@ export async function publishDrafts(
 		let stage: { tmp: string; dest: string } | undefined;
 		try {
 			await modify(ref, async (saved) => {
-				const sync = saved.sync!;
-				if (saved.delivery || sync.folder !== folder || sync.paused) return;
+				if (saved.delivery) return;
+				saved.sync ??= { folder };
+				const sync = saved.sync;
+				if (sync.folder !== folder || sync.paused) return;
 				if (sync.retire) {
 					pending.push(ref);
 					return;

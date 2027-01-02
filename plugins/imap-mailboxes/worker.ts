@@ -67,8 +67,7 @@ export default defineFacet((_host, self) => {
 			}),
 			defineTool({
 				name: "status",
-				description:
-					"Last successful sync, current phase, pending edits, error, Drafts and Trash folders.",
+				description: "Last successful sync, current phase, pending edits, error, Drafts and Trash folders.",
 				parameters: obj({ mailbox }),
 				structuredOutputSchema: Summary,
 				execute: async ({ mailbox }, _api, context) =>
@@ -78,7 +77,7 @@ export default defineFacet((_host, self) => {
 								await getThingWith(Mailbox, mailbox, "read", ctx)
 							).status({}, ctx);
 							return {
-								draftFolder:draftFolder??"",
+								draftFolder: draftFolder ?? "",
 								trashFolder,
 								pending: changes.reduce((sum, c) => sum + c.count, 0),
 								phase,

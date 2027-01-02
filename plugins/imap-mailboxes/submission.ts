@@ -74,7 +74,7 @@ export async function deliver(
 		if (retry) return rejected("No accepted message to file.");
 		await checkSending(root, config, settings);
 		if (saved.sync?.key && saved.sync.folder !== config.draftFolder)
-			throw new MailError("Restore draft sync to retire the linked draft, or save a new copy.");
+			throw new MailError("Restore the original Drafts folder to retire the linked draft, or save a new copy.");
 		const message = await outgoing(config, saved.draft);
 		const key = randomUUID();
 		delivery = { key, folder: settings.sentFolder, messageId: message.id, accepted: false };

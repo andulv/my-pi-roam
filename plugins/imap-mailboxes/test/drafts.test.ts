@@ -27,7 +27,7 @@ const settings = { host: "smtp.example.org", port: 587, sentFolder: "" };
 async function fixture(t: TestContext) {
 	const root = await mkdtemp(join(tmpdir(), "mail-drafts-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const ref = { dir: join(root, "drafts", "owner"), id: randomUUID() };
+	const ref = { dir: drafts.draftDir(root), id: randomUUID() };
 	const config: Account = {
 		user: from,
 		host: "imap.example.org",
@@ -43,24 +43,14 @@ async function fixture(t: TestContext) {
 it("lets people and agents edit mailbox drafts in place without changing who created them", async (t) => {
 	const { root, ref, config } = await fixture(t);
 	const { dir, id } = ref;
-	assert.equal(await drafts.resolveDir(root, id), dir);
 	await agent.update(root, config, id, 1, { subject: "Edited" });
 	assert.deepEqual(await drafts.load(dir, id), { draft: { ...draft, subject: "Edited" }, revision: 2 });
 	const created = await agent.create(root, config, { subject: "New" });
-	const target = await drafts.resolveDir(root, created.id);
-	assert.equal(target, drafts.draftDir(root));
-	assert.equal((await drafts.save(target, created.id, 1, draft)).agentCreated, true);
+
+	assert.equal((await drafts.save(dir, created.id, 1, draft)).agentCreated, true);
 	const mailbox = await drafts.forMailbox(root);
 	assert.equal(mailbox.drafts.length, 2);
 	assert.deepEqual(await drafts.forAgent(root), mailbox);
-});
-
-it("uses one directory for new drafts and rejects ambiguous IDs", async (t) => {
-	const { root, ref } = await fixture(t);
-	const dir = await drafts.resolveDir(root, randomUUID());
-	assert.equal(dir, drafts.draftDir(root));
-	await drafts.save(dir, ref.id, 0, draft);
-	await assert.rejects(drafts.resolveDir(root, ref.id), /Ambiguous/);
 });
 
 it("allows one writer per revision and never overwrites a damaged draft", async (t) => {

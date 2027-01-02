@@ -12,11 +12,9 @@ Choose the provider and sign-in method in one step. Expand a settings row to edi
 
 Add opt-in, human-only Send with authenticated SMTP, verified TLS and separate Microsoft consent. Submit the reviewed revision, protect Bcc, preserve uncertain submissions and retry Sent filing or draft cleanup without resending. Verify the Domeneshop and Gmail round trip with a blind copy to Outlook.
 
-Let authorized agents and people take turns on new messages and replies. Agent drafting is off by default. Share individual working copies, edit agent-created drafts in Drafts, and resolve competing edits without overwriting them. Agents cannot send.
+Group account settings in Connection, Sending and Mailbox. Detect Drafts and Trash automatically with optional folder overrides. Editors can organize mail and collaborate on mailbox drafts without additional switches. Only human administrators can enable and use Send.
 
-Add opt-in draft sync alongside the Trash settings. On ordinary refresh mbsync publishes new and edited drafts to the configured IMAP folder, confirms replacements before retiring prior revisions and keeps an editable working copy on Pi. Synced drafts are visible to mailbox readers. Keep unsupported external drafts read-only and warn on conflicting changes. Gmail remains local-only for drafts.
-
-Save private drafts on Pi for human Editors and Admins. Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent changes. Local saves work during mail sync, without enabling Organizing. Provider drafts remain read-only in the composer.
+Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent edits. On ordinary refresh mbsync publishes drafts, confirming replacements before retiring prior revisions.
 
 Read HTML with original styles, layout, links and embedded images in a scriptless sandbox. Compact viewing controls share the reply row. External HTTPS images and styles load only on request for that view. HTML attachment previews remain offline.
 
@@ -24,7 +22,7 @@ Reply to a selection or edit the whole simplified quote. Retain emphasis, links 
 
 Add **New mail**, **Reply**, **Reply all** and **Forward**. Edit directly in the reader, or right-click a message in the list to compose in a separate Mail tab. Includes address suggestions from Notmuch, Cc/Bcc, basic rich text and the formatted original message in the editor. Attachments are not forwarded yet.
 
-Connect Gmail through a registered Google app or a Google app password. Both methods use read-only IMAP by default. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. Enable organizing after the first sync to create folders and subfolders, mark mail read, move messages, use Trash and move folders. Gmail message moves use native IMAP MOVE rather than uploading another copy and flagging the original for deletion. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
+Connect Gmail through a registered Google app or a Google app password. Agents with Read can use the same local Notmuch tools for every provider, including existing Gmail connections. After the first sync, Editors can create folders and subfolders, mark mail read, move messages, use Trash and move folders. Gmail message moves use native IMAP MOVE rather than uploading another copy and flagging the original for deletion. Google sign-in checks the account and IMAP before saving, and reconnects without replacing a working grant on failure. Gmail now explains download limits, simultaneous connections and refused IMAP sign-ins, with separate guidance for setup, automatic retries and manual refresh.
 
 Use Pi Roam’s native tabs and splits inside each mailbox, whether opened alone, in a session or in Tiles. Double-click, the context menu, Ctrl/⌘+Enter and the reader header open a message or thread in a Mail tab. Attachments and drafts use the same layout. No session side parts or new browser windows.
 
@@ -34,7 +32,7 @@ Explain unavailable folder deletion in the context menu: **Already in Trash** or
 
 Start folders collapsed, tighten indentation and align the folder selector with a smaller rotating pin. Keyboard navigation now selects the folder it opens. Add right-click folder properties and, with organizing enabled, subfolder creation, drag-and-drop or menu moves, and confirmed moves to Trash. Folder moves use IMAP RENAME with an interruption journal.
 
-Prefer sanitized formatted mail when available. With Organize access and mailbox opt-in, mark unread messages read after three visible seconds in the viewer. Use an icon-only Trash button for messages.
+Prefer sanitized formatted mail when available. With Organize access, mark unread messages read after three visible seconds in the viewer. Use an icon-only Trash button for messages.
 
 Drag individual messages or checked batches to folders, including nested and unpinned destinations. Add range and page selection, keyboard selection and a shortcut guide. Keep the list in place during refreshes and retain failed selections after partial moves.
 
@@ -48,7 +46,7 @@ Show unread and total counts together in the sidebar and folder popup, with only
 
 Sync automatically after a short pause in organizing, unless the account is manual-only. Show **syncing** instead of **pending** on the change count during a refresh.
 
-Add per-mailbox, opt-in organizing for Editors and Admins. Create folders, move selected messages or move to a configured Trash through the reader or agent tools. Show pending local edits until refresh and indexing succeed. Detect rejected IMAP commands even when mbsync exits successfully. Existing connections remain pull-only until enabled.
+Add organizing for Editors and Admins. Create folders, move selected messages or move to a configured Trash through the reader or agent tools. Show pending local edits until refresh and indexing succeed. Detect rejected IMAP commands even when mbsync exits successfully.
 
 Show sync stage, elapsed time during first sync and pending edits without scanning mail or parsing terminal output. Report the failed stage and recovery steps without showing private server output.
 

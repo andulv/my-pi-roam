@@ -49,8 +49,7 @@ async function read(path: string, id: string): Promise<Saved | undefined> {
 		throw e;
 	}
 	try {
-		const saved: Saved & { shared?: boolean } = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(content));
-		delete saved.shared; // Older files may carry a per-draft permission.
+		const saved: Saved = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(content));
 		if (!checkValue(Saved, saved) && saved.id === id) return saved;
 	} catch {
 		// Never expose the parser's excerpt of a private message.
@@ -83,7 +82,8 @@ function state(saved: Saved, folder?: string): { state?: DraftState } {
 	if (sync.folder !== folder || sync.paused) return { state: "paused" };
 	return { state: saved.published === saved.revision && !sync.retire ? "synced" : "pending" };
 }
-export async function list(dir: string, folder?: string) {
+export async function forMailbox(root: string, folder?: string) {
+	const dir = draftDir(root);
 	const drafts: DraftRow[] = [];
 	let error = "";
 	let names: string[];
@@ -218,19 +218,15 @@ export function discard(dir: string, id: string, revision: number, folder?: stri
 	});
 }
 export type Ref = { dir: string; id: string };
-async function* directories(root: string) {
-	const base = join(root, "drafts");
-	const entries = await readdir(base, { withFileTypes: true }).catch((e) => {
+export const draftDir = (root: string) => join(root, "drafts");
+export async function* refs(root: string) {
+	const dir = draftDir(root);
+	const names = await readdir(dir).catch((e) => {
 		if (e.code === "ENOENT") return [];
 		throw e;
 	});
-	for (const entry of entries) if (entry.isDirectory()) yield join(base, entry.name);
-}
-export async function* refs(root: string) {
-	for await (const dir of directories(root)) {
-		for (const name of await readdir(dir))
-			if (name.endsWith(".json") && guid.test(name.slice(0, -5))) yield { dir, id: name.slice(0, -5) };
-	}
+	for (const name of names)
+		if (name.endsWith(".json") && guid.test(name.slice(0, -5))) yield { dir, id: name.slice(0, -5) };
 }
 export function modify(
 	{ dir, id }: Ref,
@@ -244,34 +240,6 @@ export function modify(
 	});
 }
 
-// New drafts go in one directory. Existing working copies stay in place;
-// every directory under drafts belongs to the mailbox.
-export const draftDir = (root: string) => join(root, "drafts", "agents");
-export async function resolveDir(root: string, id: string) {
-	const name = filename(id);
-	let found: string | undefined;
-	for await (const dir of directories(root)) {
-		try {
-			await lstat(join(dir, name));
-		} catch (e) {
-			if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
-			throw e;
-		}
-		if (found) throw new MailError("Ambiguous draft ID.");
-		found = dir;
-	}
-	return found ?? draftDir(root);
-}
-export async function forMailbox(root: string, folder?: string) {
-	const drafts: DraftRow[] = [];
-	let error = "";
-	for await (const dir of directories(root)) {
-		const rows = await list(dir, folder);
-		drafts.push(...rows.drafts);
-		error ||= rows.error;
-	}
-	return { drafts: drafts.sort((a, b) => b.updated - a.updated), error };
-}
 export async function forAgent(root: string, folder?: string) {
 	const { drafts, error } = await forMailbox(root, folder);
 	return { drafts: drafts.filter((row) => !row.submission), error };

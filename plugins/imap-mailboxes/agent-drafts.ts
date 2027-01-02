@@ -7,7 +7,7 @@ import { MailError } from "./process.ts";
 import type { Account } from "./sync.ts";
 
 async function editable(root: string, id: string, folder?: string) {
-	const dir = await drafts.resolveDir(root, id);
+	const dir = drafts.draftDir(root);
 	const saved = await drafts.load(dir, id, folder);
 	if (saved.submission) throw new MailError("This draft has already been submitted.");
 	return { dir, ...saved };

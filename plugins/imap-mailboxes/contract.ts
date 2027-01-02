@@ -65,11 +65,13 @@ export const Sending = obj({
 export type Sending = Static<typeof Sending>;
 export const Submission = oneOf("submitting", "accepted", "unknown");
 export type Submission = Static<typeof Submission>;
-const Mappings=obj({drafts:str({max:1024}),trash:str({max:1024})});
+const Mappings = obj({ drafts: str({ max: 1024 }), trash: str({ max: 1024 }) });
 const Status = obj({
 	sending: opt(Sending),
 	smtpConsent: opt(bool()),
-	autoDrafts:opt(str()), autoTrash:opt(str()), folderOverrides:opt(Mappings),
+	autoDrafts: opt(str()),
+	autoTrash: opt(str()),
+	folderOverrides: opt(Mappings),
 	draftVersion: opt(int()),
 	draftFolder: opt(str()),
 	syncSoon: opt(bool()),
@@ -135,9 +137,9 @@ const id = str({ max: 36 });
 const revision = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const DraftState = oneOf("pending", "synced", "conflict", "paused");
 export type DraftState = Static<typeof DraftState>;
-const sharing = { submission: opt(Submission), agentCreated: opt(bool()) };
+const draftMeta = { submission: opt(Submission), agentCreated: opt(bool()) };
 const DraftRow = obj({
-	...sharing,
+	...draftMeta,
 	id,
 	revision,
 	state: opt(DraftState),
@@ -148,7 +150,7 @@ const DraftRow = obj({
 });
 export type DraftRow = Static<typeof DraftRow>;
 // Worker methods deliberately do not accept a sender, reply headers, a
-// raw Letter, attachments, sharing permissions or changes to sync settings.
+// raw Letter, attachments, changes to sync settings.
 const addresses = arr(str({ max: 2048 }), { max: 100 });
 const content = str({ max: 512 * 1024 });
 export const NewDraftFields = {
@@ -228,7 +230,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		refresh: method(obj({}), obj({ error: str() })),
 		run: method(obj({ command: oneOf(...Commands), args: Args }), Output),
 		folders: method(obj({}), Folders),
-		setFolders:method(Mappings,obj({error:str()})),
+		setFolders: method(Mappings, obj({ error: str() })),
 		create_folder: method(obj(CreateArgs), EditResult),
 		mark_read: method(obj({ messages: TrashArgs.messages }), EditResult),
 		move_folder: method(obj({ from: folderName, parent: str({ max: 1024 }) }), obj({ to: str(), error: str() })),
@@ -252,11 +254,11 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		listDrafts: method(obj({}), obj({ drafts: arr(DraftRow), error: str() })),
 		loadDraft: method(
 			obj({ id }),
-			obj({ ...sharing, draft: opt(Draft), revision, state: opt(DraftState), error: str() }),
+			obj({ ...draftMeta, draft: opt(Draft), revision, state: opt(DraftState), error: str() }),
 		),
 		saveDraft: method(
 			obj({ id, revision, draft: Draft }),
-			obj({ ...sharing, revision, state: opt(DraftState), error: str() }),
+			obj({ ...draftMeta, revision, state: opt(DraftState), error: str() }),
 		),
 		discardDraft: method(obj({ id, revision }), obj({ error: str() })),
 		agentListDrafts: method(obj({}), AgentListing),

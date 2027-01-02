@@ -8,7 +8,7 @@ import { mailPlugin } from "../plugin.ts";
 import server from "../server.ts";
 
 // Test the mailbox's effective grants, including inherited ticks, without starting a Pi.
-it("only human admins get Send by role; agents never get private drafts", async (t) => {
+it("only human admins get Send by role; Editor roles give mailbox drafting and organizing", async (t) => {
 	const k = await kindServer(
 		{ name: mailPlugin.name, root: fileURLToPath(new URL("../", import.meta.url)), server },
 		Mailbox,
@@ -25,22 +25,22 @@ it("only human admins get Send by role; agents never get private drafts", async 
 		assert.equal(human.includes("move"), role !== "viewer");
 		assert.equal(human.includes("sendDraft"), role === "admin");
 		assert.equal(human.includes("configure"), role === "admin");
+		assert.equal(human.includes("setFolders"), role === "admin");
 		await k.role(k.pi, id, { kind: "agent", session }, role);
 		const agent = await k.granted({ kind: "worker", session }, k.pi, id);
 		assert.equal(agent.includes("agentUpdateDraft"), role !== "viewer");
+		assert.equal(agent.includes("move"), role !== "viewer");
 		for (const name of [
 			"listDrafts",
 			"loadDraft",
 			"saveDraft",
 			"discardDraft",
-			"shareDraft",
+			"setFolders",
 			"sendDraft",
 			"retryFiling",
 			"configure",
 			"testSending",
 			"setSending",
-			"setAgentDrafts",
-			"setDrafts",
 		])
 			assert.ok(!agent.includes(name), `${role} agent: ${name}`);
 	}

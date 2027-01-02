@@ -68,21 +68,24 @@ export function MailboxSettings({ held, thing, status, folders, onDone, poll }: 
 						{connection}
 					</>
 				) : (
-					<>
-                        <div>
-                            <Setting title="Connection" value={`${name} · ${interval}`}>
-                                {connection}
-                            </Setting>
-                            {status.available && <>
-                                <Setting title="Sending" value={status.sending ? "On" : "Off"}>
-                                    <SendingSettings {...props} />
-                                </Setting>
-                                <Setting title="Mailbox" value={[status.draftFolder,status.trashFolder].filter(Boolean).join(" · ")}>
-                                    <MailboxOptions {...props} />
-                                </Setting>
-                            </>}
-                        </div>
-					</>
+					<div>
+						<Setting title="Connection" value={`${name} · ${interval}`}>
+							{connection}
+						</Setting>
+						{status.available && (
+							<>
+								<Setting title="Sending" value={status.sending ? "On" : "Off"}>
+									<SendingSettings {...props} />
+								</Setting>
+								<Setting
+									title="Mailbox"
+									value={[status.draftFolder, status.trashFolder].filter(Boolean).join(" · ")}
+								>
+									<MailboxOptions {...props} />
+								</Setting>
+							</>
+						)}
+					</div>
 				)}
 			</fieldset>
 			{action.pending && <output>Checking settings…</output>}
@@ -368,14 +371,32 @@ function FolderPicker({
 	);
 }
 
-function MailboxOptions({ status, manage, folders, save,poll }: Settings) {
- const selected=status.folderOverrides??{drafts:'',trash:''};
- const select=(field:'drafts'|'trash',value:string)=>save(ctx=>manage.setFolders({...selected,[field]:value},ctx),()=>void poll());
- const automatic=(folder?:string)=>folder?`(auto) — ${folder}`:"(auto) — Not detected";
- return <>
-    <FolderPicker folders={folders} label="Drafts folder" empty={automatic(status.autoDrafts)} value={selected.drafts} select={value=>select('drafts',value)} />
-    <FolderPicker folders={folders} label="Trash folder" empty={automatic(status.autoTrash)} value={selected.trash} select={value=>select('trash',value)} />
- </>;
+function MailboxOptions({ status, manage, folders, save, poll }: Settings) {
+	const selected = status.folderOverrides ?? { drafts: "", trash: "" };
+	const select = (field: "drafts" | "trash", value: string) =>
+		save(
+			(ctx) => manage.setFolders({ ...selected, [field]: value }, ctx),
+			() => void poll(),
+		);
+	const automatic = (folder?: string) => (folder ? `(auto) — ${folder}` : "(auto) — Not detected");
+	return (
+		<>
+			<FolderPicker
+				folders={folders}
+				label="Drafts folder"
+				empty={automatic(status.autoDrafts)}
+				value={selected.drafts}
+				select={(value) => select("drafts", value)}
+			/>
+			<FolderPicker
+				folders={folders}
+				label="Trash folder"
+				empty={automatic(status.autoTrash)}
+				value={selected.trash}
+				select={(value) => select("trash", value)}
+			/>
+		</>
+	);
 }
 
 function SendingSettings(props: Settings) {

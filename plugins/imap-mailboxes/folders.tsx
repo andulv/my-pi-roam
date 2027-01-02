@@ -55,7 +55,11 @@ function folderRows(folders: Folder[], expanded: readonly string[], virtualDraft
 		},
 	];
 	if (virtualDraftCount)
-		rows.push({ ...rows[0], folder: { name: null, unread: 0, total: virtualDraftCount }, text: "Drafts" });
+		rows.push({
+			...rows[0],
+			folder: { name: null, unread: 0, total: virtualDraftCount },
+			text: names.has("Drafts") ? "Drafts on Pi" : "Drafts",
+		});
 	function visit(parent: string, depth: number) {
 		for (const f of children.get(parent) ?? []) {
 			const branch = children.has(f.name);
@@ -189,7 +193,7 @@ export function FolderList({
 				const movable = folderDrag.enabled && f.name !== null && !protectedFolder(f.name, actions.trash);
 				const item = (
 					<div
-						key={f.name ?? "Drafts"}
+						key={f.name === null ? "virtual" : `folder:${f.name}`}
 						className={s.folderRow}
 						data-current={f.name === folder}
 						data-ancestor={row === hiddenBy}

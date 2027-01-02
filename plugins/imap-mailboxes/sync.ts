@@ -12,16 +12,16 @@ export type Account = {
 	email?: string;
 	minutes: number;
 	token: string;
-	folderOverrides?:{drafts:string;trash:string};
- trashFolder?:string;
+	folderOverrides?: { drafts: string; trash: string };
+	trashFolder?: string;
 	draftFolder?: string;
 	sending?: Sending;
 	microsoft?: { binding: MicrosoftBinding; identity: string; version: string };
 	google?: { binding: GoogleBinding; identity: string; scopes: string[]; version: string };
 };
 export type History = {
- special?:{drafts?:string;trash?:string};
- auto?:{drafts?:string;trash?:string};
+	special?: { drafts?: string; trash?: string };
+	auto?: { drafts?: string; trash?: string };
 	last: string;
 	attempt: string;
 	error: string;
@@ -78,8 +78,8 @@ export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | 
 	)
 		throw new MailError("Enter a valid IMAP hostname and username.");
 	const sync = serverMoves(account)
-			? "Sync Pull PushFlags\nCreate Both"
-			: "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes";
+		? "Sync Pull PushFlags\nCreate Both"
+		: "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes";
 	// Password or access token is supplied once via an inherited pipe, not argv, a file, or an environment variable.
 	// Keep ExpungeSolo local. Missing files never mean delete; only explicit T flags propagate.
 	const stores = `IMAPAccount mail
@@ -122,12 +122,7 @@ SyncState *
 // One explicit existing mailbox, never a pattern, implicit Inbox or new folder.
 export function draftBox(account: Omit<Account, "token">) {
 	const name = account.draftFolder;
-	if (
-		!name ||
-		/^inbox$/i.test(name) ||
-		name === account.trashFolder ||
-		/["\\*%\p{Cc}]/u.test(name)
-	)
+	if (!name || /^inbox$/i.test(name) || name === account.trashFolder || /["\\*%\p{Cc}]/u.test(name))
 		throw new MailError("Choose an existing Drafts folder, different from Inbox or Trash.");
 	return name.replace(/^Inbox\//, "INBOX/");
 }

@@ -8,25 +8,21 @@ import { createFolder, requireFolder } from "../organize.ts";
 import { syncConfig } from "../sync.ts";
 
 const account = { host: "mail.example.org", user: "me@example.org", port: 993, minutes: 0 };
-const organize = { trashFolder: "Trash" };
-it("pulls by default, never pushes disappearances, and pushes only flags to Gmail", () => {
+
+it("syncs local edits by default without pushing disappearances or uploading ordinary Gmail messages", () => {
 	const gmail = { ...account, host: "imap.gmail.com" };
 	for (const provider of [account, gmail]) {
-		const read = syncConfig(provider);
-		const write = syncConfig({ ...provider, organize });
-		assert.match(read, /^Sync Pull\nCreate Near$/m);
-		assert.match(write, provider === gmail ? /^Sync Pull PushFlags$/m : /^Sync Pull PushNew PushOld PushFlags$/m);
-		for (const config of [read, write]) {
-			assert.match(config, /^Remove None\nExpungeSolo Near$/m);
-			assert.doesNotMatch(config, /PushGone|^Expunge |ExpungeSolo (Both|Far)/m);
-		}
+		const config = syncConfig(provider);
+		assert.match(config, provider === gmail ? /^Sync Pull PushFlags$/m : /^Sync Pull PushNew PushOld PushFlags$/m);
+		assert.match(config, /^Remove None\nExpungeSolo Near$/m);
+		assert.doesNotMatch(config, /PushGone|^Expunge |ExpungeSolo (Both|Far)/m);
 	}
 	assert.throws(() => syncConfig({ ...account, host: "example.org\nSync Push" }));
 });
 
 it("publishes Drafts and Sent only to the named folder, never a pattern or another special folder", () => {
 	const sending = { host: "smtp.example.org", port: 587, sentFolder: "Sent" };
-	const config = { ...account, organize, draftFolder: "Inbox/Drafts", sending };
+	const config = { ...account, trashFolder: "Trash", draftFolder: "Inbox/Drafts", sending };
 	for (const step of ["upload", "sent"] as const) {
 		const channel = syncConfig(config, step);
 		assert.ok(channel.includes(step === "upload" ? 'Far ":remote:INBOX/Drafts"' : 'Far ":remote:Sent"'));
@@ -38,7 +34,9 @@ it("publishes Drafts and Sent only to the named folder, never a pattern or anoth
 		assert.throws(() => syncConfig({ ...config, sending: { ...sending, sentFolder: name } }, "sent"));
 	for (const draftFolder of ["Inbox", "Trash", "*", "%", 'bad"\nChannel'])
 		assert.throws(() => syncConfig({ ...config, draftFolder }, "upload"));
-	assert.throws(() => syncConfig({ ...config, host: "imap.gmail.com" }, "upload"));
+	const gmail = syncConfig({ ...config, host: "imap.gmail.com", draftFolder: "[Gmail]/Drafts" }, "upload");
+	assert.ok(gmail.includes('Far ":remote:[Gmail]/Drafts"'));
+	assert.doesNotMatch(gmail, /PushGone|Patterns|Expunge/);
 });
 
 it("rejects traversal, reserved Maildir components and symlinks before writing", async (t) => {
