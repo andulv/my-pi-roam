@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
+import dns from "node:dns/promises";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
@@ -9,33 +10,81 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import tls from "node:tls";
-import { credentials, endpoint, webUrl } from "../connection.ts";
-
-import { probe } from "../plainapp.ts";
+import { credentials, lan, origin, webUrl } from "../connection.ts";
+import { phone, probe } from "../plainapp.ts";
+import { local, transport } from "../transport.ts";
 
 const login = { clientId: "fixture-id", token: "mock-test-credential-001" };
 test("only private LAN addresses become PlainApp web URLs", () => {
-	assert.equal(webUrl("192.168.2.3"), "https://192.168.2.3:8443/");
+	assert.equal(webUrl("192.168.2.3:9654"), "https://192.168.2.3:9654/");
 	for (const host of ["chisel", "example.org", "192.168.2.3/other", '10.0.0.1"', "10.0.0.1?token=test"])
 		assert.equal(webUrl(host), undefined);
 });
-test("only tunnel or LAN; copied examples cannot select a destination or query", () => {
-	assert.equal(endpoint("chisel")?.port, 18443);
-	assert.equal(endpoint("192.168.2.3")?.port, 8443);
+test("LAN inputs, HTTPS origins and private DNS answers only", async (t) => {
+	assert.equal(origin(lan("192.168.2.3")!), "https://192.168.2.3:8443/");
+	assert.deepEqual(lan("Phone.local"), { host: "phone.local", port: 8443 });
+	assert.deepEqual(lan("https://phone:8654/"), { host: "phone", port: 8654 });
+	assert.equal(lan("https://phone")?.port, 443);
 	for (const host of [
 		"10.256.3.5",
 		"localhost",
-		"example.org",
 		"198.18.1.2",
 		"127.0.0.1",
 		"169.254.169.254",
 		"172.32.1.1",
 		"192.168.01.1",
-		"chisel:1234",
-		"https://chisel",
+		"127.1",
+		"0x7f000001",
+		"http://phone",
+		"https://user@phone",
+		"phone:65536",
+		"phone:0",
+		"phone?x",
+		"phone#secret",
+		"https://phone/graphql",
 	])
-		assert.equal(endpoint(host), undefined);
+		assert.equal(lan(host), undefined);
+	let ip = "192.168.1.90";
+	t.mock.method(dns, "lookup", async () => ({ address: ip, family: 4 }));
+	syncBuiltinESMExports();
+	t.after(() => {
+		t.mock.restoreAll();
+		syncBuiltinESMExports();
+	});
+	assert.deepEqual(await local("https://phone:8644/"), { host: ip, port: 8644 });
+	for (ip of ["127.0.0.1", "169.254.169.254", "8.8.8.8"])
+		await assert.rejects(local("https://phone:8644/"), /lanOnly/);
+});
+test("optional Chisel, no fallback for a removed name and fresh resolution on every use", async () => {
+	let installed = false,
+		enabled = false,
+		port = 17532,
+		online = false;
+	const provider = {
+		list: () => [{ name: "desk", online }],
+		resolve: (name: string) => (name === "desk" ? { port, online } : undefined),
+	};
+	const runtime = {
+		plugins: { rows: () => ({ byName: () => (installed ? { plugin: "source" } : undefined) }) },
+		host: { usableRegistry: () => (enabled ? { value: new Map([["source", provider]]) } : undefined) },
+	};
+	const routes = transport({ registry: () => ({ value: runtime }) } as unknown as Parameters<typeof transport>[0]);
+	assert.deepEqual(await routes.target("https://192.168.3.5:8443/"), { host: "192.168.3.5", port: 8443 });
+	assert.equal(routes.list().provider, "missing");
+	await assert.rejects(routes.target("chisel:desk"), /chiselMissing/);
+	installed = true;
+	assert.equal(routes.list().provider, "unavailable");
+	await assert.rejects(routes.target("chisel:desk"), /chiselUnavailable/);
+	enabled = true;
+	assert.deepEqual(routes.list().items, [{ name: "desk", online: false }]);
+	await assert.rejects(routes.target("chisel:desk"), /forwardOffline/);
+	online = true;
+	await assert.rejects(routes.target("chisel:other"), /forwardMissing/);
+	assert.deepEqual(await routes.target("chisel:desk"), { host: "127.0.0.1", port });
+	port++;
+	assert.equal((await routes.target("chisel:desk")).port, port);
+});
+test("copied examples cannot select a destination or query", () => {
 	const curl = `curl -X POST "https://not-a-phone/graphql" -H "c-id: fixture-id" -H "Authorization: Bearer ${login.token}" --data '{"query":"mutation { logout }"}'`;
 	assert.deepEqual(credentials("", curl), login);
 	assert.deepEqual(credentials(login.clientId, login.token), login);
@@ -67,7 +116,7 @@ test("pinned TLS before credentials and safe authentication errors", async (t) =
 	const cert = readFileSync(join(dir, "cert"));
 	const pin = new X509Certificate(cert).fingerprint256;
 	const calls: string[] = [];
-	const phone = createServer({ cert, key: readFileSync(join(dir, "key")) }, async (req, res) => {
+	const fixture = createServer({ cert, key: readFileSync(join(dir, "key")) }, async (req, res) => {
 		let data = "";
 		for await (const chunk of req) data += chunk;
 		assert.equal(req.url, "/graphql");
@@ -106,33 +155,19 @@ test("pinned TLS before credentials and safe authentication errors", async (t) =
 			}),
 		);
 	});
-	phone.listen(0, "127.0.0.1");
-	await once(phone, "listening");
+	fixture.listen(0, "127.0.0.1");
+	await once(fixture, "listening");
 	t.after(() => {
-		phone.close();
+		fixture.close();
 	});
 
-	const connect = tls.connect;
-	t.mock.method(tls, "connect", (options: tls.ConnectionOptions) => {
-		if (options.port === 18443) {
-			assert.equal(options.host, "127.0.0.1");
-		} else {
-			assert.equal(options.host, "192.168.2.3");
-			assert.equal(options.port, 8443);
-		}
-		return connect({ ...options, host: "127.0.0.1", port: (phone.address() as AddressInfo).port });
-	});
-	syncBuiltinESMExports();
-	t.after(() => {
-		t.mock.restoreAll();
-		syncBuiltinESMExports();
-	});
-	await assert.rejects(probe("chisel", "00".repeat(32), login), /pinWrong/);
+	const target = { host: "127.0.0.1", port: (fixture.address() as AddressInfo).port };
+	await assert.rejects(probe(phone(target, "00".repeat(32), login)), /pinWrong/);
 	assert.equal(calls.length, 0);
-	const status = await probe("chisel", pin, login);
+	const status = await probe(phone(target, pin, login));
 	assert.equal(status.health.batteryLevel, 67);
 	assert.equal(status.health.storageAvailable, "9600000000");
-	await assert.rejects(probe("chisel", pin, { ...login, token: "incorrect-token-test-only" }), /denied/);
+	await assert.rejects(probe(phone(target, pin, { ...login, token: "incorrect-token-test-only" })), /denied/);
 });
 test("SMS submission uses fixed variables, one request and a matching receipt", async () => {
 	const { sendSms } = await import("../sms.ts");
@@ -153,8 +188,8 @@ test("SMS submission uses fixed variables, one request and a matching receipt", 
 });
 test("PlainApp links use the authenticated c-id for files and media", async () => {
 	const { resources } = await import("../files.ts");
-	const { phone } = await import("../plainapp.ts");
-	const mock = phone("chisel", "11".repeat(32), login);
+
+	const mock = phone({ host: "127.0.0.1", port: 18513 }, "11".repeat(32), login);
 	const get = await resources({
 		...mock,
 		query: async () => ({ app: { clientId: "phone", urlToken: Buffer.alloc(32, 1).toString("base64") } }) as never,

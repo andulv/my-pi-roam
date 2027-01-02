@@ -129,7 +129,7 @@ function Home({ held, manage, show }: Client & Navigate) {
 				<h2>{d.name}</h2>
 				<RowNote>
 					{battery === null ? "" : `${battery}%${h.charging ? " ⚡" : ""} · `}
-					{held.data.connection?.host === "chisel" ? "Chisel" : "LAN"} · {d.ms} ms
+					{held.data.connection?.host.startsWith("chisel:") ? held.data.connection.host : "LAN"} · {d.ms} ms
 				</RowNote>
 			</div>
 			<Library

@@ -19,6 +19,7 @@ import { albums, photos, preview } from "./photos.ts";
 import { clipboard, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 import { conversations, sendSms, sims, texts } from "./sms.ts";
+import { local, transport } from "./transport.ts";
 
 const saved = android.thingValue(Device, "connection", {
 	version: 1,
@@ -59,7 +60,7 @@ export default defineFacet((host) => {
 			},
 		}),
 	);
-	// Serialize the single device's vault updates across callers.
+	// Serialize vault updates across callers.
 	let last: Promise<unknown> = Promise.resolve();
 	function run<T>(fn: () => Promise<T>) {
 		const result = last.then(fn).catch((error) => {
@@ -78,39 +79,38 @@ export default defineFacet((host) => {
 		implement: ({ thing, self }) => {
 			const connection = saved.at(self, thing);
 			const vault = self.get(Secrets, {});
-			function connected<T>(ctx: Ctx<PiRoamPrincipal>, fn: (p: Phone) => Promise<T>) {
+			const routes = transport(self);
+			function connected<T>(ctx: Ctx<PiRoamPrincipal>, fn: (p: Phone) => Promise<T>, changeTo?: string) {
 				return run(async () => {
 					const c = connection.value.value;
 					if (!c) throw new PhoneError("missing");
-					return withSecret(
+					const target = await routes.target(changeTo ?? c.host);
+					const result = await withSecret(
 						vault,
 						{ thing, token: c.handle },
-						(bytes) => fn(phone(c.host, c.pin, JSON.parse(new TextDecoder().decode(bytes)) as Login)),
+						(bytes) => fn(phone(target, c.pin, JSON.parse(new TextDecoder().decode(bytes)) as Login)),
 						ctx,
 					);
+					if (changeTo)
+						await connection.update(
+							(prev) => (prev?.handle === c.handle ? { ...prev, host: changeTo } : prev),
+							ctx,
+						);
+					return result;
 				});
 			}
-			const check = (ctx: Ctx<PiRoamPrincipal>, tunnel: boolean) =>
-				run(async () => {
-					const c = connection.value.value;
-					if (!c) throw new PhoneError("missing");
-					const host = tunnel ? "chisel" : c.host;
-					const status = await withSecret(
-						vault,
-						{ thing, token: c.handle },
-						(bytes) => probe(host, c.pin, JSON.parse(new TextDecoder().decode(bytes)) as Login),
-						ctx,
-					);
-					if (host !== c.host)
-						await connection.update((prev) => (prev?.handle === c.handle ? { ...prev, host } : prev), ctx);
-					return status;
-				});
 			return {
+				tunnels: async () => routes.list(),
+				browser: () =>
+					run(async () => {
+						const { host, port } = await local(connection.value.value?.host ?? "");
+						return `${host}:${port}`;
+					}),
 				connection: () => self.derive([connection.value], ([c]) => (c ? { host: c.host, pin: c.pin } : null)),
 				save: ({ host, pin, clientId, token }, ctx) =>
 					run(async () => {
 						const login = { clientId, token };
-						const status = await probe(host, pin, login);
+						const status = await probe(phone(await routes.target(host), pin, login));
 						const value = new TextEncoder().encode(JSON.stringify(login));
 						try {
 							const handle = await vault.put({ thing, value }, ctx);
@@ -121,7 +121,7 @@ export default defineFacet((host) => {
 						}
 						return status;
 					}),
-				check: (_args, ctx) => check(ctx, false),
+				check: (_args, ctx) => connected(ctx, probe),
 				counts: (_args, ctx) => connected(ctx, counts),
 				volumes: (_args, ctx) => connected(ctx, (p) => storage(p)),
 				files: (args, ctx) => connected(ctx, (p) => entries(p, args)),
@@ -137,7 +137,7 @@ export default defineFacet((host) => {
 				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text)),
 				dialer: (args, ctx) => connected(ctx, (p) => dialer(p, args.number)),
 				albums: (_args, ctx) => connected(ctx, albums),
-				switchToTunnel: (_args, ctx) => check(ctx, true),
+				switchConnection: ({ host }, ctx) => connected(ctx, probe, host),
 				disconnect: (ctx) =>
 					run(async () => {
 						await connection.update(() => null, ctx);

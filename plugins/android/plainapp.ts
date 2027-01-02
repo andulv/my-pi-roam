@@ -1,7 +1,7 @@
 import { Agent, request } from "node:https";
 import { connect } from "node:tls";
 import { bool, checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
-import { endpoint, fingerprint, type Login, phoneNumber, valid } from "./connection.ts";
+import { type Endpoint, fingerprint, type Login, phoneNumber, valid } from "./connection.ts";
 import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
 export class PhoneError extends Error {
@@ -16,7 +16,13 @@ export class PhoneError extends Error {
 		| "resourceDenied"
 		| "badReply"
 		| "rejected"
-		| "missing";
+		| "missing"
+		| "noRoute"
+		| "lanOnly"
+		| "chiselMissing"
+		| "chiselUnavailable"
+		| "forwardMissing"
+		| "forwardOffline";
 	constructor(key: PhoneError["key"]) {
 		super(key);
 		this.key = key;
@@ -26,15 +32,12 @@ const record = (value: unknown): value is Record<string, unknown> =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
 // Connect first, then hand exactly the verified socket to a one-shot HTTP client.
 // Never allow a fallback connection, forward a redirect or surface a raw server error.
-export function phone(host: string, pin: string, login: Login) {
-	const target = endpoint(host);
+export function phone(target: Endpoint, pin: string, login: Login) {
 	const expected = fingerprint(pin);
-	if (!target || !expected || !valid(login)) throw new PhoneError("invalid");
+	if (!expected || !valid(login)) throw new PhoneError("invalid");
 
 	const options = {
 		...target,
-		// Only the fixed tunnel alias may target loopback. No arbitrary local ports.
-		host: target.host === "chisel" ? "127.0.0.1" : target.host,
 		family: 4,
 		servername: "localhost",
 		minVersion: "TLSv1.2" as const,
@@ -122,9 +125,9 @@ export function phone(host: string, pin: string, login: Login) {
 }
 export type Phone = ReturnType<typeof phone>;
 const app = obj({ deviceName: str({ max: 180 }), capabilities: Features, access: Features });
-export async function probe(host: string, pin: string, login: Login): Promise<Status> {
+export async function probe(p: Phone): Promise<Status> {
 	const start = performance.now();
-	const data = await phone(host, pin, login).query(
+	const data = await p.query(
 		obj({ app, deviceInfo: DeviceInfo, deviceStatus: DeviceStatus }),
 		`query DeviceCheck {
  app {deviceName capabilities access}

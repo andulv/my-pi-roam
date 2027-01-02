@@ -411,3 +411,20 @@ button.tile:hover,
 	max-width: none;
 	max-height: none;
 }
+.picker {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 8px;
+	align-items: end;
+}
+.picker label {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	font-weight: 600;
+}
+.picker select {
+	padding: 8px;
+	font-weight: 400;
+	min-width: 0;
+}

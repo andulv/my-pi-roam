@@ -27,9 +27,22 @@ export const messages = android.messages({
 		privateTunnel:
 			"The tunnel is private to Pi. Use Native to access the phone. The embedded web UI needs a LAN address reachable from your browser.",
 		manage: "Manage the phone, read content and send SMS",
+		transport: "Connection",
+		lan: "Local network (LAN)",
+		chisel: "Chisel",
 		host: "Phone address",
-		hostHint:
-			"Use chisel for the server tunnel (18443), or enter the phone’s private IPv4 address on this LAN (8443).",
+		hostHint: "Enter a private IPv4 address, hostname (default port 8443) or HTTPS URL with the phone’s port.",
+		chooseForward: "Choose a connection",
+		forward: "Chisel connection",
+		refresh: "Refresh connections",
+		offlineLabel: "offline",
+		chiselMissing: "Chisel is not installed. Use LAN or ask a Pi administrator to install Chisel.",
+		chiselUnavailable: "Chisel is disabled or unavailable. Check the plugin in Pi settings.",
+		noForwards: "No Chisel connections available. Configure Chisel in Global → Settings → Things.",
+		forwardMissing: "The selected Chisel connection no longer exists. Choose another in Device settings.",
+		forwardOffline: "The selected Chisel connection is offline. Check Global → Settings → Things → Chisel.",
+		noRoute: "Choose a connection in Device settings to use the saved phone credentials.",
+		lanOnly: "The LAN address must resolve to a private IPv4 address on Pi.",
 		pin: "Phone certificate · SHA-256",
 		pinHint: "Use the verified PlainApp HTTPS fingerprint, not the Chisel key. Colons are optional.",
 		id: "Client ID",
@@ -42,9 +55,8 @@ export const messages = android.messages({
 		save: "Test and save",
 		replace: "Test and replace",
 		rejected: "PlainApp rejected the request. Check the phone’s permissions and API version.",
-		tunnel: "Test and switch to Chisel",
-		tunnelHint:
-			"Uses the saved phone certificate and credentials. Switches Native to the local tunnel only after a successful check. PlainApp’s browser tab needs LAN mode.",
+		switch: "Test and switch connection",
+		reuse: "Leave the client ID and token blank to switch connections using the saved credentials and certificate.",
 		remove: "Disconnect",
 		question: "Disconnect this phone?",
 		forget: "Remove this client ID and token from Pi’s vault. To revoke the token, also delete it in PlainApp.",
@@ -162,15 +174,21 @@ export const Book = union([lit("Apps"), lit("Feed entries"), lit("Notes"), lit("
 export type Book = Static<typeof Book>;
 export const Card = obj({ id: str(), title: str(), subtitle: str(), detail: str(), date: str(), numbers: arr(str()) });
 export type Card = Static<typeof Card>;
+const Address = str({ min: 1, max: 300 });
+export const Choices = obj({
+	provider: union([lit("missing"), lit("unavailable"), lit("ready")]),
+	items: arr(obj({ name: str(), online: bool() })),
+});
+export type Choices = Static<typeof Choices>;
 export const Device = android.thing("device", {
-	version: 15,
+	version: 16,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
 	methods: {
 		save: method(
 			obj({
-				host: str({ max: 32 }),
+				host: Address,
 				pin: str({ max: 100 }),
 				clientId: str({ max: 128 }),
 				token: str({ max: 2048 }),
@@ -196,7 +214,9 @@ export const Device = android.thing("device", {
 		clipboard: method(obj({ text: str({ min: 1, max: 8192 }) }), bool()),
 		dialer: method(obj({ number: str({ min: 1, max: 24 }) }), bool()),
 		albums: method(obj({}), Albums),
-		switchToTunnel: method(obj({}), Status),
+		switchConnection: method(obj({ host: Address }), Status),
+		tunnels: method(obj({}), Choices),
+		browser: method(obj({}), str()),
 		disconnect: method(),
 	},
 	ticks: {
@@ -223,7 +243,9 @@ export const Device = android.thing("device", {
 				"clipboard",
 				"dialer",
 				"albums",
-				"switchToTunnel",
+				"switchConnection",
+				"tunnels",
+				"browser",
 				"disconnect",
 			],
 		},

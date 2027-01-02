@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.19.0]
+
+Choose LAN (private IP, hostname or HTTPS URL) or a named Chisel connection. Test changes with the saved phone certificate and credentials. Chisel is optional.
+
 ## [0.18.0]
 
 Browse photos by date or folder, search, sort, switch grid/list and scroll through more images as in Plain Desktop. Open the lightbox to zoom, inspect details and navigate without losing your place.

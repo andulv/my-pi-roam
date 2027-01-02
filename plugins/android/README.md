@@ -5,7 +5,7 @@ In the project where you want the phone, choose **+ New → Android device**, gi
 Use the **gear** for the device’s connection settings. New devices open there automatically.
 
 - **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
-- **Native** uses the LAN or private `chisel` endpoint. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
+- **Native** uses the LAN or a named Chisel connection. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
 - **Files** lists shared Android storage by name or modification date. Save individual files up to 12 MiB. PlainApp must allow file access. File links and the session key stay on the server.
 - **Photos** groups images by date taken. Filter by folder, search, change the sort order or switch to a list. Scroll to load more. Open a thumbnail for a larger preview. Use the arrow keys to navigate, click to zoom, I for details and Escape to return to the grid. Save downloads the original.
 - **Audio, Videos and Documents** open from Home with recent files first. Save files up to 12 MiB.
@@ -19,10 +19,14 @@ Use the **gear** for the device’s connection settings. New devices open there 
 
 ## Pairing
 
-1. Enable browser access and HTTPS in PlainApp. On a Pi on the same LAN enter the phone's private IPv4 address (port 8443). For a paired [Chisel client](../chisel/), use `chisel` (Pi loopback only, port 18443). If already paired over LAN, use **Test and switch to Chisel** in the gear tab; a failed test keeps LAN active. The Pi server, not your web browser, must be able to reach the endpoint.
+1. Enable browser access and HTTPS in PlainApp. Choose how **Pi** reaches the phone:
+   - **Local network (LAN)** works without Chisel. Enter a private IPv4 address, a hostname or an HTTPS URL, e.g. `192.168.50.173`, `phone.local:8443` or `https://phone.local:8443/`. Bare hosts default to port 8443; an HTTPS URL without a port uses 443. Names must resolve to a private IPv4 address on Pi. Browser access also requires the browser to reach that IP.
+   - **Chisel** lists [named connections](../chisel/) from **Global → Settings → Things → Chisel**. Pick the forward to this phone, e.g. `chisel0`. Refresh the list after changing Chisel settings. Android asks for the local port by name on each operation. A missing or offline connection never falls back to another name or to LAN.
 2. Enter the phone's independently verified HTTPS certificate SHA-256 fingerprint (64 hex digits, colons optional). Not the Chisel fingerprint. The client checks the exact peer certificate on every connection before sending HTTP data. A changed certificate needs fresh verification and replacement credentials.
 3. In PlainApp → Connections → API Tokens, create a dedicated API token. Keep it out of chat, shared terminals and logs. Paste either the client ID and token separately or the app's cURL example into the masked token field with the ID blank. The page extracts two headers only and never executes shell commands. The URL in the example is ignored. Use a trusted HTTPS or local Pi page.
 4. **Test and save** runs a fixed read-only check before storing credentials together in the Pi vault. **Refresh** makes a new request, not a background poll. **Disconnect** forgets the local credential. To revoke access also delete the token on the phone. Treat the token as potentially granting full PlainApp access.
+
+To change the connection, keep the certificate unchanged and leave the client ID and token blank. **Test and switch connection** uses the saved credentials and keeps the original settings if the check fails.
 
 Development: `npm ci --ignore-scripts`, `npm run check`, `npm test` with the Pi Roam Node version and OpenSSL. Tests use local fixtures only.
 

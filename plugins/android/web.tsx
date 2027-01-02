@@ -1,4 +1,4 @@
-import { Button, Field, IconButton, Input, Stack, Tabs } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, SegmentedControl, Stack, Tabs } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
@@ -14,10 +14,10 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import css from "./android.module.css";
-import { credentials, endpoint, fingerprint, webUrl } from "./connection.ts";
-import { AndroidView, Device, framePath, messages } from "./contract.ts";
+import { credentials, fingerprint, lan, origin, webUrl } from "./connection.ts";
+import { AndroidView, type Choices, Device, framePath, messages } from "./contract.ts";
 import { Native } from "./native.tsx";
 
 const READ = ["connection"] as const;
@@ -37,7 +37,19 @@ function DevicePage({ held }: Pick<Props, "held">) {
 	const [tab, select] = useState(!current ? "settings" : "native");
 
 	// Browser navigation is separate from the server-side API, including its login.
-	const url = current && webUrl(current.host);
+	const { overlap, error } = useAction(held);
+	const manage = held.can.manage;
+	const [frame, setFrame] = useState<{ address: string; authority: string }>();
+	const address = current?.host;
+	const browser = useCallback(() => {
+		if (!manage || !address?.startsWith("https://")) return;
+		void overlap((ctx) => manage.browser({}, ctx)).then((r) =>
+			setFrame(r.kind === "done" ? { address, authority: r.value } : undefined),
+		);
+	}, [manage, address, overlap]);
+	useEffect(() => browser(), [browser]);
+	const authority = frame && frame.address === address ? frame.authority : undefined;
+	const url = authority && webUrl(authority);
 	return (
 		<Tabs.Root value={tab} onValueChange={(value) => select(String(value))} className={css.page}>
 			<header className={css.toolbar}>
@@ -56,7 +68,10 @@ function DevicePage({ held }: Pick<Props, "held">) {
 							title={t("reload")}
 							hierarchy="tertiary"
 							density="compact"
-							onClick={() => refresh((n) => n + 1)}
+							onClick={() => {
+								browser();
+								refresh((n) => n + 1);
+							}}
 						>
 							<RefreshIcon />
 						</IconButton>
@@ -78,13 +93,19 @@ function DevicePage({ held }: Pick<Props, "held">) {
 						key={`${url}:${current?.pin}:${reload}`}
 						className={css.frame}
 						title={t("browser")}
-						src={`${framePath}/${current.host}`}
+						src={`${framePath}/${authority}`}
 						referrerPolicy="no-referrer"
 						allow="fullscreen; clipboard-write; local-network-access; local-network"
 					/>
 				) : (
 					<div className={css.content}>
-						<RowNote>{t(current ? "privateTunnel" : "notSet")}</RowNote>
+						{error ? (
+							<ErrorLine text={error} />
+						) : (
+							<RowNote>
+								{!current ? t("notSet") : current.host.startsWith("chisel:") ? t("privateTunnel") : null}
+							</RowNote>
+						)}
 					</div>
 				)}
 			</Tabs.Panel>
@@ -105,70 +126,119 @@ function DevicePage({ held }: Pick<Props, "held">) {
 	);
 }
 
-function Connection({
-	held,
-	readOnly,
-	onSaved,
-}: {
-	held: Props["held"];
-	readOnly: boolean;
-	onSaved?: (host: string) => void;
-}) {
+function problem(choices: Choices | undefined, name: string) {
+	if (!choices) return;
+	if (choices.provider === "missing") return "chiselMissing";
+	if (choices.provider === "unavailable") return "chiselUnavailable";
+	if (!choices.items.length) return "noForwards";
+	if (!name) return;
+	const selected = choices.items.find((r) => r.name === name);
+	if (!selected) return "forwardMissing";
+	if (!selected.online) return "forwardOffline";
+}
+function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly: boolean; onSaved?: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const current = held.data.connection;
 	const manage = readOnly ? undefined : held.can.manage;
-	const [host, address] = useState(current?.host ?? "chisel");
+	const [mode, choose] = useState(current?.host.startsWith("chisel:") ? "chisel" : "lan");
+	const [address, setAddress] = useState(current?.host.startsWith("https://") ? current.host : "");
+	const [name, pick] = useState(current?.host.startsWith("chisel:") ? current.host.slice("chisel:".length) : "");
+	const [choices, setChoices] = useState<Choices>();
+	const { overlap, pending, error } = useAction(held);
+	const refresh = useCallback(() => {
+		if (!manage || mode !== "chisel") return;
+		void overlap((ctx) => manage.tunnels({}, ctx)).then((r) => setChoices(r.kind === "done" ? r.value : undefined));
+	}, [manage, mode, overlap]);
+	useEffect(() => refresh(), [refresh]);
+	const selected = choices?.items.find((r) => r.name === name);
+	const warning = problem(choices, name);
 	const [pin, certificate] = useState(current?.pin ?? "");
 	const [id, client] = useState("");
 	const [token, secret] = useState("");
 	const [confirm, ask] = useState(false);
 	const login = credentials(id, token);
-	const target = endpoint(host.trim());
-	const ready = target && fingerprint(pin) && login;
+	const reuse = current && !id && !token && fingerprint(pin) === current.pin;
+	const target = lan(address);
+	const host =
+		mode === "lan" ? target && origin(target) : !pending && selected?.online ? `chisel:${selected.name}` : undefined;
+	const ready = host && fingerprint(pin) && (reuse ? host !== current.host : login);
 	const save = async () => {
-		if (!manage || action.pending || !ready || !login || !target) return;
+		if (!manage || !ready || !host) return;
 		const result = await action.run((ctx) =>
-			manage.save({ ...login, host: target.host, pin: fingerprint(pin) }, ctx),
+			login ? manage.save({ ...login, host, pin: fingerprint(pin) }, ctx) : manage.switchConnection({ host }, ctx),
 		);
 		if (result.kind === "done") {
 			client("");
 			secret("");
-			onSaved?.(target.host);
+			onSaved?.();
 		}
 	};
-	const currentTarget = current && endpoint(current.host);
 	return (
 		<Stack align="stretch" gap="small">
-			<RowNote>{currentTarget ? t("linked", `${currentTarget.host}:${currentTarget.port}`) : t("empty")}</RowNote>
+			<RowNote>{current ? t("linked", current.host) : t("empty")}</RowNote>
 			{manage && (
 				<>
-					{current && current.host !== "chisel" && (
+					<SegmentedControl.Root
+						aria-label={t("transport")}
+						disabled={action.pending}
+						value={[mode]}
+						onValueChange={(v) => {
+							if (v[0]) choose(v[0]);
+						}}
+					>
+						<SegmentedControl.Item value="lan">{t("lan")}</SegmentedControl.Item>
+						<SegmentedControl.Item value="chisel">{t("chisel")}</SegmentedControl.Item>
+					</SegmentedControl.Root>
+					{mode === "lan" ? (
 						<>
-							<Button
-								hierarchy="secondary"
-								disabled={action.pending}
-								onClick={async () => {
-									const result = await action.run((ctx) => manage.switchToTunnel({}, ctx));
-									if (result.kind === "done") {
-										address("chisel");
-										client("");
-										secret("");
-										onSaved?.("chisel");
-									}
-								}}
-							>
-								{t("tunnel")}
-							</Button>
-							<RowNote>{t("tunnelHint")}</RowNote>
+							<Field.Root>
+								<Field.Label>{t("host")}</Field.Label>
+								<Input
+									value={address}
+									onValueChange={setAddress}
+									placeholder="https://phone.local:8443"
+									disabled={action.pending}
+								/>
+							</Field.Root>
+							<RowNote>{t("hostHint")}</RowNote>
+							{address && !target && <ErrorLine text={t("lanOnly")} />}
+						</>
+					) : (
+						<>
+							<div className={css.picker}>
+								<label>
+									{t("forward")}
+									<select
+										disabled={pending || action.pending || !choices?.items.length}
+										value={selected?.name ?? ""}
+										onChange={(e) => pick(e.target.value)}
+									>
+										<option value="">{t("chooseForward")}</option>
+										{choices?.items.map((item) => (
+											<option key={item.name} value={item.name}>
+												{item.name}
+												{item.online ? "" : ` · ${t("offlineLabel")}`}
+											</option>
+										))}
+									</select>
+								</label>
+								<IconButton
+									aria-label={t("refresh")}
+									title={t("refresh")}
+									disabled={pending || action.pending}
+									hierarchy="tertiary"
+									onClick={refresh}
+								>
+									<RefreshIcon />
+								</IconButton>
+							</div>
+							{warning && <RowNote>{t(warning)}</RowNote>}
+							<ErrorLine text={error} />
 						</>
 					)}
+					{current && <RowNote>{t("reuse")}</RowNote>}
 					<RowNote>{t("privacy")}</RowNote>
-					<Field.Root>
-						<Field.Label>{t("host")}</Field.Label>
-						<Input value={host} onValueChange={address} disabled={action.pending} />
-					</Field.Root>
-					<RowNote>{t("hostHint")}</RowNote>
 					<Field.Root>
 						<Field.Label>{t("pin")}</Field.Label>
 						<Input value={pin} onValueChange={certificate} disabled={action.pending} />
@@ -197,7 +267,7 @@ function Connection({
 					</Field.Root>
 					{token && !ready && <RowNote>{t("invalid")}</RowNote>}
 					<Button disabled={action.pending || !ready} onClick={() => void save()}>
-						{t(current ? "replace" : "save")}
+						{t(reuse ? "switch" : current ? "replace" : "save")}
 					</Button>
 					<ErrorLine text={action.error} />
 					{current && (
@@ -217,6 +287,8 @@ function Connection({
 								client("");
 								secret("");
 								certificate("");
+								pick("");
+								setAddress("");
 							}}
 						/>
 					)}
