@@ -157,7 +157,7 @@ The Mailbox is a single `thingPage()` view with `keepMounted: true`. Its own `Pa
 
 Use the Node version required by Pi Roam. Install the pinned runtime dependencies with the plugin. Tiptap and DOMPurify are bundled into the web UI; ImapFlow is loaded by Node on the server (`chord.external`), not in the page. Keep `../google-auth` and `../microsoft-auth` alongside Mail at install time; `.npmrc` installs physical copies of their contracts. Reinstall after changing a contract. Both providers are optional at runtime; enable only those used for sign-in.
 
-- `npm ci --ignore-scripts` then `npm run check` and `npm test`. The offline tests use synthetic mail. They check permissions, OAuth cache and refresh rotation, draft conflicts and privacy, recipient and HTML safety, sync boundaries and sending retries. No Pi instance, browser, mail tools or account required.
+- `npm ci --ignore-scripts` then `npm run check` and `npm test`. The offline tests use synthetic mail. They check permissions, draft conflicts and privacy, recipient and HTML safety, sync boundaries and sending retries. No Pi instance, browser, mail tools or account required.
 - `npm run test:smtp` (optional, requires OpenSSL) checks Nodemailer against a loopback TLS server. Run after changing SMTP or upgrading Nodemailer: partial recipient refusal must stop delivery before the first message byte, and a lost final reply must not trigger a resend.
 
 **Still to verify with owner approval:** provider-side move and Trash behaviour on disposable mail, draft formatting in webmail, Microsoft outbound SMTP, Gmail app passwords, Desktop callback, renewal and multi-account isolation. Outbound attachments and signatures remain future work.

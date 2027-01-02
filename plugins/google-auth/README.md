@@ -34,4 +34,4 @@ Removing or disabling a registration interrupts the connections using it. To dis
 
 ## Development
 
-With Node 26.15.1 or newer: `npm ci --ignore-scripts`, `npm run check`, `npm test`. Use synthetic clients and mock Google responses only. `contract.ts` exposes metadata and write-only import; `contract.server.ts` defines the server-only sign-in and renewal interface.
+With Node 26.15.1 or newer: `npm ci --ignore-scripts`, `npm run check`, `npm test`. The offline test checks client file rejection and credential redaction. `contract.ts` exposes metadata and write-only import; `contract.server.ts` defines the server-only sign-in and renewal interface.

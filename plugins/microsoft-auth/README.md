@@ -25,4 +25,4 @@ To rotate the secret, create a new value on the same Entra application, verify a
 
 ## Development
 
-With Node 26.15.1 or newer: `npm ci --ignore-scripts`, `npm run check`, `npm test`. Use synthetic clients and mock responses only. [Registration contract](contract.ts) · [Server-only provider contract](contract.server.ts) · [Authentication model](../../docs/AUTH.md)
+With Node 26.15.1 or newer: `npm ci --ignore-scripts`, `npm run check`, `npm test`. The offline test checks the verification request and rejection of duplicate callback parameters. [Registration contract](contract.ts) · [Server-only provider contract](contract.server.ts) · [Authentication model](../../docs/AUTH.md)
