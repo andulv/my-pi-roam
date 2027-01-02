@@ -249,11 +249,68 @@ export function Library({
 	const [page, show] = useState<Page>("photos");
 	const media = page === "drive" || page === "photos";
 	const [downloadError, reportDownload] = useState("");
+	const [driveVisited, visitDrive] = useState(false);
+	const download = useCallback(
+		async (items: Item[], variant = "original") => {
+			reportDownload("");
+			const r = await ask({ op: "link", keys: items.map((i) => i.key), variant });
+			if (!r.url) {
+				reportDownload(r.error || "Could not start download.");
+				return;
+			}
+			const a = document.createElement("a");
+			a.href = r.url;
+			a.download = items.length > 1 ? "iCloud.zip" : items[0]?.name || "Original";
+			document.body.append(a);
+			a.click();
+			a.remove();
+		},
+		[ask],
+	);
+	const browser = { workspace, ask, download, expired };
+	return (
+		<div className={s.shell}>
+			{settings && <Settings ask={extra} disconnect={disconnect} close={() => configure(false)} />}
+			<div hidden={settings} className={s.pages}>
+				<Navigation
+					settings={() => configure(true)}
+					page={page}
+					services={!!extra}
+					change={(p) => {
+						if (p === "drive") visitDrive(true);
+						reportDownload("");
+						show(p);
+					}}
+				/>
+				{downloadError && <p role="alert">{downloadError}</p>}
+				{!media && extra ? <Services key={page} page={page} ask={extra} download={download} /> : null}
+				<FilesView {...browser} photos active={page === "photos"} />
+				{driveVisited && <FilesView {...browser} photos={false} active={page === "drive"} />}
+			</div>
+		</div>
+	);
+}
+
+// Each browser owns its selection, filters, scroll position and paging cursor. Drive mounts on first visit.
+const FilesView = memo(function FilesView({
+	photos,
+	active: shown,
+	workspace,
+	ask,
+	download,
+	expired,
+}: {
+	photos: boolean;
+	active: boolean;
+	workspace: WorkspaceId;
+	ask: Ask;
+	download: (items: Item[], variant?: string) => Promise<void>;
+	expired: () => void;
+}) {
 	const [saving, save] = useState<Item[]>();
 	const onExpired = useRef(expired);
 	onExpired.current = expired;
-	const [photos, tab] = useState(true),
-		[album, pick] = useState(all),
+	const [album, pick] = useState(all),
 		[albums, choices] = useState([all]),
 		[rail, toggle] = useState(false),
 		[path, trail] = useState<Item[]>([]);
@@ -268,9 +325,9 @@ export function Library({
 		return items;
 	}
 	const [type, filter] = useState(""),
-		[sort, sortBy] = useState("native"),
+		[sort, sortBy] = useState(photos ? "native" : "name"),
 		[order, direction] = useState<"asc" | "desc" | "native">("native");
-	const [grid, layout] = useState(true),
+	const [grid, layout] = useState(photos),
 		[size, resize] = useState(148),
 		[dates, range] = useState(["", ""]),
 		[options, expand] = useState(false);
@@ -358,10 +415,14 @@ export function Library({
 		[ask],
 	);
 	useEffect(() => {
+		if (!photos) {
+			void fetchRows({ op: "drive" });
+			return;
+		}
 		toggle((shell.current?.clientWidth || 0) > 650);
 		void fetchRows({ op: "browse" });
 		void collection();
-	}, [fetchRows, collection]);
+	}, [fetchRows, collection, photos]);
 	const { rows, more, total } = listing;
 	const visible = useMemo(
 		() => sortItems(type ? rows.filter((i) => typeMatch(i, type)) : rows, sort),
@@ -383,32 +444,15 @@ export function Library({
 		}
 		return known ? ` · ${bytes(total)}${missing ? " known" : ""}` : "";
 	}, [summary]);
-	function reset(photo: boolean) {
-		tab(photo);
-		layout(photo);
-
-		filter("");
-		sortBy(photo ? "native" : "name");
-		range(["", ""]);
-		direction("native");
-		expand(false);
-	}
 	function drive(p: Item[], refresh = false) {
-		if (photos) reset(false);
-		else {
-			filter("");
-		}
+		if (!refresh) filter("");
 		trail(p);
 		void fetchRows({ op: "drive", key: p.at(-1)?.key, refresh });
 	}
 	function choose(a: Item) {
-		if (!photos) reset(true);
-		else {
-			filter("");
-			sortBy("native");
-			range(["", ""]);
-			direction("native");
-		}
+		sortBy("native");
+		range(["", ""]);
+		direction("native");
 		pick(a);
 		if ((shell.current?.clientWidth || 0) < 660) toggle(false);
 		void fetchRows({ op: "browse", key: a.key });
@@ -438,20 +482,6 @@ export function Library({
 		mark(n);
 		mode(true);
 	}
-	async function download(items: Item[], variant = "original") {
-		reportDownload("");
-		const r = await ask({ op: "link", keys: items.map((i) => i.key), variant });
-		if (!r.url) {
-			reportDownload(r.error || "Could not start download.");
-			return;
-		}
-		const a = document.createElement("a");
-		a.href = r.url;
-		a.download = items.length > 1 ? "iCloud.zip" : items[0]?.name || "Original";
-		document.body.append(a);
-		a.click();
-		a.remove();
-	}
 	const next = () => {
 		if (more && !busy) void fetchRows({ op: "next", key: more });
 	};
@@ -459,340 +489,320 @@ export function Library({
 	const filtered = !!type;
 	const scope = photos ? "Local · loaded items only" : "Local · current folder";
 	return (
-		<div ref={shell} className={s.shell}>
-			{settings && <Settings ask={extra} disconnect={disconnect} close={() => configure(false)} />}
-			<div hidden={settings} className={s.pages}>
-				<Navigation
-					settings={() => configure(true)}
-					page={page}
-					services={!!extra}
-					change={(p) => {
-						if (p === "drive" && photos) drive(path);
-						if (p === "photos" && !photos) choose(album);
-						reportDownload("");
-						show(p);
-					}}
-				/>
-				{downloadError && <p role="alert">{downloadError}</p>}
-				{!media && extra ? <Services key={page} page={page} ask={extra} download={download} /> : null}
-				<div className={s.body} style={media ? undefined : { display: "none" }}>
-					{photos && rail && (
-						<Albums
-							shared={sharedStatus}
-							loadShared={loadShared}
-							albums={[...albums, ...shared]}
-							album={album}
-							choose={choose}
-						/>
-					)}
-					<div className={s.main}>
-						<nav>
-							{photos ? (
-								<>
-									<button type="button" onClick={() => toggle(!rail)} aria-pressed={rail}>
-										Albums
-									</button>
-									<strong title={album.name}>{album.name}</strong>
-								</>
-							) : (
-								<>
-									<button type="button" onClick={() => drive([])}>
-										iCloud Drive
-									</button>
-									{path.map((i, n) => (
-										<button type="button" key={i.key} onClick={() => drive(path.slice(0, n + 1))}>
-											› {i.name}
-										</button>
-									))}
-								</>
-							)}
-							<span className={s.space} />
-							<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
-								<RefreshIcon />
-							</button>
-							<button
-								type="button"
-								aria-pressed={selecting}
-								onClick={() => {
-									mode(!selecting);
-									mark(new Set());
-								}}
-							>
-								{selecting ? "Done" : "Select"}
-							</button>
-							<button type="button" onClick={() => layout(!grid)}>
-								{grid ? "List" : "Grid"}
-							</button>
-						</nav>
-						<div className={s.tools}>
-							<small>{photos && sort === "native" ? "iCloud order" : scope}</small>
-							<select
-								value={selectedSort}
-								aria-label="Sort"
-								onChange={(e) => {
-									const v = e.target.value;
-									if (v.startsWith("server:")) {
-										const by = v.split(":")[1] as typeof order;
-										sortBy("native");
-										if (by !== order) {
-											direction(by);
-											void fetchRows({
-												op: "browse",
-												key: album.key,
-												order: by,
-												start: dates[0],
-												end: dates[1],
-											});
-										}
-									} else sortBy(v);
-								}}
-							>
-								{photos && (
-									<optgroup label="iCloud · full collection">
-										<option value="server:native">
-											{dates.some(Boolean) ? "Date range" : album.key ? "Album order" : "Newest first"}
-										</option>
-										{!album.fixed && !dates.some(Boolean) && (
-											<>
-												<option value="server:asc">
-													{album.key && !album.dated ? "Forward" : "Oldest first"}
-												</option>
-												{album.key && (
-													<option value="server:desc">{album.dated ? "Newest first" : "Reverse"}</option>
-												)}
-											</>
-										)}
-									</optgroup>
-								)}
-								<optgroup label={scope}>
-									<option value="name">Name A–Z</option>
-									<option value="-name">Name Z–A</option>
-									{(!photos || dates.some(Boolean) || !album.dated) && (
-										<>
-											<option value="-date">{photos ? "Taken ↓" : "Modified ↓"}</option>
-											<option value="date">{photos ? "Taken ↑" : "Modified ↑"}</option>
-										</>
-									)}
-									{photos && <option value="-added">Added ↓</option>}
-									<option value="-size">Largest</option>
-									<option value="size">Smallest</option>
-									<option value="type">Type</option>
-								</optgroup>
-							</select>
-							<button
-								type="button"
-								aria-pressed={options || !!type || dates.some(Boolean)}
-								onClick={() => expand(!options)}
-							>
-								Filters
-							</button>
-						</div>
-						{options && (
-							<div className={s.tools}>
-								{photos ? (
-									<label>
-										iCloud collection{" "}
-										<select
-											aria-label="iCloud collection"
-											value={album.key}
-											onChange={(e) => {
-												const a = [...albums, ...shared].find((i) => i.key === e.target.value);
-												if (a) choose(a);
-											}}
-										>
-											{[...albums, ...shared].map((i) => (
-												<option key={i.key} value={i.key}>
-													{i.name}
-												</option>
-											))}
-										</select>
-									</label>
-								) : (
-									<label>
-										Local filter · current folder{" "}
-										<select
-											aria-label="Local filter for current folder"
-											value={type}
-											onChange={(e) => filter(e.target.value)}
-										>
-											<option value="">All types</option>
-											<option value="folders">Folders</option>
-											<option value="files">Files</option>
-										</select>
-									</label>
-								)}
-								{grid && (
-									<input
-										type="range"
-										aria-label="Tile size"
-										min={90}
-										max={280}
-										step={10}
-										value={size}
-										onChange={(e) => resize(Number(e.target.value))}
-									/>
-								)}
-								{photos && album.dated && (
-									<form
-										key={album.key}
-										className={s.dates}
-										onSubmit={(e) => {
-											e.preventDefault();
-											const data = new FormData(e.currentTarget);
-											const start = String(data.get("start")),
-												end = String(data.get("end"));
-											if (start && end && start > end) {
-												fail("Choose an end date after the start.");
-												return;
-											}
-											range([start, end]);
-											direction("native");
-											sortBy("native");
-											void fetchRows({ op: "browse", key: album.key, start, end });
-										}}
-									>
-										<small>iCloud dates</small>
-										<input aria-label="From" type="date" name="start" defaultValue={dates[0]} />–
-										<input aria-label="Through" type="date" name="end" defaultValue={dates[1]} />
-										<button type="submit">Apply</button>
-									</form>
-								)}
-								<button
-									type="button"
-									onClick={() => {
-										filter("");
-										expand(false);
-										if (photos) choose(all);
-									}}
-								>
-									Reset
+		<>
+			<div className={s.body} ref={shell} style={shown ? undefined : { display: "none" }}>
+				{photos && rail && (
+					<Albums
+						shared={sharedStatus}
+						loadShared={loadShared}
+						albums={[...albums, ...shared]}
+						album={album}
+						choose={choose}
+					/>
+				)}
+				<div className={s.main}>
+					<nav>
+						{photos ? (
+							<>
+								<button type="button" onClick={() => toggle(!rail)} aria-pressed={rail}>
+									Albums
 								</button>
-							</div>
-						)}
-						{selecting && (
-							<div className={s.tools}>
-								<button
-									type="button"
-									onClick={() =>
-										mark(
-											new Set(
-												visible
-													.filter((i) => !i.folder)
-													.slice(0, 200)
-													.map((i) => i.key),
-											),
-										)
-									}
-								>
-									Select loaded (≤200)
+								<strong title={album.name}>{album.name}</strong>
+							</>
+						) : (
+							<>
+								<button type="button" onClick={() => drive([])}>
+									iCloud Drive
 								</button>
-								<button type="button" onClick={() => mark(new Set())}>
-									Clear
-								</button>
-								<button
-									type="button"
-									disabled={!chosen.length}
-									className={s.primary}
-									onClick={() => download(chosen)}
-								>
-									Download{chosen.length > 1 ? " ZIP" : ""}
-								</button>
-								<button type="button" disabled={!chosen.length} onClick={() => save(chosen)}>
-									Save to project…
-								</button>
-							</div>
-						)}
-						<div className={s.stats}>
-							<span>
-								{chosen.length
-									? `${chosen.length} selected`
-									: `${filtered ? `${visible.length} matching · ` : ""}${rows.length.toLocaleString()}${total ? ` of ${total.toLocaleString()}` : ""} ${more ? "loaded" : rows.length === 1 ? "item" : "items"}`}
-								{sizeSummary}
-								{dates.some(Boolean) && ` · ${dates[0] || "…"} – ${dates[1] || "…"}`}
-								{cachedPage && " · Cached view"}
-								{filtered && " · Local folder filter"}
-							</span>
-							{busy && <output>Loading…</output>}
-						</div>
-						{(error || (photos && albumError)) && <p role="alert">{error || albumError}</p>}
-						<div className={s.scroll} ref={scroll}>
-							{!busy && !visible.length && !error && (
-								<p>{filtered ? "No matches in loaded items." : "No items."}</p>
-							)}
-							<div
-								className={grid ? s.grid : s.rows}
-								style={
-									grid
-										? { gridTemplateColumns: `repeat(auto-fill,minmax(min(${size}px,100%),1fr))` }
-										: undefined
-								}
-							>
-								{visible.map((i) => (
-									<button
-										type="button"
-										key={i.key}
-										aria-label={i.name}
-										aria-pressed={selected.has(i.key)}
-										title={`${i.name} · ${i.date || ""} · ${bytes(i.size)}`}
-										onClick={(e) => {
-											if (i.folder) drive([...path, i]);
-											else if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) select(i, e.shiftKey);
-											else open(i);
-										}}
-									>
-										{i.photo ? <Thumb item={i} thumbs={thumbs} /> : i.folder ? <FolderIcon /> : <DraftIcon />}
-										{(!grid || !photos) && <span className={s.name}>{i.name}</span>}
-										{!grid && (
-											<>
-												<small>{i.date?.slice(0, 10)}</small>
-												<small>{i.folder ? "" : bytes(i.size)}</small>
-											</>
-										)}
-										{grid && photos && (i.favorite || i.movie || i.live) && (
-											<span className={s.badge}>
-												{i.favorite ? "♥ " : ""}
-												{i.movie ? "▶" : i.live ? "LIVE" : ""}
-											</span>
-										)}
-										{selecting && !i.folder && (
-											<span className={s.check}>{selected.has(i.key) ? "✓" : ""}</span>
-										)}
+								{path.map((i, n) => (
+									<button type="button" key={i.key} onClick={() => drive(path.slice(0, n + 1))}>
+										› {i.name}
 									</button>
 								))}
-							</div>
-							{more && (
-								<button type="button" disabled={busy} className={s.more} onClick={next}>
-									Load more
-								</button>
+							</>
+						)}
+						<span className={s.space} />
+						<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
+							<RefreshIcon />
+						</button>
+						<button
+							type="button"
+							aria-pressed={selecting}
+							onClick={() => {
+								mode(!selecting);
+								mark(new Set());
+							}}
+						>
+							{selecting ? "Done" : "Select"}
+						</button>
+						<button type="button" onClick={() => layout(!grid)}>
+							{grid ? "List" : "Grid"}
+						</button>
+					</nav>
+					<div className={s.tools}>
+						<small>{photos && sort === "native" ? "iCloud order" : scope}</small>
+						<select
+							value={selectedSort}
+							aria-label="Sort"
+							onChange={(e) => {
+								const v = e.target.value;
+								if (v.startsWith("server:")) {
+									const by = v.split(":")[1] as typeof order;
+									sortBy("native");
+									if (by !== order) {
+										direction(by);
+										void fetchRows({
+											op: "browse",
+											key: album.key,
+											order: by,
+											start: dates[0],
+											end: dates[1],
+										});
+									}
+								} else sortBy(v);
+							}}
+						>
+							{photos && (
+								<optgroup label="iCloud · full collection">
+									<option value="server:native">
+										{dates.some(Boolean) ? "Date range" : album.key ? "Album order" : "Newest first"}
+									</option>
+									{!album.fixed && !dates.some(Boolean) && (
+										<>
+											<option value="server:asc">
+												{album.key && !album.dated ? "Forward" : "Oldest first"}
+											</option>
+											{album.key && (
+												<option value="server:desc">{album.dated ? "Newest first" : "Reverse"}</option>
+											)}
+										</>
+									)}
+								</optgroup>
 							)}
+							<optgroup label={scope}>
+								<option value="name">Name A–Z</option>
+								<option value="-name">Name Z–A</option>
+								{(!photos || dates.some(Boolean) || !album.dated) && (
+									<>
+										<option value="-date">{photos ? "Taken ↓" : "Modified ↓"}</option>
+										<option value="date">{photos ? "Taken ↑" : "Modified ↑"}</option>
+									</>
+								)}
+								{photos && <option value="-added">Added ↓</option>}
+								<option value="-size">Largest</option>
+								<option value="size">Smallest</option>
+								<option value="type">Type</option>
+							</optgroup>
+						</select>
+						<button
+							type="button"
+							aria-pressed={options || !!type || dates.some(Boolean)}
+							onClick={() => expand(!options)}
+						>
+							Filters
+						</button>
+					</div>
+					{options && (
+						<div className={s.tools}>
+							{photos ? (
+								<label>
+									iCloud collection{" "}
+									<select
+										aria-label="iCloud collection"
+										value={album.key}
+										onChange={(e) => {
+											const a = [...albums, ...shared].find((i) => i.key === e.target.value);
+											if (a) choose(a);
+										}}
+									>
+										{[...albums, ...shared].map((i) => (
+											<option key={i.key} value={i.key}>
+												{i.name}
+											</option>
+										))}
+									</select>
+								</label>
+							) : (
+								<label>
+									Local filter · current folder{" "}
+									<select
+										aria-label="Local filter for current folder"
+										value={type}
+										onChange={(e) => filter(e.target.value)}
+									>
+										<option value="">All types</option>
+										<option value="folders">Folders</option>
+										<option value="files">Files</option>
+									</select>
+								</label>
+							)}
+							{grid && (
+								<input
+									type="range"
+									aria-label="Tile size"
+									min={90}
+									max={280}
+									step={10}
+									value={size}
+									onChange={(e) => resize(Number(e.target.value))}
+								/>
+							)}
+							{photos && album.dated && (
+								<form
+									key={album.key}
+									className={s.dates}
+									onSubmit={(e) => {
+										e.preventDefault();
+										const data = new FormData(e.currentTarget);
+										const start = String(data.get("start")),
+											end = String(data.get("end"));
+										if (start && end && start > end) {
+											fail("Choose an end date after the start.");
+											return;
+										}
+										range([start, end]);
+										direction("native");
+										sortBy("native");
+										void fetchRows({ op: "browse", key: album.key, start, end });
+									}}
+								>
+									<small>iCloud dates</small>
+									<input aria-label="From" type="date" name="start" defaultValue={dates[0]} />–
+									<input aria-label="Through" type="date" name="end" defaultValue={dates[1]} />
+									<button type="submit">Apply</button>
+								</form>
+							)}
+							<button
+								type="button"
+								onClick={() => {
+									filter("");
+									expand(false);
+									if (photos) choose(all);
+								}}
+							>
+								Reset
+							</button>
 						</div>
+					)}
+					{selecting && (
+						<div className={s.tools}>
+							<button
+								type="button"
+								onClick={() =>
+									mark(
+										new Set(
+											visible
+												.filter((i) => !i.folder)
+												.slice(0, 200)
+												.map((i) => i.key),
+										),
+									)
+								}
+							>
+								Select loaded (≤200)
+							</button>
+							<button type="button" onClick={() => mark(new Set())}>
+								Clear
+							</button>
+							<button
+								type="button"
+								disabled={!chosen.length}
+								className={s.primary}
+								onClick={() => download(chosen)}
+							>
+								Download{chosen.length > 1 ? " ZIP" : ""}
+							</button>
+							<button type="button" disabled={!chosen.length} onClick={() => save(chosen)}>
+								Save to project…
+							</button>
+						</div>
+					)}
+					<div className={s.stats}>
+						<span>
+							{chosen.length
+								? `${chosen.length} selected`
+								: `${filtered ? `${visible.length} matching · ` : ""}${rows.length.toLocaleString()}${total ? ` of ${total.toLocaleString()}` : ""} ${more ? "loaded" : rows.length === 1 ? "item" : "items"}`}
+							{sizeSummary}
+							{dates.some(Boolean) && ` · ${dates[0] || "…"} – ${dates[1] || "…"}`}
+							{cachedPage && " · Cached view"}
+							{filtered && " · Local folder filter"}
+						</span>
+						{busy && <output>Loading…</output>}
+					</div>
+					{(error || (photos && albumError)) && <p role="alert">{error || albumError}</p>}
+					<div className={s.scroll} ref={scroll}>
+						{!busy && !visible.length && !error && (
+							<p>{filtered ? "No matches in loaded items." : "No items."}</p>
+						)}
+						<div
+							className={grid ? s.grid : s.rows}
+							style={
+								grid ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(${size}px,100%),1fr))` } : undefined
+							}
+						>
+							{visible.map((i) => (
+								<button
+									type="button"
+									key={i.key}
+									aria-label={i.name}
+									aria-pressed={selected.has(i.key)}
+									title={`${i.name} · ${i.date || ""} · ${bytes(i.size)}`}
+									onClick={(e) => {
+										if (i.folder) drive([...path, i]);
+										else if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) select(i, e.shiftKey);
+										else open(i);
+									}}
+								>
+									{i.photo ? <Thumb item={i} thumbs={thumbs} /> : i.folder ? <FolderIcon /> : <DraftIcon />}
+									{(!grid || !photos) && <span className={s.name}>{i.name}</span>}
+									{!grid && (
+										<>
+											<small>{i.date?.slice(0, 10)}</small>
+											<small>{i.folder ? "" : bytes(i.size)}</small>
+										</>
+									)}
+									{grid && photos && (i.favorite || i.movie || i.live) && (
+										<span className={s.badge}>
+											{i.favorite ? "♥ " : ""}
+											{i.movie ? "▶" : i.live ? "LIVE" : ""}
+										</span>
+									)}
+									{selecting && !i.folder && <span className={s.check}>{selected.has(i.key) ? "✓" : ""}</span>}
+								</button>
+							))}
+						</div>
+						{more && (
+							<button type="button" disabled={busy} className={s.more} onClick={next}>
+								Load more
+							</button>
+						)}
 					</div>
 				</div>
-				{saving && (
-					<Save
-						workspace={workspace}
-						items={saving}
-						ask={ask}
-						close={() => save(undefined)}
-						opened={() => {
-							save(undefined);
-							open(undefined);
-						}}
-					/>
-				)}
-				{view && (
-					<Viewer
-						save={save}
-						item={view}
-						rows={visible.filter((i) => !i.folder)}
-						partial={!!more}
-						open={open}
-						ask={ask}
-						download={download}
-						thumbs={thumbs}
-					/>
-				)}
 			</div>
-		</div>
+			{saving && (
+				<Save
+					workspace={workspace}
+					items={saving}
+					ask={ask}
+					close={() => save(undefined)}
+					opened={() => {
+						save(undefined);
+						open(undefined);
+					}}
+				/>
+			)}
+			{view && (
+				<Viewer
+					save={save}
+					item={view}
+					rows={visible.filter((i) => !i.folder)}
+					partial={!!more}
+					open={open}
+					ask={ask}
+					download={download}
+					thumbs={thumbs}
+				/>
+			)}
+		</>
 	);
-}
+});
