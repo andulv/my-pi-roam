@@ -31,23 +31,6 @@ const Account = {
 	port: int({ min: 1, max: 65535 }),
 	minutes: int({ min: 0, max: 1440 }),
 };
-const Transfer = obj({
-	uploaded: int(),
-	flags: int(),
-	received: int(),
-	boxes: int(),
-	stage: oneOf("Checking folders", "Updating flags", "Uploading", "Downloading", "Finishing sync"),
-});
-const Progress = obj({
-	transfer: opt(Transfer),
-	seconds: int(),
-	quiet: int(),
-	downloaded: int(),
-	folders: int(),
-	measured: bool(),
-	processed: int(),
-	total: int(),
-});
 export const Change = obj({
 	action: oneOf("move", "trash", "create_folder", "read"),
 	from: str(),
@@ -94,7 +77,6 @@ const Status = obj({
 	trashFolder: str(),
 	changes: arr(Change),
 	revision: int(),
-	progress: opt(Progress),
 	...Account,
 	microsoft: bool(),
 	gmail: opt(oneOf("oauth", "password")),
@@ -240,7 +222,7 @@ const SendResult = obj({ outcome: oneOf("accepted", "unknown", "rejected", "file
 export type SendResult = Static<typeof SendResult>;
 
 export const Mailbox = mailPlugin.thing("mailbox", {
-	version: 6,
+	version: 7,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
