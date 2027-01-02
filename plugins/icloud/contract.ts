@@ -7,6 +7,7 @@ export const messages = cloud.messages({
 export const Browser = cloud.view("browser");
 const Extra = obj({
 	op: oneOf(
+		"calendar",
 		"invites",
 		"trash",
 		"reminders",

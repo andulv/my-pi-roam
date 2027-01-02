@@ -5,6 +5,7 @@ import { bytes, type Item } from "./library.tsx";
 
 const services = {
 	storage: "Storage",
+	calendar: "Calendar",
 	invites: "Apple Invites",
 	trash: "Recently Deleted · Drive",
 	reminders: "Reminders",
@@ -14,7 +15,15 @@ const services = {
 	devices: "Devices",
 } as const;
 type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
-type Answer = { entries?: Entry[]; used?: number; capacity?: number; error?: string; state?: string; notice?: string };
+type Answer = {
+	month?: string;
+	entries?: Entry[];
+	used?: number;
+	capacity?: number;
+	error?: string;
+	state?: string;
+	notice?: string;
+};
 export type Extra = (q: ExtraRequest) => Promise<Answer>;
 type Step = { name: string; request: ExtraRequest; result?: Answer };
 export function Services({ ask, download }: { ask: Extra; download: (items: Item[]) => Promise<void> }) {
@@ -92,6 +101,17 @@ export function Services({ ask, download }: { ask: Extra; download: (items: Item
 									<progress max={result.capacity || 1} value={result.used} />
 									<p>{bytes(Math.max(0, result.capacity - result.used))} available</p>
 								</>
+							)}
+							{result.month && (
+								<input
+									aria-label="Calendar month"
+									type="month"
+									value={result.month}
+									onChange={(e) => {
+										if (e.target.value)
+											void go({ name: "Calendar", request: { op: "calendar", key: e.target.value } }, true);
+									}}
+								/>
 							)}
 							{result.notice && <p>{result.notice}</p>}
 							{result.entries?.map(({ name, detail, size, body, request, file }, index) => {

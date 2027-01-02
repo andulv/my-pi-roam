@@ -394,6 +394,36 @@ class Cloud:
                     }
                 )
             return {"entries": entries}
+        if op == "calendar":
+            start = (
+                datetime.fromisoformat(key + "-01T00:00:00+00:00")
+                if key
+                else datetime.now(UTC).replace(
+                    day=1, hour=0, minute=0, second=0, microsecond=0
+                )
+            )
+            end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+            events = self.api.calendar.get_events(start, end, as_objs=True)
+            entries = []
+            for event in sorted(events, key=lambda e: str(e.start_date)):
+                time = (
+                    str(event.start_date)[:10] + " · All day"
+                    if event.all_day
+                    else str(event.start_date)[:16] + " – " + str(event.end_date)[:16]
+                )
+                entries.append(
+                    {
+                        "name": event.title or "Untitled event",
+                        "detail": " · ".join(
+                            filter(None, [time, event.tz, event.location])
+                        ),
+                    }
+                )
+            return {
+                "entries": entries,
+                "notice": f"{len(entries)} events · ordered locally by start time",
+                "month": start.strftime("%Y-%m"),
+            }
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
