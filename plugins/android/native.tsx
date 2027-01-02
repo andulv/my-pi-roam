@@ -13,7 +13,7 @@ import { useState } from "react";
 import s from "./android.module.css";
 import { type Client, useLoad } from "./client.ts";
 import { categories } from "./contract.ts";
-import { Files } from "./files-view.tsx";
+import { Files, MediaList } from "./files-view.tsx";
 import { Messages } from "./messages-view.tsx";
 import { Photos } from "./photos-view.tsx";
 
@@ -23,7 +23,8 @@ const views = [
 	["Photos", ImageIcon],
 	["Messages", ChatBubbleIcon],
 ] as const;
-export type View = (typeof views)[number][0];
+const extra = ["Videos", "Audio", "Documents"] as const;
+export type View = (typeof views)[number][0] | (typeof extra)[number];
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
 	const [tick, refresh] = useState(0);
@@ -50,6 +51,9 @@ export function Native(client: Client) {
 			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
 			{view === "Messages" && <Messages {...client} key={tick} />}
+			{(view === "Videos" || view === "Audio" || view === "Documents") && (
+				<MediaList {...client} key={`${view}:${tick}`} kind={view} />
+			)}
 			{view === "Photos" && <Photos {...client} key={tick} />}
 		</div>
 	);
@@ -114,19 +118,20 @@ function Library({ held, manage, show }: Client & Navigate) {
 			<h3>Library</h3>
 			<ErrorLine text={error} />
 			{pending && <RowNote>Loading counts…</RowNote>}
-			{data && (
+			{
 				<div className={s.grid}>
 					{categories.map(([label]) => {
-						const n = data.find((v) => v.label === label)?.count;
+						const n = data?.find((v) => v.label === label)?.count;
 						const tile = (
 							<>
 								<span>{label}</span>
 								<b>{n?.toLocaleString() ?? "—"}</b>
 							</>
 						);
-						const target = views.find(([name]) => name === String(label));
+						const target =
+							views.find(([name]) => name === String(label))?.[0] ?? extra.find((name) => name === label);
 						return target ? (
-							<button type="button" key={label} className={s.tile} onClick={() => show(target[0])}>
+							<button type="button" key={label} className={s.tile} onClick={() => show(target)}>
 								{tile}
 							</button>
 						) : (
@@ -136,7 +141,7 @@ function Library({ held, manage, show }: Client & Navigate) {
 						);
 					})}
 				</div>
-			)}
+			}
 			{data && data.length < categories.length && <RowNote>— Not available or not allowed in PlainApp.</RowNote>}
 		</section>
 	);

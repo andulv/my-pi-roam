@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import s from "./android.module.css";
 import { type Client, useLoad } from "./client.ts";
-import { maxDownload } from "./contract.ts";
+import { type MediaKind, maxDownload } from "./contract.ts";
 
 type Folder = { name: string; path: string; offset: number };
 export function Pager({
@@ -173,6 +173,47 @@ function Directory({
 				)}
 			</div>
 			{data && <Pager offset={folder.offset} size={40} more={data.length > 40} go={go} />}
+		</>
+	);
+}
+export function MediaList(client: Client & { kind: MediaKind }) {
+	const [offset, go] = useState(0);
+	return <MediaPage {...client} offset={offset} key={offset} go={go} />;
+}
+function MediaPage({
+	held,
+	manage,
+	kind,
+	offset,
+	go,
+}: Client & { kind: MediaKind; offset: number; go: (n: number) => void }) {
+	const { data, pending, error } = useLoad(held, (ctx) => manage.media({ kind, offset }, ctx));
+	return (
+		<>
+			<h3>{kind} · Recently updated</h3>
+			<ErrorLine text={error} />
+			{pending && <RowNote>Loading…</RowNote>}
+			{data && (
+				<>
+					{!data.length && <RowNote>No items. Check access in PlainApp.</RowNote>}
+					<div>
+						{data.slice(0, 30).map((item) => (
+							<div className={s.row} key={item.id}>
+								<DraftIcon />
+								<span>
+									{item.title || item.path.split("/").pop()}
+									<small>
+										{formatBytes(Number(item.size))} · {new Date(item.updatedAt).toLocaleDateString()}
+									</small>
+									<small>{item.path}</small>
+								</span>
+								<Download held={held} manage={manage} path={item.path} size={Number(item.size)} />
+							</div>
+						))}
+					</div>
+					<Pager go={go} size={30} offset={offset} more={data.length > 30} />
+				</>
+			)}
 		</>
 	);
 }

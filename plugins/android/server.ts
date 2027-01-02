@@ -13,7 +13,7 @@ import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
-import { download, entries, storage } from "./files.ts";
+import { download, entries, media, storage } from "./files.ts";
 import { photos, preview } from "./photos.ts";
 import { counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
@@ -131,6 +131,7 @@ export default defineFacet((host) => {
 				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset)),
 				sims: (_args, ctx) => connected(ctx, (p) => sims(p)),
 				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
+				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

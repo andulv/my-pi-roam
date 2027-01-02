@@ -1,4 +1,17 @@
-import { admin, arr, bool, bytes, int, method, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	admin,
+	arr,
+	bool,
+	bytes,
+	int,
+	lit,
+	method,
+	nul,
+	obj,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { android } from "./plugin.ts";
 export const framePath = android.route("plainapp");
 export const AndroidView = android.view("phone");
@@ -128,8 +141,11 @@ export const Outgoing = obj({
 	requestId: str({ min: 36, max: 36 }),
 });
 export type Outgoing = Static<typeof Outgoing>;
+export const MediaKind = union([lit("Videos"), lit("Audio"), lit("Documents")]);
+export type MediaKind = Static<typeof MediaKind>;
+export const Media = arr(obj({ id: str(), title: str(), path: str(), size: Long, updatedAt: str() }));
 export const Device = android.thing("device", {
-	version: 7,
+	version: 8,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -154,6 +170,7 @@ export const Device = android.thing("device", {
 		texts: method(obj({ id: str({ max: 22 }), offset: Offset }), Texts),
 		sims: method(obj({}), Sims),
 		sendSms: method(Outgoing, obj({ requiresConfirmation: bool() })),
+		media: method(obj({ kind: MediaKind, offset: Offset }), Media),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -176,6 +193,7 @@ export const Device = android.thing("device", {
 				"texts",
 				"sims",
 				"sendSms",
+				"media",
 				"switchToTunnel",
 				"disconnect",
 			],

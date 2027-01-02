@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { obj, str } from "@earendil-works/pi-roam/v1";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha";
-import { Entries, maxDownload, Volumes } from "./contract.ts";
+import { Entries, Media, type MediaKind, maxDownload, Volumes } from "./contract.ts";
 import { type Phone, PhoneError } from "./plainapp.ts";
 
 function shared(path: string) {
@@ -43,4 +43,13 @@ export async function resources(p: Phone) {
 }
 export async function download(p: Phone, path: string) {
 	return (await resources(p))("FILE", path, "DOWNLOAD", maxDownload);
+}
+export async function media(p: Phone, kind: MediaKind, offset: number) {
+	const field = { Videos: "videos", Audio: "audios", Documents: "docs" }[kind];
+	const { items } = await p.query(
+		obj({ items: Media }),
+		`query Library($offset:Int!){items:${field}(query:"",offset:$offset,limit:31,sortBy:UPDATED_AT_DESC){id title path size updatedAt}}`,
+		{ offset },
+	);
+	return items;
 }

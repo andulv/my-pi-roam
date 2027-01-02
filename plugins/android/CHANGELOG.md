@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.10.0]
+
+Open Audio, Videos and Documents on Home to browse and save files.
+
+
 ## [0.9.0]
 
 Compose or reply by SMS with a recipient review, optional SIM selection and a PlainApp submission receipt.
