@@ -24,15 +24,13 @@ export async function entries(p: Phone, args: { root: string; offset: number; re
 	);
 	return files;
 }
-// PlainApp /fs session resource format. Only Pi ever sees the short-lived URL or the session URL key.
+// PlainApp /fs session resource format. Only Pi ever sees the private URL or the session URL key.
 export async function resources(p: Phone) {
-	const { app } = await p.query(
-		obj({ app: obj({ clientId: str(), urlToken: str() }) }),
-		`query Resources {app {clientId urlToken}}`,
-	);
+	const { app } = await p.query(obj({ app: obj({ urlToken: str() }) }), `query Resources {app {urlToken}}`);
 	const key = Buffer.from(app.urlToken, "base64");
-	if (key.length !== 32 || !app.clientId) throw new PhoneError("denied");
-	const scope = `c.${app.clientId}`;
+	if (key.length !== 32) throw new PhoneError("badReply");
+	// Plain Desktop currentResourceScope() uses the caller’s c-id. app.clientId identifies the phone.
+	const scope = `c.${p.clientId}`;
 	return (type: "FILE" | "MEDIA", id: string, action: string, limit: number) => {
 		if (type === "FILE" && !shared(id)) throw new PhoneError("denied");
 		const nonce = randomBytes(24);

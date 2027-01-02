@@ -34,7 +34,7 @@ export async function photos(p: Phone, offset: number) {
 					try {
 						return image(await fetch("MEDIA", item.id, "PREVIEW&size=SM", 384 * 1024));
 					} catch (e) {
-						if (e instanceof PhoneError && ["badReply", "tooLarge"].includes(e.key)) return "";
+						if (e instanceof PhoneError && ["badReply", "tooLarge", "resourceDenied"].includes(e.key)) return "";
 						throw e;
 					}
 				}),

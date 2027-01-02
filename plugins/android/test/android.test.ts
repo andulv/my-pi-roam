@@ -151,3 +151,18 @@ test("SMS submission uses fixed variables, one request and a matching receipt", 
 	assert.deepEqual(await sendSms(fake, input), { requiresConfirmation: false });
 	assert.equal(calls, 1);
 });
+test("PlainApp links use the authenticated c-id for files and media", async () => {
+	const { resources } = await import("../files.ts");
+	const { phone } = await import("../plainapp.ts");
+	const mock = phone("chisel", "11".repeat(32), login);
+	const get = await resources({
+		...mock,
+		query: async () => ({ app: { clientId: "phone", urlToken: Buffer.alloc(32, 1).toString("base64") } }) as never,
+		resource: async (id) => {
+			assert.ok(id.startsWith("c.fixture-id."));
+			return Buffer.alloc(0);
+		},
+	});
+	await get("MEDIA", "42", "PREVIEW&size=SM", 100);
+	await get("FILE", "/storage/emulated/0/test", "DOWNLOAD", 100);
+});

@@ -1,5 +1,10 @@
 # Android changelog
 
+
+## [0.16.1]
+
+Use the authenticated caller for PlainApp photo and file resource links, not the phone identity.
+
 ## [0.16.0]
 
 Open a number in the Android dialer. Start the call on your phone.

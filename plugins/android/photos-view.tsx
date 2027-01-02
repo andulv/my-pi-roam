@@ -45,6 +45,9 @@ function Gallery({ held, manage, offset, go }: Client & { offset: number; go: (n
 			{data && (
 				<>
 					{!data.items.length && <RowNote>No photos. Check image access in PlainApp.</RowNote>}
+					{data.thumbs.some((t) => !t) && (
+						<RowNote>Some thumbnails are unavailable. Open the item for a full preview.</RowNote>
+					)}
 					<div className={s.gallery}>
 						{data.items.map((v, i) => (
 							<button className={s.photo} type="button" key={v.id} title={v.title} onClick={() => select(i)}>

@@ -13,6 +13,7 @@ export class PhoneError extends Error {
 		| "pinWrong"
 		| "offline"
 		| "denied"
+		| "resourceDenied"
 		| "badReply"
 		| "rejected"
 		| "missing";
@@ -73,7 +74,8 @@ export function phone(host: string, pin: string, login: Login) {
 					},
 					async (res) => {
 						try {
-							if (res.statusCode === 401 || res.statusCode === 403) throw new PhoneError("denied");
+							if (res.statusCode === 401 || res.statusCode === 403)
+								throw new PhoneError(body ? "denied" : "resourceDenied");
 							if (res.statusCode !== 200) throw new PhoneError("badReply");
 							const chunks: Buffer[] = [];
 							let total = 0;
@@ -116,7 +118,7 @@ export function phone(host: string, pin: string, login: Login) {
 			throw e instanceof PhoneError ? e : new PhoneError("offline");
 		}
 	}
-	return { query, resource };
+	return { query, resource, clientId: login.clientId };
 }
 export type Phone = ReturnType<typeof phone>;
 const app = obj({ deviceName: str({ max: 180 }), capabilities: Features, access: Features });

@@ -51,6 +51,8 @@ export const messages = android.messages({
 		invalid: "Check the address, certificate fingerprint and PlainApp credentials.",
 		pinWrong: "The phone certificate does not match. No credentials were sent.",
 		offline: "Could not reach PlainApp. Check the network, HTTPS address and tunnel.",
+		resourceDenied:
+			"PlainApp refused this file or preview. The item may no longer be available. Check media access on the phone.",
 		denied: "PlainApp refused access. Check the token, matching client ID and phone permissions.",
 		tooLarge: "This file is too large. Downloads are limited to 12 MiB.",
 		badSms: "Enter one phone number and a text message.",
