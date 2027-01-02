@@ -111,6 +111,18 @@ class Cloud:
         if op == "status":
             return {"state": "ready"}
         key = q.get("key", "")
+        if op == "storage":
+            account = self.api.account
+            store = account.refresh_storage() if q.get("refresh") else account.storage
+            usage = store.usage
+            return {
+                "used": usage.used_storage_in_bytes,
+                "capacity": usage.total_storage_in_bytes,
+                "entries": [
+                    {"name": v.label or v.key, "size": v.usage_in_bytes}
+                    for v in store.usages_by_media.values()
+                ],
+            }
         if op == "drive":
             folder = self.objects[key] if key else self.api.drive.root
             nodes = folder.get_children(force=bool(q.get("refresh")))

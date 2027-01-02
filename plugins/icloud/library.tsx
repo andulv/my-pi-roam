@@ -2,6 +2,7 @@ import { DraftIcon, FolderIcon, ImageIcon, RefreshIcon } from "@earendil-works/p
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import s from "./cloud.module.css";
 import type { Request } from "./contract.ts";
+import { type Extra, Services } from "./services.tsx";
 import { Viewer } from "./viewer.tsx";
 export type Item = {
 	key: string;
@@ -186,7 +187,17 @@ function Albums({ albums, album, choose }: { albums: Item[]; album: Item; choose
 }
 type Listing = { rows: Item[]; more?: string; total?: number };
 const blank = { rows: empty };
-export function Library({ ask, disconnect, expired }: { ask: Ask; disconnect: () => void; expired: () => void }) {
+export function Library({
+	ask,
+	disconnect,
+	expired,
+	extra,
+}: {
+	extra?: Extra | undefined;
+	ask: Ask;
+	disconnect: () => void;
+	expired: () => void;
+}) {
 	const onExpired = useRef(expired);
 	onExpired.current = expired;
 	const [photos, tab] = useState(true),
@@ -399,6 +410,7 @@ export function Library({ ask, disconnect, expired }: { ask: Ask; disconnect: ()
 				<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
 					<RefreshIcon />
 				</button>
+				{extra && <Services ask={extra} />}
 				<button type="button" className={s.quiet} onClick={disconnect}>
 					Disconnect
 				</button>

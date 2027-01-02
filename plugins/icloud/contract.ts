@@ -1,10 +1,12 @@
 import { admin, arr, bool, method, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { cloud } from "./plugin.ts";
 export const messages = cloud.messages({
-	en: { title: "iCloud", access: "Connect and browse iCloud" },
-	de: { title: "iCloud", access: "iCloud verbinden und durchsuchen" },
+	en: { services: "Browse additional iCloud services", title: "iCloud", access: "Connect and browse iCloud" },
+	de: { services: "Weitere iCloud-Dienste anzeigen", title: "iCloud", access: "iCloud verbinden und durchsuchen" },
 });
 export const Browser = cloud.view("browser");
+const Extra = obj({ op: oneOf("storage"), key: opt(str({ max: 48 })), refresh: opt(bool()) });
+export type ExtraRequest = Static<typeof Extra>;
 const Query = obj({
 	op: oneOf(
 		"status",
@@ -32,14 +34,16 @@ const Query = obj({
 export type Request = Static<typeof Query>;
 export const Media = cloud.route("original");
 export const Account = cloud.thing("account", {
-	version: 3,
+	version: 4,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
 		query: method(Query, str()),
+		extra: method(Extra, str()),
 		link: method(obj({ keys: arr(str({ max: 48 }), { min: 1, max: 200 }), video: bool() }), str()),
 	},
 	ticks: {
+		services: { label: messages.message("services"), atLeast: admin, for: "people", gives: ["access", "extra"] },
 		access: { label: messages.message("access"), atLeast: admin, for: "people", gives: ["ready", "query", "link"] },
 	},
 });

@@ -140,6 +140,7 @@ export default defineFacet((host) => {
 			}
 			return {
 				ready: () => constant(true),
+				extra: async (q) => worker().ask(q),
 				query: async (q) => (q.op === "thumb" ? thumbnail(worker(), q.key) : worker().ask(q)),
 				link: async ({ keys, video }, ctx) => {
 					const by = ctx.principal as PiRoamPrincipal | undefined;

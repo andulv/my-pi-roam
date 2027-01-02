@@ -26,6 +26,7 @@ function Page({ held, thing }: Props) {
 }
 function Client({ held }: Pick<Props, "held">) {
 	const access = held.can.access;
+	const services = held.can.services;
 	const { overlap } = useAction(held);
 	const [state, change] = useState("loading"),
 		[error, fail] = useState(""),
@@ -59,7 +60,22 @@ function Client({ held }: Pick<Props, "held">) {
 	}, [access, load]);
 	if (!access) return <p>iCloud access required.</p>;
 	if (state === "ready")
-		return <Library ask={ask} disconnect={() => void load({ op: "disconnect" })} expired={() => change("login")} />;
+		return (
+			<Library
+				extra={
+					services
+						? async (q) => {
+								const r = await overlap((ctx) => services.extra(q, ctx));
+								if (r.kind !== "done") throw new Error();
+								return JSON.parse(r.value);
+							}
+						: undefined
+				}
+				ask={ask}
+				disconnect={() => void load({ op: "disconnect" })}
+				expired={() => change("login")}
+			/>
+		);
 	const code = state === "code";
 	return (
 		<div className={s.shell}>
