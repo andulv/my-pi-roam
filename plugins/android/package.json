@@ -1,6 +1,6 @@
 {
 	"name": "catherder-android",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -25,7 +25,7 @@
 	"overrides": {
 		"semver": "7.8.6"
 	},
-	"description": "Open PlainApp on the LAN or check Android device status over pinned HTTPS.",
+	"description": "Native Android dashboard over pinned HTTPS, with a separate PlainApp web view on the LAN.",
 	"license": "MIT",
 	"keywords": [
 		"pi-roam-plugin"

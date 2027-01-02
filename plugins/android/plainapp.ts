@@ -1,60 +1,25 @@
 import { Agent, request } from "node:https";
 import { connect } from "node:tls";
+import { checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
 import { endpoint, fingerprint, type Login, valid } from "./connection.ts";
-import type { Status } from "./contract.ts";
+import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
 export class PhoneError extends Error {
-	readonly key: "invalid" | "pinWrong" | "offline" | "denied" | "badReply" | "missing";
+	readonly key: "invalid" | "pinWrong" | "offline" | "denied" | "badReply" | "rejected" | "missing";
 	constructor(key: PhoneError["key"]) {
 		super(key);
 		this.key = key;
 	}
 }
-const appFields = "app { deviceName capabilities access }";
-const details = "deviceStatus { batteryLevel charging storageAvailable }";
 const record = (value: unknown): value is Record<string, unknown> =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
-function labels(value: unknown) {
-	if (
-		!Array.isArray(value) ||
-		value.length > 128 ||
-		!value.every((v) => typeof v === "string" && /^[A-Z0-9_]{1,64}$/.test(v))
-	)
-		throw new PhoneError("badReply");
-	return value as string[];
-}
-function decode(reply: unknown, start: number): Status {
-	if (!record(reply) || !record(reply.data) || !record(reply.data.app)) throw new PhoneError("badReply");
-	const { app, deviceStatus } = reply.data;
-	if (typeof app.deviceName !== "string" || !app.deviceName.trim() || app.deviceName.length > 180)
-		throw new PhoneError("badReply");
-	const info = record(deviceStatus) ? deviceStatus : {};
-	const battery = info.batteryLevel;
-	const bytes =
-		typeof info.storageAvailable === "string" && /^\d+$/.test(info.storageAvailable)
-			? Number(info.storageAvailable)
-			: info.storageAvailable;
-	return {
-		name: app.deviceName,
-		features: labels(app.capabilities),
-		access: labels(app.access),
-		ms: Math.round(performance.now() - start),
-		battery:
-			typeof battery === "number" && battery >= 0 && battery <= 100
-				? `${battery}%${info.charging === true ? " ⚡" : ""}`
-				: "—",
-		space: typeof bytes === "number" && bytes >= 0 ? `${(bytes / 1e9).toFixed(1)} GB` : "—",
-	};
-}
-
 // Connect first, then hand exactly the verified socket to a one-shot HTTP client.
 // Never allow a fallback connection, forward a redirect or surface a raw server error.
-export async function probe(host: string, pin: string, login: Login): Promise<Status> {
+export function phone(host: string, pin: string, login: Login) {
 	const target = endpoint(host);
 	const expected = fingerprint(pin);
 	if (!target || !expected || !valid(login)) throw new PhoneError("invalid");
-	const start = performance.now();
-	const signal = AbortSignal.timeout(10000);
+
 	const options = {
 		...target,
 		// Only the fixed tunnel alias may target loopback. No arbitrary local ports.
@@ -63,10 +28,11 @@ export async function probe(host: string, pin: string, login: Login): Promise<St
 		servername: "localhost",
 		minVersion: "TLSv1.2" as const,
 		rejectUnauthorized: false,
-		signal,
 	};
-	async function query(fields: string) {
-		const socket = connect(options);
+	async function exchange(path: string, body?: string, limit = 1024 * 1024) {
+		const signal = AbortSignal.timeout(15000);
+		const tlsOptions = { ...options, signal };
+		const socket = connect(tlsOptions);
 		const agent = new Agent({ keepAlive: false, maxCachedSessions: 0 });
 		try {
 			await new Promise<void>((resolve, reject) => {
@@ -76,22 +42,24 @@ export async function probe(host: string, pin: string, login: Login): Promise<St
 			if (fingerprint(socket.getPeerCertificate().fingerprint256 ?? "") !== expected)
 				throw new PhoneError("pinWrong");
 			agent.createConnection = () => socket;
-			const body = JSON.stringify({ query: `query DeviceCheck { ${fields} }` });
-			return await new Promise<unknown>((resolve, reject) => {
+
+			return await new Promise<Buffer>((resolve, reject) => {
 				const req = request(
 					{
 						host: "localhost",
 						port: 8443,
-						path: "/graphql",
-						method: "POST",
+						path,
+						method: body ? "POST" : "GET",
 						agent,
 						signal,
-						headers: {
-							"Content-Type": "application/json",
-							"Content-Length": Buffer.byteLength(body),
-							"c-id": login.clientId,
-							Authorization: `Bearer ${login.token}`,
-						},
+						headers: body
+							? {
+									"Content-Type": "application/json",
+									"Content-Length": Buffer.byteLength(body),
+									"c-id": login.clientId,
+									Authorization: `Bearer ${login.token}`,
+								}
+							: {},
 					},
 					async (res) => {
 						try {
@@ -101,10 +69,10 @@ export async function probe(host: string, pin: string, login: Login): Promise<St
 							let total = 0;
 							for await (const chunk of res) {
 								total += chunk.length;
-								if (total > 65536) throw new PhoneError("badReply");
+								if (total > limit) throw new PhoneError("badReply");
 								chunks.push(chunk);
 							}
-							resolve(JSON.parse(Buffer.concat(chunks).toString()));
+							resolve(Buffer.concat(chunks));
 						} catch (error) {
 							reject(error instanceof PhoneError ? error : new PhoneError("badReply"));
 						}
@@ -118,23 +86,54 @@ export async function probe(host: string, pin: string, login: Login): Promise<St
 			socket.destroy();
 		}
 	}
-	try {
-		let reply = await query(`${appFields} ${details}`);
-		// Older PlainApp builds may not expose deviceStatus. Retry only the documented basic query.
-		if (
-			record(reply) &&
-			!reply.data &&
-			Array.isArray(reply.errors) &&
-			reply.errors.some(
-				(e) =>
-					record(e) &&
-					typeof e.message === "string" &&
-					/deviceStatus|batteryLevel|storageAvailable/.test(e.message),
-			)
-		)
-			reply = await query(appFields);
-		return decode(reply, start);
-	} catch (error) {
-		throw error instanceof PhoneError ? error : new PhoneError("offline");
+	async function query<S extends Schema>(schema: S, query: string, variables: object = {}): Promise<Static<S>> {
+		let reply: unknown;
+		try {
+			reply = JSON.parse((await exchange("/graphql", JSON.stringify({ query, variables }))).toString());
+		} catch (error) {
+			if (error instanceof PhoneError) throw error;
+			throw new PhoneError(error instanceof SyntaxError ? "badReply" : "offline");
+		}
+		if (!record(reply)) throw new PhoneError("badReply");
+		if (Array.isArray(reply.errors) && reply.errors.length) throw new PhoneError("rejected");
+		if (checkValue(schema, reply.data)) throw new PhoneError("badReply");
+		return reply.data as Static<S>;
 	}
+	return { query };
+}
+export type Phone = ReturnType<typeof phone>;
+const app = obj({ deviceName: str({ max: 180 }), capabilities: Features, access: Features });
+export async function probe(host: string, pin: string, login: Login): Promise<Status> {
+	const start = performance.now();
+	const data = await phone(host, pin, login).query(
+		obj({ app, deviceInfo: DeviceInfo, deviceStatus: DeviceStatus }),
+		`query DeviceCheck {
+ app {deviceName capabilities access}
+ deviceInfo {manufacturer model osName osVersion appVersion totalMemory totalStorage}
+ deviceStatus {batteryLevel charging storageAvailable memoryAvailable uptimeSec}
+ }`,
+	);
+	return {
+		name: data.app.deviceName,
+		access: data.app.access,
+		features: data.app.capabilities,
+		ms: Math.round(performance.now() - start),
+		info: data.deviceInfo,
+		health: data.deviceStatus,
+	};
+}
+export async function counts(p: Phone) {
+	const { app: a } = await p.query(obj({ app }), `query Access { app {deviceName capabilities access} }`);
+	const enabled = categories.filter(
+		([, key, permission]) =>
+			(!permission || a.access.includes(permission)) &&
+			(key !== "package" || a.capabilities.includes("PACKAGES")) &&
+			(!["sms", "call", "contact"].includes(key) || a.capabilities.includes("TELEPHONY")),
+	);
+	const fields = enabled.map(([, key]) => `${key}: ${key}Count(query: "")`).join(" ");
+	const data = await p.query(
+		obj(Object.fromEntries(enabled.map(([, key]) => [key, int()]))),
+		`query Totals { ${fields} }`,
+	);
+	return enabled.map(([label, key]) => ({ label, count: data[key] }));
 }

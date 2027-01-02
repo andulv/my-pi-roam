@@ -1,11 +1,11 @@
 # Android
 
-In the project where you want the phone, choose **+ New → Android device**, give it a name and connect it. Open it from the sidebar like a mailbox. Each device has its own connection. Only people with Admin access can manage this connection. The plugin exposes no agent tools. The native check requests the device name, capabilities, access permissions and, on compatible builds, battery and free storage. It does not request personal content or issue mutations.
+In the project where you want the phone, choose **+ New → Android device**, give it a name and connect it. Open it from the sidebar like a mailbox. Each device has its own connection. Only people with Admin access can manage this connection. The plugin exposes no agent tools. Native reads device status, storage, permissions and counts of available content on opening Home or refreshing. No agent tools or background sync.
 
 Use the **gear** for the device’s connection settings. New devices open there automatically. If you paired a device before 0.3, its original record stays fixed in Global. New records are not automatically given those credentials.
 
 - **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
-- **Native** shows **Check status** and the result. It also works through the private `chisel` endpoint; a browser cannot use Pi’s loopback listener. Disconnecting the API does not log you out of PlainApp’s web UI.
+- **Native** uses the LAN or private `chisel` endpoint. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
 
 ## Pairing
 

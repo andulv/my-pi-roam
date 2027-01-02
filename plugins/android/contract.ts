@@ -1,4 +1,4 @@
-import { admin, arr, int, method, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { admin, arr, bool, int, method, nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { android } from "./plugin.ts";
 export const framePath = android.route("plainapp");
 export const AndroidView = android.view("phone");
@@ -23,12 +23,13 @@ export const messages = android.messages({
 		secret: "API token or PlainApp cURL example",
 		hint: "In PlainApp → Connections → API Tokens, create a dedicated token. Paste the cURL example below and leave Client ID empty, or enter both values separately. Only the two headers are read. No command is run.",
 		privacy:
-			"Only administrators can connect and check this phone. This check reads device status and permissions, not personal content. The token itself may grant broader access.",
+			"Only administrators can connect and check this phone. Home reads device status, permissions and library counts. The token itself may grant broader access.",
 		linked: (address: string) => `Paired with ${address} · credentials in Pi’s vault`,
 		empty: "No phone connected",
 		save: "Test and save",
 		replace: "Test and replace",
-		test: "Check status",
+		test: "Refresh",
+		rejected: "PlainApp rejected the request. Check the phone’s permissions and API version.",
 		tunnel: "Test and switch to Chisel",
 		tunnelHint:
 			"Uses the saved phone certificate and credentials. Switches Native to the local tunnel only after a successful check. PlainApp’s browser tab needs LAN mode.",
@@ -47,18 +48,49 @@ export const messages = android.messages({
 		missing: "No credentials saved. Connect the phone first.",
 	},
 });
+export const Long = union([int(), str({ max: 22 })]);
+export const DeviceInfo = obj({
+	manufacturer: str(),
+	model: str(),
+	osName: str(),
+	osVersion: str(),
+	appVersion: str(),
+	totalStorage: Long,
+	totalMemory: Long,
+});
+export const DeviceStatus = obj({
+	batteryLevel: union([int(), nul()]),
+	charging: bool(),
+	storageAvailable: Long,
+	memoryAvailable: union([Long, nul()]),
+	uptimeSec: Long,
+});
+export const Features = arr(str({ max: 64 }));
+export const categories = [
+	["Photos", "image", "IMAGES"],
+	["Videos", "video", "VIDEOS"],
+	["Audio", "audio", "AUDIO"],
+	["Documents", "doc", "DOCS"],
+	["Apps", "package", "APPS"],
+	["Contacts", "contact", "CONTACTS"],
+	["Messages", "sms", "SMS"],
+	["Calls", "call", "CALLS"],
+	["Notes", "note", ""],
+	["Feed entries", "feedEntry", ""],
+] as const;
 export const Status = obj({
 	name: str(),
 	ms: int(),
-	access: arr(str()),
-	features: arr(str()),
-	battery: str(),
-	space: str(),
+	features: Features,
+	access: Features,
+	info: DeviceInfo,
+	health: DeviceStatus,
 });
+export const Counts = arr(obj({ label: str(), count: int() }));
 export type Status = Static<typeof Status>;
 export const Summary = union([obj({ host: str(), pin: str() }), nul()]);
 export const Device = android.thing("device", {
-	version: 2,
+	version: 3,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -73,6 +105,7 @@ export const Device = android.thing("device", {
 			Status,
 		),
 		check: method(obj({}), Status),
+		counts: method(obj({}), Counts),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -81,7 +114,7 @@ export const Device = android.thing("device", {
 			label: messages.message("manage"),
 			for: "people",
 			atLeast: admin,
-			gives: ["connection", "save", "check", "switchToTunnel", "disconnect"],
+			gives: ["connection", "save", "check", "counts", "switchToTunnel", "disconnect"],
 		},
 	},
 });

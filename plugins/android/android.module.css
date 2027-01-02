@@ -32,3 +32,86 @@
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-large);
 }
+.native {
+	max-width: 62rem;
+	margin: auto;
+	padding: clamp(12px, 3cqw, 28px);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.1rem;
+	color: var(--semantic-color-text-primary);
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+.native h2,
+.native h3 {
+	margin: 0 0 0.45rem;
+	line-height: 1.25;
+}
+.native h2 {
+	font-size: 1.45rem;
+}
+.native h3 {
+	font-size: 1rem;
+}
+.line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+.stats,
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+	gap: 0.6rem;
+}
+.grid {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	margin-bottom: 0.5rem;
+}
+.tile {
+	padding: 0.9rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	align-items: flex-start;
+}
+.tile span,
+.details {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.82rem;
+}
+.tile b {
+	font-size: 1.15rem;
+	font-variant-numeric: tabular-nums;
+}
+.tile progress {
+	height: 0.5rem;
+	width: 100%;
+	accent-color: var(--semantic-color-text-link);
+}
+.native summary {
+	cursor: pointer;
+	font-weight: 500;
+}
+.details {
+	line-height: 1.65;
+	margin-top: 0.65rem;
+}
+@container (max-width: 660px) {
+	.grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.tile {
+		padding: 0.65rem;
+	}
+}
+@container (max-width: 390px) {
+	.grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}

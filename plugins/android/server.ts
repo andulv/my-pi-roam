@@ -13,7 +13,7 @@ import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
-import { PhoneError, probe } from "./plainapp.ts";
+import { counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 
 const saved = android.thingValue(Device, "connection", {
@@ -74,6 +74,18 @@ export default defineFacet((host) => {
 		implement: ({ thing, self }) => {
 			const connection = saved.at(self, thing);
 			const vault = self.get(Secrets, {});
+			function connected<T>(ctx: Ctx<PiRoamPrincipal>, fn: (p: Phone) => Promise<T>) {
+				return run(async () => {
+					const c = connection.value.value;
+					if (!c) throw new PhoneError("missing");
+					return withSecret(
+						vault,
+						{ thing, token: c.handle },
+						(bytes) => fn(phone(c.host, c.pin, JSON.parse(new TextDecoder().decode(bytes)) as Login)),
+						ctx,
+					);
+				});
+			}
 			const check = (ctx: Ctx<PiRoamPrincipal>, tunnel: boolean) =>
 				run(async () => {
 					const c = connection.value.value;
@@ -106,6 +118,7 @@ export default defineFacet((host) => {
 						return status;
 					}),
 				check: (_args, ctx) => check(ctx, false),
+				counts: (_args, ctx) => connected(ctx, counts),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

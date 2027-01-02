@@ -1,5 +1,10 @@
 # Android changelog
 
+
+## [0.5.0]
+
+Native opens on a phone dashboard with device information, storage, battery, permissions and library counts.
+
 ## [0.4.0]
 
 The `chisel` alias now targets only Pi’s local client. Switch a LAN pairing to the tunnel after a successful pinned device check, without re-entering credentials.

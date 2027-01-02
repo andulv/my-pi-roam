@@ -90,7 +90,22 @@ test("pinned TLS, safe responses, admin-only vault save, replacement and disconn
 			JSON.stringify({
 				data: {
 					app: { deviceName: "Fixture", capabilities: ["PACKAGES"], access: ["FILES"] },
-					deviceStatus: { batteryLevel: 67, charging: false, storageAvailable: "9600000000" },
+					deviceInfo: {
+						manufacturer: "Samsung",
+						model: "A17",
+						osName: "Android",
+						osVersion: "16",
+						appVersion: "1",
+						totalStorage: 128000000000,
+						totalMemory: 4096000000,
+					},
+					deviceStatus: {
+						batteryLevel: 67,
+						charging: false,
+						storageAvailable: "9600000000",
+						memoryAvailable: null,
+						uptimeSec: 5440,
+					},
 				},
 			}),
 		);
@@ -120,8 +135,8 @@ test("pinned TLS, safe responses, admin-only vault save, replacement and disconn
 	await assert.rejects(probe("chisel", "00".repeat(32), login), /pinWrong/);
 	assert.equal(calls.length, 0);
 	const status = await probe("chisel", pin, login);
-	assert.equal(status.battery, "67%");
-	assert.equal(status.space, "9.6 GB");
+	assert.equal(status.health.batteryLevel, 67);
+	assert.equal(status.health.storageAvailable, "9600000000");
 	// Stage the plugin with Pi itself outside the plugin root, just as in production.
 	const root = join(dir, "android");
 	cpSync(process.cwd(), root, { recursive: true, filter: (path) => path !== join(process.cwd(), "node_modules") });

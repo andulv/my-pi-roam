@@ -1,7 +1,7 @@
 {
 	"name": "catherder.android",
 	"title": "Android",
-	"version": "0.4.0",
-	"description": "Open PlainApp on the LAN or check Android device status over pinned HTTPS.",
+	"version": "0.5.0",
+	"description": "Native Android dashboard over pinned HTTPS, with a separate PlainApp web view on the LAN.",
 	"requires": ["pi.secrets"]
 }

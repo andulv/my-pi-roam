@@ -1,4 +1,4 @@
-import { Button, Field, IconButton, Input, Stack, Tabs, Text } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, Stack, Tabs } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
@@ -17,7 +17,8 @@ import {
 import { useState } from "react";
 import css from "./android.module.css";
 import { credentials, endpoint, fingerprint, webUrl } from "./connection.ts";
-import { AndroidView, Device, framePath, messages, type Status } from "./contract.ts";
+import { AndroidView, Device, framePath, messages } from "./contract.ts";
+import { Native } from "./native.tsx";
 
 const READ = ["connection"] as const;
 type Props = ThingViewProps<typeof Device, typeof READ>;
@@ -33,7 +34,7 @@ function DevicePage({ held }: Pick<Props, "held">) {
 	const { t } = useMessages(messages);
 	const [reload, refresh] = useState(0);
 	const current = held.data.connection;
-	const [tab, select] = useState(!current ? "settings" : current.host === "chisel" ? "native" : "browser");
+	const [tab, select] = useState(!current ? "settings" : "native");
 
 	// Browser navigation is separate from the server-side API, including its login.
 	const url = current && webUrl(current.host);
@@ -87,54 +88,20 @@ function DevicePage({ held }: Pick<Props, "held">) {
 					</div>
 				)}
 			</Tabs.Panel>
-			<Tabs.Panel value="native" className={css.panel} keepMounted>
-				<div className={css.content}>
-					<DeviceStatus key={`${current?.host}:${current?.pin}`} held={held} />
-				</div>
+			<Tabs.Panel value="native" className={css.panel}>
+				{tab === "native" &&
+					(current && held.can.manage ? (
+						<Native key={`${current.host}:${current.pin}`} held={held} manage={held.can.manage} />
+					) : (
+						<RowNote>{t("notSet")}</RowNote>
+					))}
 			</Tabs.Panel>
 			<Tabs.Panel value="settings" className={css.panel}>
 				<div className={css.content}>
-					<Connection
-						held={held}
-						readOnly={false}
-						onSaved={(host) => select(webUrl(host) ? "browser" : "native")}
-					/>
+					<Connection held={held} readOnly={false} onSaved={() => select("native")} />
 				</div>
 			</Tabs.Panel>
 		</Tabs.Root>
-	);
-}
-
-function DeviceStatus({ held }: Pick<Props, "held">) {
-	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const manage = held.can.manage;
-	const [status, report] = useState<Status>();
-	const current = held.data.connection;
-	const target = current && endpoint(current.host);
-	if (!target || !manage) return <RowNote>{t("notSet")}</RowNote>;
-	async function check() {
-		if (!manage || action.pending) return;
-		report(undefined);
-		const result = await action.run((ctx) => manage.check({}, ctx));
-		if (result.kind === "done") report(result.value);
-	}
-	return (
-		<Stack align="stretch" gap="small">
-			<RowNote>{t("linked", `${target.host}:${target.port}`)}</RowNote>
-			<Button hierarchy="secondary" disabled={action.pending} onClick={() => void check()}>
-				{t("test")}
-			</Button>
-			<ErrorLine text={action.error} />
-			{status && (
-				<Stack gap="xxSmall" align="stretch">
-					<Text>{t("device", status.name, status.ms)}</Text>
-					<RowNote>{t("battery", status.battery, status.space)}</RowNote>
-					<RowNote>{t("access", status.access.join(", "))}</RowNote>
-					<RowNote>{t("features", status.features.join(", "))}</RowNote>
-				</Stack>
-			)}
-		</Stack>
 	);
 }
 
