@@ -14,6 +14,7 @@ import { useState } from "react";
 import s from "./android.module.css";
 import { Collection } from "./book-view.tsx";
 import { type Client, useLoad } from "./client.ts";
+import { phoneNumber } from "./connection.ts";
 import { categories } from "./contract.ts";
 import { Files, MediaList } from "./files-view.tsx";
 import { Messages } from "./messages-view.tsx";
@@ -101,7 +102,8 @@ function Home({ held, manage, show }: Client & Navigate) {
 			</div>
 			<Library show={show} held={held} manage={manage} />
 			<div className={s.stats}>
-				<Clipboard held={held} manage={manage} />
+				<Quick held={held} manage={manage} dial={false} />
+				<Quick held={held} manage={manage} dial />
 			</div>
 			<details>
 				<summary>Device information</summary>
@@ -142,12 +144,14 @@ function Library({ held, manage, show }: Client & Navigate) {
 		</section>
 	);
 }
-function Clipboard({ held, manage }: Client) {
+function Quick({ held, manage, dial }: Client & { dial: boolean }) {
 	const [text, edit] = useState("");
 	const [done, report] = useState(false);
 	const action = useAction(held);
-	async function copy() {
-		const r = await action.run((ctx) => manage.clipboard({ text }, ctx));
+	const number = phoneNumber(text);
+	const label = dial ? "Phone number" : "Text to copy";
+	async function submit() {
+		const r = await action.run((ctx) => (dial ? manage.dialer({ number }, ctx) : manage.clipboard({ text }, ctx)));
 		if (r.kind === "done") {
 			edit("");
 			report(true);
@@ -155,12 +159,12 @@ function Clipboard({ held, manage }: Client) {
 	}
 	return (
 		<section>
-			<h3>Phone clipboard</h3>
+			<h3>{dial ? "Phone dialer" : "Phone clipboard"}</h3>
 			<div className={s.search}>
 				<Input
-					placeholder="Text to copy"
-					aria-label="Text to copy"
-					maxLength={8192}
+					placeholder={label}
+					aria-label={label}
+					maxLength={dial ? 24 : 8192}
 					value={text}
 					disabled={action.pending}
 					onValueChange={(v) => {
@@ -168,12 +172,16 @@ function Clipboard({ held, manage }: Client) {
 						report(false);
 					}}
 				/>
-				<Button hierarchy="secondary" onClick={() => void copy()} disabled={action.pending || !text.trim()}>
-					Copy
+				<Button
+					hierarchy="secondary"
+					onClick={() => void submit()}
+					disabled={action.pending || !(dial ? number : text.trim())}
+				>
+					{dial ? "Open dialer" : "Copy"}
 				</Button>
 			</div>
 			<ErrorLine text={action.error} />
-			{done && <output>Copied to phone</output>}
+			{done && <output>{dial ? "Check the dialer on your phone" : "Copied to phone"}</output>}
 		</section>
 	);
 }

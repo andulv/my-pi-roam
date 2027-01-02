@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.16.0]
+
+Open a number in the Android dialer. Start the call on your phone.
+
+
 ## [0.15.0]
 
 Send typed text to the phone clipboard from Home.

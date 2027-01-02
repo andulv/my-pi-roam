@@ -149,7 +149,7 @@ export type Book = Static<typeof Book>;
 export const Card = obj({ id: str(), title: str(), subtitle: str(), detail: str(), date: str(), numbers: arr(str()) });
 export type Card = Static<typeof Card>;
 export const Device = android.thing("device", {
-	version: 13,
+	version: 14,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -177,6 +177,7 @@ export const Device = android.thing("device", {
 		media: method(obj({ kind: MediaKind, offset: Offset }), Media),
 		cards: method(obj({ kind: Book, offset: Offset, query: str({ max: 100 }) }), arr(Card)),
 		clipboard: method(obj({ text: str({ min: 1, max: 8192 }) }), bool()),
+		dialer: method(obj({ number: str({ min: 1, max: 24 }) }), bool()),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -202,6 +203,7 @@ export const Device = android.thing("device", {
 				"media",
 				"cards",
 				"clipboard",
+				"dialer",
 				"switchToTunnel",
 				"disconnect",
 			],

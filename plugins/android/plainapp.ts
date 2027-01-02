@@ -1,7 +1,7 @@
 import { Agent, request } from "node:https";
 import { connect } from "node:tls";
 import { bool, checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
-import { endpoint, fingerprint, type Login, valid } from "./connection.ts";
+import { endpoint, fingerprint, type Login, phoneNumber, valid } from "./connection.ts";
 import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
 export class PhoneError extends Error {
@@ -161,5 +161,15 @@ export async function clipboard(p: Phone, text: string) {
 		{ text },
 	);
 	if (!result.setClipboard) throw new PhoneError("rejected");
+	return true;
+}
+export async function dialer(p: Phone, number: string) {
+	if (!number || phoneNumber(number) !== number) throw new PhoneError("invalid");
+	const result = await p.query(
+		obj({ call: bool() }),
+		`mutation Dial($number:String!){call(number:$number,showDialer:true)}`,
+		{ number },
+	);
+	if (!result.call) throw new PhoneError("rejected");
 	return true;
 }

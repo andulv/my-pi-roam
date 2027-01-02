@@ -15,6 +15,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **Apps** lists installed packages and versions when Android grants access.
 - **Feed entries** lists RSS titles and links to the original article in a new tab.
 - **Phone clipboard** sends the text you enter to the phone. PlainApp may retain it in clipboard history.
+- **Phone dialer** opens the number on Android. Place the call from the phone.
 
 ## Pairing
 
