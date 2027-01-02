@@ -1,9 +1,14 @@
+"""Offline checks against the installed pyicloud version; no Apple credentials required."""
+
 import base64
 import tempfile
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace as NS
+from zipfile import ZipFile
 
 from pyicloud.exceptions import PyiCloudFailedLoginException
+from pyicloud.services.account import AccountStorage
 from pyicloud.services.calendar import CalendarService
 from pyicloud.services.notes.models.dto import NoteSummary
 from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
@@ -25,52 +30,38 @@ class Mock:
         return not self.requires_2fa
 
 
-with tempfile.TemporaryDirectory() as folder:
-    root = Path(folder) / "example"
-    c = Cloud(root)
-    mock = Mock()
-    c.client = lambda *a: mock
-    assert c.request({"op": "status"})["state"] == "login"
-    assert (
-        c.request({"op": "login", "email": mock._apple_id, "secret": "fake"})["state"]
-        == "code"
-    )
-    assert c.request({"op": "verify", "secret": "123456"})["state"] == "ready"
-    assert mock._password_raw is None
+def check_drive_and_storage(c, mock):
     file = NS(type="file", name="abc", size=0, date_modified=None)
-    mock.drive = NS(root=NS(get_children=lambda force: [file]))
-    assert c.request({"op": "drive"})["rows"][0]["name"] == "abc"
-    photo = NS(
-        id=1,
-        filename="sample",
-        recorded_asset_date=None,
-        recorded_added_date=None,
-        asset_record={"fields": {"isFavorite": {"value": 1}}},
-        item_type="image",
-        is_live_photo=False,
-        resources={"original": NS(size=CHUNK + 1), "thumb": NS(size=1)},
-        dimensions=(1, 2),
-        size=CHUNK + 1,
-        download_url=lambda v: v in ("original", "thumb"),
-        download=lambda v: b"t" if v == "thumb" else b"x" * (CHUNK + 1),
+    mock.drive = NS(
+        root=NS(get_children=lambda force: [file]),
+        trash=NS(get_children=lambda: [file]),
     )
-    mock.photos = NS(all=[photo] * 49)
-    mock.photos.albums = []
-    mock.photos._get_root_library = lambda: NS(recently_added=lambda: [photo])
-    mock.photos.libraries = {}
-    assert c.request({"op": "albums"})["rows"][0]["key"] == "recent"
-    assert len(c.request({"op": "browse", "key": "recent"})["rows"]) == 1
-    assert not c.request({"op": "shared"})["rows"]
+    assert c.request({"op": "drive"})["rows"][0]["key"]
+    # Deleted items must not receive download handles.
+    assert c.request({"op": "trash"})["entries"] == [
+        {"name": "abc", "size": 0, "detail": ""}
+    ]
     mock.account = NS(
-        storage=NS(
-            usage=NS(total_storage_in_bytes=100, used_storage_in_bytes=60),
-            usages_by_media={},
-        ),
-        devices=[],
-        family=[],
+        storage=AccountStorage(
+            {
+                "storageUsageInfo": {
+                    "totalStorageInBytes": 100,
+                    "usedStorageInBytes": 60,
+                },
+                "storageUsageByMedia": [
+                    {"mediaKey": "photos", "displayLabel": "Photos", "usageInBytes": 45}
+                ],
+            }
+        )
     )
-    assert c.request({"op": "storage"})["used"] == 60
+    assert c.request({"op": "storage"}) == {
+        "capacity": 100,
+        "used": 60,
+        "entries": [{"name": "Photos", "size": 45}],
+    }
 
+
+def check_calendar(c, mock):
     # Exercise pyicloud's date range and actual Apple array conversion without the network.
     def events(url, params):
         assert (params["startDate"], params["endDate"]) == ("2028-02-01", "2028-02-29")
@@ -94,6 +85,8 @@ with tempfile.TemporaryDirectory() as folder:
         }
     ]
 
+
+def check_notes(c, mock):
     summary = NoteSummary(
         id="private",
         title="First note",
@@ -126,6 +119,8 @@ with tempfile.TemporaryDirectory() as folder:
     )
     assert c.request({"op": "note", "key": first_note["key"]})["text"] == "Full note"
 
+
+def check_service_failures(c, mock):
     # Service-specific failures must not evict a working Photos/Drive session.
     def missing_lists():
         raise RemindersZoneNotFoundError("private response")
@@ -144,6 +139,8 @@ with tempfile.TemporaryDirectory() as folder:
             "state" not in failure and c.request({"op": "status"})["state"] == "ready"
         )
 
+
+def check_find_my(c, mock):
     class Reports:
         def __init__(self):
             self.devices = {
@@ -157,6 +154,29 @@ with tempfile.TemporaryDirectory() as folder:
     reports = c.request({"op": "find", "refresh": True})
     assert "50%" in reports["entries"][0]["detail"]
 
+
+def check_photos_and_downloads(c, mock):
+    photo = NS(
+        id=1,
+        filename="sample",
+        recorded_asset_date=None,
+        recorded_added_date=None,
+        asset_record={"fields": {"isFavorite": {"value": 1}}},
+        item_type="image",
+        is_live_photo=False,
+        resources={"original": NS(size=CHUNK + 1), "thumb": NS(size=1)},
+        dimensions=(1, 2),
+        size=CHUNK + 1,
+        download_url=lambda v: v in ("original", "thumb"),
+        download=lambda v: b"t" if v == "thumb" else b"x" * (CHUNK + 1),
+    )
+    mock.photos = NS(all=[photo] * 49)
+    mock.photos.albums = []
+    mock.photos._get_root_library = lambda: NS(recently_added=lambda: [photo])
+    mock.photos.libraries = {}
+    assert c.request({"op": "albums"})["rows"][0]["key"] == "recent"
+    assert len(c.request({"op": "browse", "key": "recent"})["rows"]) == 1
+    assert not c.request({"op": "shared"})["rows"]
     result = c.request({"op": "browse"})
     assert (
         len(result["rows"]) == 48
@@ -177,8 +197,6 @@ with tempfile.TemporaryDirectory() as folder:
         base64.b64decode(c.request({"op": "chunk", "key": first["key"]})["data"])
         == b"x"
     )
-    from io import BytesIO
-    from zipfile import ZipFile
 
     mock.photos.private_client = NS(
         _client=NS(download_asset_stream=lambda url, chunk_size: iter([b"abc", b"123"]))
@@ -200,6 +218,26 @@ with tempfile.TemporaryDirectory() as folder:
             and z.read(z.namelist()[1]) == b"abc123"
             and not z.testzip()
         )
+
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder) / "example"
+    c = Cloud(root)
+    mock = Mock()
+    c.client = lambda *a: mock
+    assert c.request({"op": "status"})["state"] == "login"
+    assert (
+        c.request({"op": "login", "email": mock._apple_id, "secret": "fake"})["state"]
+        == "code"
+    )
+    assert c.request({"op": "verify", "secret": "123456"})["state"] == "ready"
+    assert mock._password_raw is None
+    check_drive_and_storage(c, mock)
+    check_calendar(c, mock)
+    check_notes(c, mock)
+    check_service_failures(c, mock)
+    check_find_my(c, mock)
+    check_photos_and_downloads(c, mock)
     c = Cloud(root)
     api = c.client(mock._apple_id)
     api._validate_token = lambda: {"hsaTrustedBrowser": True, "webservices": {}}
