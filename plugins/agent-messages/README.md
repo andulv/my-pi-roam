@@ -29,4 +29,4 @@ npm run check
 npm test
 ```
 
-The tests need the Node version in `package.json` and Chrome or Chromium. They use a scripted model and a temporary server.
+Tests cover whole and truncated tool arguments. After changing transcript integration, check that a sent message still opens in full after reload.
