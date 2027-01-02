@@ -1,6 +1,6 @@
 # CardDAV for Contacts — implementation and interoperability
 
-**Contacts 0.6.0:** [CardDAV setup](README.md#carddav) uses one editable server URL, username and password for all providers. The optional presets are form shortcuts. A book has one remote collection, explicit refresh and immediate conditional writes. `dav.ts` uses `tsdav` for DAV requests, `dav-card.ts` uses `ical.js` for vCards, and `database.ts` keeps the local cache and sync checkpoint. The standalone scripts below are optional experiments, not runtime dependencies.
+**Contacts:** [CardDAV setup](README.md#carddav) uses one editable server URL, username and password for all providers. The optional presets are form shortcuts. A book has one remote collection, explicit refresh and immediate conditional writes. `dav.ts` uses `tsdav` for DAV requests, `dav-card.ts` uses `ical.js` for vCards, and `database.ts` keeps the local cache and sync checkpoint. The standalone scripts below are optional experiments, not runtime dependencies.
 
 ## Creation and conversion
 

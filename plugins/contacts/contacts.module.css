@@ -419,6 +419,10 @@
 .make .dav {
 	gap: var(--semantic-dimension-space-gap-small);
 }
+/* Leave space for a multi-line error above the sticky Make button on retry. */
+.make :is(input, select, button, output, [role="alert"]) {
+	scroll-margin-block-end: 5rem;
+}
 .dav small {
 	font-weight: 400;
 }

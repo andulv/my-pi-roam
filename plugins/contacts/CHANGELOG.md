@@ -1,5 +1,9 @@
 # Contacts changes
 
+## [0.6.1]
+
+- Restore the four descriptive source choices in **New → Address book**, with a checkmark on the selected row. Sign-in and CardDAV setup stay in the same dialog.
+
 ## [0.6.0]
 
 - Choose a fixed source and finish setup in **New → Address book**. Sign in or test CardDAV before pressing **Make**. One discovered address book appears by name.

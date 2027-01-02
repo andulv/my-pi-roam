@@ -102,19 +102,17 @@ it("creates and searches local contacts by keyboard without registration plugins
 	}
 });
 
-const source = 'select[name="provider"]';
+const source = "[data-account-type]";
+const activeSource = `document.querySelector('${source}[aria-current="true"]')?.dataset.accountType`;
 const user = 'input[name="user"]';
 const password = 'input[name="password"][type="password"]';
 const server = 'input[name="server"][type="url"]';
 const submit = 'form:has(input[name="password"]) button[type="submit"]';
 const gear = 'button[title="Address book settings"]';
 const make = "[data-things-make-go]";
-const choose = (
-	name: "provider" | "preset",
-	value: "local" | "google" | "outlook" | "carddav" | Preset | "",
-) => `(() => {
-	const select = document.querySelector('select[name="${name}"]');
-	select.value = '${value}';
+const choosePreset = (value: Preset) => `(() => {
+ const select = document.querySelector('select[name="preset"]');
+ select.value = '${value}';
 	select.dispatchEvent(new Event('change', { bubbles: true }));
 })()`;
 const chooseBook = (label: string) => `(() => {
@@ -142,7 +140,7 @@ function controls(page: OpenedPage) {
 		await browser.click("[data-things-new-here]");
 		await browser.click(`[data-things-make="${Book.name}"]`);
 		await ready(true);
-		assert.equal(await browser.evaluate(`document.querySelector('${source}').value`), "local");
+		assert.equal(await browser.evaluate(activeSource), "local");
 	};
 	const finish = async () => {
 		await ready(true);
@@ -162,24 +160,28 @@ it("chooses a source once in Make and never offers a connection on a local book"
 	const { shows, ready, absent, photo, start, finish } = controls(page);
 	try {
 		await start();
-		assert.deepEqual(await browser.evaluate(`Array.from(document.querySelector('${source}').options,o=>o.text)`), [
-			"Local",
-			"Google Contacts",
-			"Outlook",
-			"CardDAV",
-		]);
+		await absent('select[name="provider"]');
+		assert.deepEqual(
+			await browser.evaluate(`Array.from(document.querySelectorAll('${source}'),row=>row.dataset.accountType)`),
+			["local", "google", "outlook", "carddav"],
+		);
+		await shows("Store on this Pi");
+		await shows("Sync your saved Google contacts");
+		await shows("default contacts folder");
+		await shows("Domeneshop, iCloud, Nextcloud, Fastmail");
 		await photo("make");
-		await browser.evaluate(choose("provider", "google"));
+		await browser.evaluate(`document.querySelector('[data-account-type="google"]').focus()`);
+		await browser.enter();
 		await shows("Google application");
 		await shows("Enable Google App Registrations");
 		await ready(false);
 		await photo("connect");
-		await browser.evaluate(choose("provider", "outlook"));
+		await browser.click('[data-account-type="outlook"]');
 		await shows("Microsoft sign-in email");
 		await browser.type('input[placeholder="you@outlook.com"]', "fixture@example.org");
 		await shows("Sign in with Microsoft");
 		await ready(false);
-		await browser.evaluate(choose("provider", "carddav"));
+		await browser.click('[data-account-type="carddav"]');
 		await ready(false);
 		await shows("Preset (optional)");
 		await shows("Server URL");
@@ -188,7 +190,7 @@ it("chooses a source once in Make and never offers a connection on a local book"
 		const value = async (field: string) => browser.evaluate(`document.querySelector('${field}').value`);
 		const preset = 'select[name="preset"]';
 		const form = `document.querySelector('${password}').form`;
-		assert.equal(await value('select[name="provider"]'), "carddav");
+		assert.equal(await browser.evaluate(activeSource), "carddav");
 		assert.equal(await value(preset), "");
 		assert.equal(await value(server), "");
 		assert.deepEqual(await browser.evaluate(`Array.from(document.querySelector('${preset}').options,o=>o.value)`), [
@@ -198,7 +200,7 @@ it("chooses a source once in Make and never offers a connection on a local book"
 		assert.equal(await browser.evaluate(`${form}.checkValidity()`), false);
 		await photo("dav");
 		for (const key of Object.keys(presets) as Preset[]) {
-			await browser.evaluate(choose("preset", key));
+			await browser.evaluate(choosePreset(key));
 			await shows(presets[key].hint);
 			assert.equal(await value(server), presets[key].server);
 			assert.equal(await value(user), "");
@@ -215,24 +217,24 @@ it("chooses a source once in Make and never offers a connection on a local book"
 			await browser.type(password, "not-a-password");
 			assert.equal(await browser.evaluate(`${form}.checkValidity()`), true);
 		}
-		await browser.evaluate(choose("preset", "fastmail"));
+		await browser.evaluate(choosePreset("fastmail"));
 		await shows(presets.fastmail.hint);
 		await browser.type(password, "not-a-password");
 		await browser.type(server, "directory/");
 		assert.equal(await value(password), "");
 		assert.equal(await value(preset), "");
 		assert.equal(await value(server), `${presets.fastmail.server}directory/`);
-		await browser.evaluate(choose("preset", "nextcloud"));
+		await browser.evaluate(choosePreset("nextcloud"));
 		await shows(presets.nextcloud.hint);
 		await browser.type(server, "http://example.org/");
 		assert.equal(await browser.evaluate(`${form}.checkValidity()`), false);
 		await browser.type(password, "not-a-password");
-		await browser.evaluate(choose("provider", "outlook"));
+		await browser.click('[data-account-type="outlook"]');
 		await shows("Microsoft sign-in email");
-		await browser.evaluate(choose("provider", "carddav"));
+		await browser.click('[data-account-type="carddav"]');
 		await shows("Server URL");
 		assert.equal(await browser.evaluate(`document.querySelector('${password}').value`), "");
-		await browser.evaluate(choose("provider", "local"));
+		await browser.click('[data-account-type="local"]');
 		await absent(password);
 		await finish();
 		await shows("No contacts yet");
@@ -262,10 +264,10 @@ it("tests and selects a mock CardDAV book before Make, updates credentials and c
 	try {
 		const { calls, config, seed, cards } = fixture(t);
 		await start();
-		await browser.evaluate(choose("provider", "carddav"));
+		await browser.click('[data-account-type="carddav"]');
 		await shows("Test connection");
 		const discover = async () => {
-			await browser.evaluate(choose("preset", "domeneshop"));
+			await browser.evaluate(choosePreset("domeneshop"));
 			await shows(presets.domeneshop.hint);
 			await browser.type(user, login.user);
 			await browser.type(password, login.password);
@@ -289,6 +291,8 @@ it("tests and selects a mock CardDAV book before Make, updates credentials and c
 		await ready(true);
 		await browser.evaluate(chooseBook("Personal"));
 		await shows("Changes and deletions");
+		await browser.click('[data-account-type="carddav"]');
+		await ready(true);
 		await photo("create");
 		assert.ok(calls.length > 0 && calls.every((c) => c.startsWith("PROPFIND")));
 		await finish();
@@ -380,7 +384,7 @@ it("uses one CardDAV result directly in Make on a phone, without a preset or a s
 		config.single = true;
 		const url = `${config.origin}${config.base}`;
 		await start();
-		await browser.evaluate(choose("provider", "carddav"));
+		await browser.click('[data-account-type="carddav"]');
 		await shows("Server URL");
 		await browser.type(server, url);
 		await photo("carddav");
@@ -450,7 +454,7 @@ it("only completes the original source on a pending legacy book", async (t) => {
 		await shows("Test connection");
 		await absent(source);
 		await absent("[data-local-instead]");
-		await browser.evaluate(choose("preset", "domeneshop"));
+		await browser.evaluate(choosePreset("domeneshop"));
 		await browser.type(user, login.user);
 		await browser.type(password, login.password);
 		await browser.click(submit);

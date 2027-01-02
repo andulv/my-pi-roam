@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "catherder.contacts",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"title": "Contacts",
 	"description": "Independent address books for local contacts, Google Contacts, Outlook and CardDAV.",
 	"requires": ["pi.auth", "pi.secrets"]

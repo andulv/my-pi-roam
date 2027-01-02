@@ -8,10 +8,10 @@ An **Address book** is one independent SQLite database on this Pi. Create one pe
 
 ## Create an address book
 
-In a trusted workspace where you’re an admin, choose **Settings → + New → Address book**. Name the book and pick its [source](create.png):
+In a trusted workspace where you’re an admin, choose **Settings → + New → Address book**. Name the book and pick a [source](create.png) from the four rows. A checkmark shows your selection.
 
-- **Local** (default): no sign-in. Add contacts or import a vCard.
-- **Google Contacts** or **Outlook**: sign in to the account you want to sync.
+- **Local address book** (default): no sign-in. Add contacts or import a vCard.
+- **Google Contacts** or **Microsoft 365 / Outlook.com**: sign in to the account you want to sync.
 - **CardDAV**: [test the connection and choose one address book](#carddav).
 
 Press **Make**. For remote books this downloads the contacts before the book is created. Canceling setup or a failed initial download leaves no new book. If opened from Settings, choose **Open address book**. If the first download fails or a sign-in expires, test the connection or sign in again before retrying. Books started with an older version can finish setup for their original source.

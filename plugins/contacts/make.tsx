@@ -1,7 +1,11 @@
 import type { InputOf } from "@earendil-works/pi-roam/v1";
 import {
+	CheckIcon,
+	ChoiceRow,
 	type MakeProps,
 	type MakeState,
+	RowHeading,
+	RowList,
 	useAction,
 	useHeld,
 	useMakeState,
@@ -16,6 +20,13 @@ import { CloudSignIn } from "./settings.tsx";
 
 type Input = InputOf<typeof Book>;
 type Provider = AccountStatus["provider"];
+
+const choices = [
+	["local", "local", "localHint"],
+	["google", "googleName", "googleHint"],
+	["outlook", "microsoftName", "microsoftHint"],
+	["carddav", "carddavName", "carddavHint"],
+] as const;
 
 export function Make({ workspace, onState, blocked, prefill }: MakeProps<Input>) {
 	const { t } = useMessages(messages);
@@ -35,46 +46,53 @@ export function Make({ workspace, onState, blocked, prefill }: MakeProps<Input>)
 		return { kind: "missing", line: t(provider === "carddav" ? "testFirst" : "signInFirst") };
 	}, [provider, input, drafting, pending, t]);
 	return (
-		<div className={`${s.shell} ${s.inline}`}>
-			<fieldset className={s.make} disabled={blocked || pending}>
-				<label>
-					{t("source")}
-					<select
-						name="provider"
-						value={provider}
-						onChange={(e) => {
+		<>
+			<RowHeading>{t("source")}</RowHeading>
+			<RowList>
+				{choices.map(([value, label, hint]) => (
+					<ChoiceRow
+						key={value}
+						data={{ "data-account-type": value }}
+						Icon={undefined}
+						name={t(label)}
+						description={t(hint)}
+						current={provider === value}
+						end={provider === value ? <CheckIcon /> : undefined}
+						disabled={blocked || pending}
+						onChoose={() => {
+							if (provider === value) return;
 							stage(undefined);
-							pick(e.target.value as Provider);
+							pick(value);
 						}}
-					>
-						<option value="local">{t("local")}</option>
-						<option value="google">{t("googleName")}</option>
-						<option value="outlook">{t("microsoftName")}</option>
-						<option value="carddav">{t("carddavName")}</option>
-					</select>
-				</label>
-				<small>{t(provider === "local" ? "localHint" : "sharing")}</small>
-				{draft &&
-					provider !== "local" &&
-					(provider === "carddav" ? (
-						<DavForm
-							draft={draft}
-							run={run}
-							blocked={blocked}
-							testing={pending}
-							picked={(choice) => stage(choice && { provider, ...choice })}
-						/>
-					) : (
-						<CloudSignIn
-							key={provider}
-							auth={draft}
-							thing={draftThing(workspace)}
-							provider={provider}
-							finish={(attempt) => stage({ provider, attempt })}
-							clear={() => stage(undefined)}
-						/>
-					))}
-			</fieldset>
-		</div>
+					/>
+				))}
+			</RowList>
+			{provider !== "local" && (
+				<div className={`${s.shell} ${s.inline}`}>
+					<fieldset className={s.make} disabled={blocked || pending}>
+						<small>{t("sharing")}</small>
+						{draft &&
+							(provider === "carddav" ? (
+								<DavForm
+									draft={draft}
+									run={run}
+									blocked={blocked}
+									testing={pending}
+									picked={(choice) => stage(choice && { provider, ...choice })}
+								/>
+							) : (
+								<CloudSignIn
+									key={provider}
+									auth={draft}
+									thing={draftThing(workspace)}
+									provider={provider}
+									finish={(attempt) => stage({ provider, attempt })}
+									clear={() => stage(undefined)}
+								/>
+							))}
+					</fieldset>
+				</div>
+			)}
+		</>
 	);
 }

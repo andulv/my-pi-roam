@@ -62,6 +62,11 @@ export function UpdatePassword({ manage, source, run, done }: Existing) {
 	);
 }
 
+// Keep Test connection and discovery feedback above the fixed Make button, including on short screens.
+function reveal(node: HTMLElement | null) {
+	node?.scrollIntoView({ block: "nearest" });
+}
+
 export function DavForm(props: Existing | New) {
 	const { run } = props;
 	const making = "draft" in props;
@@ -247,7 +252,7 @@ export function DavForm(props: Existing | New) {
 							</select>
 						</label>
 					)}
-					<output>
+					<output ref={reveal}>
 						{!book
 							? `Found ${books.length} address books. Choose one to sync.`
 							: book.readOnly
@@ -257,12 +262,12 @@ export function DavForm(props: Existing | New) {
 				</>
 			)}
 			{problem && (
-				<div role="alert" className={s.notice}>
+				<div ref={reveal} role="alert" className={s.notice}>
 					{problem} Enter the password again to retry.
 				</div>
 			)}
 			{(!making || !books.length) && (
-				<button type="submit" disabled={!!books.length && !book}>
+				<button ref={making ? reveal : undefined} type="submit" disabled={!!books.length && !book}>
 					{books.length ? "Connect and sync" : making && props.testing ? "Testing…" : "Test connection"}
 				</button>
 			)}
