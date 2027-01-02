@@ -91,7 +91,7 @@ Drafts created by other clients remain read-only in Pi. Discarding a linked draf
 
 ### Send a message
 
-After first sync, a human administrator can enable **Settings → Sending**. Test and Save authenticate without sending. Microsoft requires **Authorize sending with Microsoft** first; consent alone does not enable sending. Use port 587 with STARTTLS, or 465 with implicit TLS on non-Microsoft accounts.
+After first sync, an administrator can enable **Settings → Sending**. Test and Save authenticate without sending. Microsoft requires **Authorize sending with Microsoft** first; consent alone does not enable sending. Use port 587 with STARTTLS, or 465 with implicit TLS on non-Microsoft accounts.
 
 | Provider | SMTP submission (port 587, required STARTTLS) | Sent copy |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ After first sync, a human administrator can enable **Settings → Sending**. Tes
 
 For other password accounts use an offered provider host. Never have both Pi and the provider save a Sent copy. Sent is visible to mailbox readers; Pi’s copy retains Bcc, but delivered headers do not.
 
-Only people with **Send mail** (Admins by default) can submit. Review recipients, quotes and omitted attachments. Click **Send** or press Ctrl/⌘+Enter. Pi submits the reviewed revision only. File attachments are not supported yet.
+To allow a person or a session’s agents to draft and send without managing the mailbox, give them **Editor** and select **Share → More roles → Send mail** on that mailbox. Remove the extra role to leave drafting and organizing intact. **Admin** always includes sending and account settings, for people and agents alike. Password entry and interactive OAuth consent stay in the account UI. Review recipients, quotes and omitted attachments. Click **Send** or press Ctrl/⌘+Enter. Pi submits the reviewed revision only. File attachments are not supported yet.
 
 | Outcome | What to do |
 |---|---|
@@ -129,7 +129,9 @@ Use `api("catherder__imap_mailboxes__mailbox")`. Pass the Mailbox Thing ID as `m
 
 - `search`, `show`, `count`, `address`, `help`: native read-only Notmuch arguments, e.g. `args: ["--format=json", "--limit=20", "subject:invoice"]`. Page with `--offset` (1 MiB per call). No raw files, decryption or configuration options.
 - `status` and `folders` give sync state and exact paths. `create_folder`, `move` and `trash` require Organize. Supply a source folder and 1–100 explicit Message-IDs for message moves, not thread IDs or searches. Check `failed` as well as `error`.
-- With Editor access, use `create_draft`, `reply_draft`, `list_drafts`, `get_draft` and `update_draft`. Update by local draft ID and revision. `find` / `replace` changes one unambiguous phrase outside quotes. On conflict read the latest revision first. Agents cannot discard or send drafts.
+- With Editor access, use `create_draft`, `reply_draft`, `list_drafts`, `get_draft` and `update_draft`. Update by local draft ID and revision. `find` / `replace` changes one unambiguous phrase outside quotes. On conflict read the latest revision first. Agents cannot discard drafts.
+- With **Send mail** or Admin, call `send_draft` with the exact draft ID and reviewed revision. Send only on explicit instruction. If SMTP accepted but filing failed, use `retry_filing`, never resubmit. Do not retry an unknown outcome.
+- Admins can inspect `settings`, use `set_connection` for the interval and sender address, `set_folders`, `test_sending`, `set_sending` and `refresh`. Use the account UI to connect or reauthorize; never put secrets into tool calls.
 
 ## Server deployment
 

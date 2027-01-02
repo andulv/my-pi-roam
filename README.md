@@ -63,7 +63,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |
 | [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
-| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, organizing and human-only sending. |
+| [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, organizing and role-based sending. |
 | [Microsoft App Registrations](plugins/microsoft-auth/) | Stores named Microsoft Entra Web clients for Mail, Calendar and Contacts, separately from account grants. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
 | [Subscriptions](plugins/subscriptions/) | Shows every AI provider's quota, reset times and prepaid credit in one panel: a pane in a session, the composer's footer and a panel from anywhere. |

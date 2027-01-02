@@ -430,7 +430,7 @@ function SendingSettings(props: Settings) {
 				<input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} />
 				Enable sending
 			</label>
-			<small>Only people with Send access can send mail.</small>
+			<small>Admins and anyone granted Send mail can send, including agents.</small>
 			{enabled && (
 				<>
 					<label>

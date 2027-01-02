@@ -10,9 +10,9 @@ Resume the current folder, search, results page, preview, scroll positions and t
 
 Choose the provider and sign-in method in one step. Expand a settings row to edit it. Keep Sending open after Microsoft authorization without enabling it automatically.
 
-Add opt-in, human-only Send with authenticated SMTP, verified TLS and separate Microsoft consent. Submit the reviewed revision, protect Bcc, preserve uncertain submissions and retry Sent filing or draft cleanup without resending. Verify the Domeneshop and Gmail round trip with a blind copy to Outlook.
+Add Send mail as a Pi Roam plugin role for people and agents. Admin includes sending and settings. Submit drafts with authenticated SMTP, verified TLS and separate Microsoft consent. Submit the reviewed revision, protect Bcc, preserve uncertain submissions and retry Sent filing or draft cleanup without resending. Verify the Domeneshop and Gmail round trip with a blind copy to Outlook.
 
-Group account settings in Connection, Sending and Mailbox. Detect Drafts and Trash automatically with optional folder overrides. Editors can organize mail and collaborate on mailbox drafts without additional switches. Only human administrators can enable and use Send.
+Group account settings in Connection, Sending and Mailbox. Detect Drafts and Trash automatically with optional folder overrides. Editors can organize mail and collaborate on mailbox drafts without additional switches.
 
 Autosave after two seconds of inactivity, save immediately with Ctrl/⌘+S, Back or tab close, and reopen saved work from Drafts. Revision checks protect concurrent edits. On ordinary refresh mbsync publishes drafts, confirming replacements before retiring prior revisions.
 

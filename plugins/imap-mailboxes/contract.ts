@@ -24,7 +24,7 @@ export const Commands = ["search", "show", "address", "count", "help"] as const;
 export type Command = (typeof Commands)[number];
 export const Args = arr(str({ max: 8192 }), { max: 64 });
 export const Output = obj({ output: str(), error: str() });
-const Account = {
+export const Account = {
 	host: str({ max: 253 }),
 	user: str({ max: 320 }),
 	email: opt(str({ max: 320 })),
@@ -65,13 +65,13 @@ export const Sending = obj({
 export type Sending = Static<typeof Sending>;
 export const Submission = oneOf("submitting", "accepted", "unknown");
 export type Submission = Static<typeof Submission>;
-const Mappings = obj({ drafts: str({ max: 1024 }), trash: str({ max: 1024 }) });
-const Status = obj({
+export const FolderFields = { drafts: str({ max: 1024 }), trash: str({ max: 1024 }) };
+export const Status = obj({
 	sending: opt(Sending),
 	smtpConsent: opt(bool()),
 	autoDrafts: opt(str()),
 	autoTrash: opt(str()),
-	folderOverrides: opt(Mappings),
+	folderOverrides: opt(obj(FolderFields)),
 	draftVersion: opt(int()),
 	draftFolder: opt(str()),
 	syncSoon: opt(bool()),
@@ -195,8 +195,9 @@ export const AgentContent = obj({
 	),
 	error: str(),
 });
-const SendArgs = obj({ id, revision: int({ min: 1, max: Number.MAX_SAFE_INTEGER }) });
-const SendResult = obj({ outcome: oneOf("accepted", "unknown", "rejected", "filed"), error: str() });
+export const SendFields = { id, revision: int({ min: 1, max: Number.MAX_SAFE_INTEGER }) };
+const SendArgs = obj(SendFields);
+export const SendResult = obj({ outcome: oneOf("accepted", "unknown", "rejected", "filed"), error: str() });
 export type SendResult = Static<typeof SendResult>;
 
 const SignInMethod = oneOf("google", "microsoft");
@@ -211,8 +212,9 @@ const StartSignIn = obj({
 });
 export type StartSignIn = Static<typeof StartSignIn>;
 export const signInTarget = (registration: ThingId, smtp?: boolean) => `${registration}:${smtp ? "smtp" : "imap"}`;
+export const Sender = mailPlugin.role("sender", { label: messages.message("sendMail") });
 export const Mailbox = mailPlugin.thing("mailbox", {
-	version: 9,
+	version: 10,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
@@ -230,7 +232,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		refresh: method(obj({}), obj({ error: str() })),
 		run: method(obj({ command: oneOf(...Commands), args: Args }), Output),
 		folders: method(obj({}), Folders),
-		setFolders: method(Mappings, obj({ error: str() })),
+		setFolders: method(obj(FolderFields), obj({ error: str() })),
 		create_folder: method(obj(CreateArgs), EditResult),
 		mark_read: method(obj({ messages: TrashArgs.messages }), EditResult),
 		move_folder: method(obj({ from: folderName, parent: str({ max: 1024 }) }), obj({ to: str(), error: str() })),
@@ -296,14 +298,12 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		},
 		send: {
 			label: messages.message("sendMail"),
-			atLeast: admin,
-			for: "people",
-			gives: ["compose", "sendDraft", "retryFiling"],
+			atLeast: [admin, Sender],
+			gives: ["read", "sendDraft", "retryFiling"],
 		},
 		manage: {
 			label: messages.message("manage"),
 			atLeast: admin,
-			for: "people",
 			gives: [
 				"organize",
 				"setFolders",
@@ -312,7 +312,6 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 				"registrations",
 				"startSignIn",
 				"finishSignIn",
-				"compose",
 				"testSending",
 				"setSending",
 			],

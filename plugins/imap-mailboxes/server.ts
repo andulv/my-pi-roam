@@ -326,8 +326,7 @@ export default defineFacet((host) => {
 			}
 			async function sending(settings: Sending | undefined, persist: boolean, ctx: Context) {
 				return exclusive(async (path, config) => {
-					if (held.caller.kind !== "person" || !held.granted.has("manage"))
-						throw new MailError("Manage access is required.");
+					if (!held.granted.has("manage")) throw new MailError("Manage access is required.");
 					if (settings) {
 						if (!canSync()) throw new MailError("Mail is paused.");
 						await checkSending(path, config, settings);
@@ -346,8 +345,7 @@ export default defineFacet((host) => {
 				ctx: Context,
 			): Promise<SendResult> {
 				try {
-					if (held.caller.kind !== "person" || !held.granted.has("send"))
-						throw new MailError("Human Send permission is required.");
+					if (!held.granted.has("send")) throw new MailError("Send mail permission is required.");
 					if (!canSync()) throw new MailError("Mail is paused.");
 					return await exclusive(async (path, config, state) => {
 						const settings = config.sending;
@@ -611,6 +609,8 @@ export default defineFacet((host) => {
 					}, {}),
 				configure: ({ password, ...fields }, ctx) =>
 					safe(async () => {
+						if (password && held.caller.kind !== "person")
+							throw new MailError("Enter credentials in mailbox settings.");
 						if (editing.has(thing) || jobs.has(thing))
 							throw new MailError("Wait for the current operation to finish.");
 						editing.add(thing);

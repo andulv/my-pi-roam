@@ -3,6 +3,6 @@
 	"name": "catherder.imap-mailboxes",
 	"version": "0.1.0",
 	"title": "IMAP Mailboxes",
-	"description": "IMAP mailboxes with local search, collaborative drafts, organizing and human-only sending.",
+	"description": "IMAP mailboxes with local search, collaborative drafts, organizing and role-based sending.",
 	"requires": ["pi.auth", "pi.harness", "pi.layout", "pi.secrets"]
 }
