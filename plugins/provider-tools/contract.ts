@@ -1,20 +1,14 @@
 import { providerToolsPlugin as providerTools } from "./plugin.ts";
-import { toolSwitches, switchSchemas } from "@earendil-works/pi-roam/v1/harness";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 
 export { providerTools };
-const original = ["search", "codex"] as const;
-export const names = [...original, "anthropic"] as const;
-const switches = toolSwitches(original, "Provider Tools");
-const V1 = providerTools.thing("tools", {
+export const names = ["search", "codex", "anthropic"] as const;
+const switches = toolSwitches(names, "Provider Tools");
+export const Kind = providerTools.thing("tools", {
   ...switches,
-  seed: { name: switches.seed.name, input: { disabled: [...original, "manage" as const] } },
+  version: 2,
+  seed: { name: switches.seed.name, input: { disabled: [...names, "manage"] } },
 });
-const next = toolSwitches(names, "Provider Tools");
-const { Disabled } = switchSchemas(names);
-export const Kind = V1.evolve(
-  e => e.state("disabled", Disabled).method("switchTool", next.methods.switchTool.args, Disabled),
-  { input: next.input, seed: { name: next.seed.name, input: { disabled: [...names, "manage"] } } },
-);
 export const messages = providerTools.messages({ en: {
   title: "Provider Tools",
   note: "Let selected providers search the web. Searches can incur charges and send queries outside Pi.",

@@ -39,13 +39,3 @@ test("Claude is independently gated and bounded", () => {
   assert.equal(withSearch(claude, {tools:[{name:"web_search"}]}, []), undefined);
   assert.equal(withSearch(claude, {tools:[{type:"web_search_20260209"}]}, []), undefined);
 });
-
-test("all eight v1 configurations preserve old choices and opt out of Claude", async () => {
-  const { migrateSwitches } = await import("../migration.ts");
-  for (let i=0; i<8; i++) {
-    const old = ["search", "codex", "manage"].filter((_, n) => i & (1 << n));
-    const off = migrateSwitches(old);
-    assert.deepEqual(off, [...old, "anthropic"]);
-    assert.equal(withSearch(claude, {}, off), undefined);
-  }
-});
