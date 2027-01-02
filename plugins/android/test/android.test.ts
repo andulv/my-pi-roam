@@ -269,3 +269,29 @@ test("Message folders page on the phone and keep archived threads separate", asy
 	const mixed = { ...p, query: async () => ({ items: [{ type: "SENT" }], total: 1 }) as never };
 	await assert.rejects(smsPage(mixed, "INBOX", 0), /badReply/);
 });
+
+test("Messages shares pending and recent first pages but not errors, older history or refreshes", async () => {
+	const { messagePages } = await import("../message-pages.ts");
+	let calls = 0;
+	const manage = {
+		texts: async () => {
+			if (++calls === 1) throw new Error("test offline");
+			return [];
+		},
+	} as unknown as Parameters<typeof messagePages>[0];
+	const first = messagePages(manage, 0);
+	const ctx = {} as Parameters<typeof first.texts>[1];
+	const args = { id: "42", offset: 0, archived: false };
+	await assert.rejects(first.texts(args, ctx), /test offline/);
+	const pending = first.texts(args, ctx);
+	assert.equal(first.texts(args, ctx), pending);
+	await pending;
+	await first.texts({ ...args }, ctx);
+	assert.equal(calls, 2);
+	await first.texts({ ...args, archived: true }, ctx);
+	await first.texts({ ...args, id: "41" }, ctx);
+	await first.texts({ ...args, offset: 30 }, ctx);
+	await first.texts({ ...args, offset: 30 }, ctx);
+	await messagePages(manage, 1).texts(args, ctx);
+	assert.equal(calls, 7);
+});

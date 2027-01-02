@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.25.1]
+
+Let phone reads run in parallel. Messages shows which view is loading and how long it has waited, and reuses recently opened folders and chats until refresh.
+
 ## [0.25.0]
 
 Switch between Conversations and Folders. Keep the conversation list beside the chat on wide screens. Follow each thread in chronological order with local day headings, older history and a jump to the latest message.

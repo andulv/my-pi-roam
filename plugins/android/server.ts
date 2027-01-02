@@ -61,18 +61,22 @@ export default defineFacet((host) => {
 			},
 		}),
 	);
-	// Serialize vault updates across callers.
-	let last: Promise<unknown> = Promise.resolve();
-	function run<T>(fn: () => Promise<T>) {
-		const result = last.then(fn).catch((error) => {
+	// A slow read must not block navigation. Writes (including credential changes) stay exclusive.
+	let lastWrite = Promise.resolve();
+	let allDone = lastWrite;
+	function run<T>(fn: () => Promise<T>, mode: "read" | "write" = "write") {
+		const ready = mode === "read" ? lastWrite : allDone;
+		const result = ready.then(fn).catch((error) => {
 			if (error instanceof PhoneError)
 				throw invalid("args", `android: ${error.key}`, { message: messages.message(error.key) });
 			throw error;
 		});
-		last = result.then(
+		const done = result.then(
 			() => undefined,
 			() => undefined,
 		);
+		if (mode === "read") allDone = Promise.all([allDone, done]).then(() => undefined);
+		else lastWrite = allDone = done;
 		return result;
 	}
 	thingServer(host, Device, {
@@ -81,7 +85,12 @@ export default defineFacet((host) => {
 			const connection = saved.at(self, thing);
 			const vault = self.get(Secrets, {});
 			const routes = transport(self, { workspace, callerKey: callerKeyOf(caller) });
-			function connected<T>(ctx: Ctx<PiRoamPrincipal>, fn: (p: Phone) => Promise<T>, changeTo?: string) {
+			function connected<T>(
+				ctx: Ctx<PiRoamPrincipal>,
+				fn: (p: Phone) => Promise<T>,
+				mode: "read" | "write" = "read",
+				changeTo?: string,
+			) {
 				return run(async () => {
 					const c = connection.value.value;
 					if (!c) throw new PhoneError("missing");
@@ -98,7 +107,7 @@ export default defineFacet((host) => {
 							ctx,
 						);
 					return result;
-				});
+				}, mode);
 			}
 			return {
 				tunnels: (_args, ctx) => routes.list(ctx),
@@ -106,7 +115,7 @@ export default defineFacet((host) => {
 					run(async () => {
 						const { host, port } = await local(connection.value.value?.host ?? "");
 						return `${host}:${port}`;
-					}),
+					}, "read"),
 				connection: () => self.derive([connection.value], ([c]) => (c ? { host: c.host, pin: c.pin } : null)),
 				save: ({ host, pin, clientId, token }, ctx) =>
 					run(async () => {
@@ -133,14 +142,14 @@ export default defineFacet((host) => {
 				smsPage: ({ box, offset }, ctx) => connected(ctx, (p) => smsPage(p, box, offset)),
 				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset, args.archived)),
 				sims: (_args, ctx) => connected(ctx, (p) => sims(p)),
-				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
+				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args), "write"),
 				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),
 				cards: (args, ctx) => connected(ctx, (p) => cards(p, args)),
 				clipboardHistory: ({ offset }, ctx) => connected(ctx, (p) => clipboardHistory(p, offset)),
-				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text)),
-				dialer: (args, ctx) => connected(ctx, (p) => dialer(p, args.number)),
+				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text), "write"),
+				dialer: (args, ctx) => connected(ctx, (p) => dialer(p, args.number), "write"),
 				albums: (_args, ctx) => connected(ctx, albums),
-				switchConnection: ({ host }, ctx) => connected(ctx, probe, host),
+				switchConnection: ({ host }, ctx) => connected(ctx, probe, "write", host),
 				disconnect: (ctx) =>
 					run(async () => {
 						await connection.update(() => null, ctx);

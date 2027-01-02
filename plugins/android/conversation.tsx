@@ -3,15 +3,16 @@ import { ArrowDownwardIcon } from "@earendil-works/elanor-icons-react/arrow-down
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { ArrowBackIcon, ErrorLine, ReplyIcon, RowNote, useAction } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Client } from "./client.ts";
 import { phoneNumber } from "./connection.ts";
 import type { Thread } from "./contract.ts";
+import { Loading } from "./message-loading.tsx";
+import type { Reader } from "./message-pages.ts";
 import m from "./messages.module.css";
 
 export function sender(t: Thread) {
 	return t.addresses.join(", ") || t.address || "Unknown sender";
 }
-type Messages = Awaited<ReturnType<Client["manage"]["texts"]>>;
+type Messages = Awaited<ReturnType<Reader["manage"]["texts"]>>;
 function dateLabel(date: Date) {
 	const today = new Date();
 	if (date.toDateString() === today.toDateString()) return "Today";
@@ -26,9 +27,10 @@ export function Conversation({
 	archived,
 	back,
 	reply,
-}: Client & { thread: Thread; archived: boolean; back: () => void; reply: (number: string) => void }) {
+}: Reader & { thread: Thread; archived: boolean; back: () => void; reply: (number: string) => void }) {
 	const number = thread.addresses.length <= 1 ? phoneNumber(sender(thread)) : "";
 	const [items, set] = useState<Messages>([]);
+	const [loaded, ready] = useState(false);
 	const [more, older] = useState(false);
 	const [away, jump] = useState(false);
 	const { run, pending, error } = useAction(held);
@@ -38,6 +40,7 @@ export function Conversation({
 	const [load] = useState(() => async (offset: number) => {
 		const result = await run((ctx) => manage.texts({ id: thread.id, offset, archived }, ctx));
 		if (result.kind !== "done") return;
+		ready(true);
 		const el = scroll.current;
 		distance.current = offset && el ? el.scrollHeight - el.scrollTop : 0;
 		const page = result.value.slice(0, 30).reverse();
@@ -77,14 +80,14 @@ export function Conversation({
 				onScroll={({ currentTarget: el }) => jump(el.scrollHeight - el.scrollTop - el.clientHeight > 180)}
 			>
 				<ErrorLine text={error} />
-				{(more || error) && (
-					<Button hierarchy="tertiary" disabled={pending} onClick={() => void load(items.length)}>
-						{pending ? "Loading…" : error ? "Retry" : "Load older messages"}
+				{!error && !loaded && <Loading label="Loading conversation" />}
+				{loaded && pending && <Loading label="Loading older messages" />}
+				{!pending && (more || error) && (
+					<Button hierarchy="tertiary" onClick={() => void load(items.length)}>
+						{error ? "Retry" : "Load older messages"}
 					</Button>
 				)}
-				{!items.length && !error && (
-					<RowNote>{pending ? "Loading conversation…" : "No messages in this conversation."}</RowNote>
-				)}
+				{loaded && !items.length && !error && <RowNote>No messages in this conversation.</RowNote>}
 				{items.map((item, i) => {
 					const when = new Date(item.sentAt);
 					const divider = !i || when.toDateString() !== new Date(items[i - 1].sentAt).toDateString();

@@ -12,13 +12,15 @@ import {
 	FolderIcon,
 	RowNote,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import s from "./android.module.css";
 import { Pager, Time } from "./browse.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { Composer } from "./compose.tsx";
 import type { SmsBox, Thread } from "./contract.ts";
 import { Conversation, sender } from "./conversation.tsx";
+import { Loading } from "./message-loading.tsx";
+import { messagePages, type Reader } from "./message-pages.ts";
 import m from "./messages.module.css";
 
 const folders = {
@@ -37,6 +39,8 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 	const [to, write] = useState<string>();
 	const [receipt, notify] = useState("");
 	const source = boxes ? box : "ALL";
+	const [sent, submitted] = useState(0);
+	const pages = useMemo(() => messagePages(client.manage, revision + sent), [client.manage, revision, sent]);
 	if (to !== undefined)
 		return (
 			<div className={m.write}>
@@ -44,6 +48,7 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 					{...client}
 					initial={to}
 					close={(message) => {
+						if (message) submitted((n) => n + 1);
 						write(undefined);
 						notify(message);
 					}}
@@ -106,10 +111,10 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 			{receipt && <output>{receipt}</output>}
 			<div className={m.panes} data-split={!!thread}>
 				<Directory
-					{...client}
+					held={client.held}
+					manage={pages}
 					key={source}
 					source={source}
-					revision={revision}
 					selected={thread?.id}
 					open={(t) => {
 						notify("");
@@ -118,8 +123,9 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 				/>
 				{thread && (
 					<Conversation
-						{...client}
-						key={`${source}:${thread.id}:${revision}`}
+						held={client.held}
+						manage={pages}
+						key={`${source}:${thread.id}:${pages.revision}`}
 						thread={thread}
 						archived={source === "ARCHIVED"}
 						back={() => select(undefined)}
@@ -130,8 +136,8 @@ export function Messages({ revision, reload, ...client }: Client & { revision: n
 		</section>
 	);
 }
-type DirectoryProps = Client & { source: Source; selected: string | undefined; open: (thread: Thread) => void };
-function Directory({ revision, ...props }: DirectoryProps & { revision: number }) {
+type DirectoryProps = Reader & { source: Source; selected: string | undefined; open: (thread: Thread) => void };
+function Directory(props: DirectoryProps) {
 	const [offset, go] = useState(0);
 	const [filter, find] = useState("");
 	return (
@@ -144,7 +150,7 @@ function Directory({ revision, ...props }: DirectoryProps & { revision: number }
 			/>
 			<Results
 				{...props}
-				key={`${revision}:${offset}`}
+				key={`${props.manage.revision}:${offset}`}
 				offset={offset}
 				go={go}
 				filter={filter.trim().toLowerCase()}
@@ -162,22 +168,17 @@ function Results({
 	go,
 	filter,
 }: DirectoryProps & { offset: number; go: (value: number) => void; filter: string }) {
-	const { data, error, pending } = useLoad(held, async (ctx) => {
+	const { data, error } = useLoad(held, async (ctx) => {
 		if (source === "ALL" || source === "ARCHIVED")
 			return { threads: await manage.threads({ offset, archived: source === "ARCHIVED" }, ctx) };
 		return { page: await manage.smsPage({ box: source, offset }, ctx) };
 	});
-	if (!data)
-		return (
-			<>
-				<ErrorLine text={error} />
-				{pending && <RowNote>Loading messages…</RowNote>}
-			</>
-		);
+	const [label, Icon] = source === "ALL" ? (["conversations", ChatBubbleIcon] as const) : folders[source];
+	if (!data) return error ? <ErrorLine text={error} /> : <Loading label={`Loading ${label}`} />;
 	const matches = (text: string) => text.toLowerCase().includes(filter);
 	const threads = data.threads?.slice(0, 30).filter((t) => matches(`${sender(t)} ${t.snippet}`));
 	const messages = data.page?.items.filter((item) => matches(`${item.address} ${item.body}`));
-	const [label, Icon] = source === "ALL" ? (["All", ChatBubbleIcon] as const) : folders[source];
+
 	return (
 		<>
 			{data.page && (

@@ -273,3 +273,27 @@
 		font-size: 12px;
 	}
 }
+.loading {
+	display: grid;
+	justify-items: center;
+	gap: 10px;
+	padding: 20px 6px;
+	font-size: 14px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.loading progress {
+	display: block;
+	width: min(100%, 15rem);
+	height: 6px;
+	accent-color: var(--ink);
+}
+
+.timeline > button,
+.timeline > .loading:not(:only-child) {
+	height: 32px;
+}
+.timeline > .loading:not(:only-child) {
+	padding: 0;
+	gap: 3px;
+}
