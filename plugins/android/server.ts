@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import { cards } from "./book.ts";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, media, storage } from "./files.ts";
@@ -132,6 +133,7 @@ export default defineFacet((host) => {
 				sims: (_args, ctx) => connected(ctx, (p) => sims(p)),
 				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
 				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),
+				cards: (args, ctx) => connected(ctx, (p) => cards(p, args)),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

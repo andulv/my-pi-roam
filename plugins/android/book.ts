@@ -1,0 +1,49 @@
+import { arr, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
+import type { Book, Card } from "./contract.ts";
+import type { Phone } from "./plainapp.ts";
+
+const values = arr(obj({ value: str() }));
+const contact = obj({
+	id: str(),
+	firstName: str(),
+	middleName: str(),
+	lastName: str(),
+	phoneNumbers: values,
+	emails: values,
+});
+const call = obj({ id: str(), name: str(), number: str(), type: str(), startedAt: str(), durationSec: int() });
+export async function cards(
+	p: Phone,
+	{ kind, offset, query }: { kind: Book; offset: number; query: string },
+): Promise<Card[]> {
+	async function read<S extends Schema>(schema: S, field: string, fields: string, sort = ""): Promise<Static<S>[]> {
+		const data = await p.query(
+			obj({ items: arr(schema) }),
+			`query Browse($offset:Int!,$query:String!){items:${field}(query:$query,offset:$offset,limit:21${sort}){${fields}}}`,
+			{ offset, query },
+		);
+		return data.items as Static<S>[];
+	}
+	const empty = { date: "", detail: "", numbers: [] };
+	switch (kind) {
+		case "Contacts":
+			return (
+				await read(contact, "contacts", "id firstName middleName lastName phoneNumbers {value} emails {value}")
+			).map((v) => ({
+				...empty,
+				id: v.id,
+				title: [v.firstName, v.middleName, v.lastName].filter(Boolean).join(" ") || "Unnamed contact",
+				subtitle: v.emails.map((e) => e.value).join(" · "),
+				numbers: v.phoneNumbers.map((n) => n.value),
+			}));
+		case "Calls":
+			return (await read(call, "calls", "id name number type startedAt durationSec")).map((v) => ({
+				...empty,
+				id: v.id,
+				title: v.name || v.type,
+				subtitle: [v.name && v.type, `${v.durationSec} s`].filter(Boolean).join(" · "),
+				date: v.startedAt,
+				numbers: [v.number],
+			}));
+	}
+}

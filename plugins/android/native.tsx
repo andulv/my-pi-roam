@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
+import { Collection } from "./book-view.tsx";
 import { type Client, useLoad } from "./client.ts";
 import { categories } from "./contract.ts";
 import { Files, MediaList } from "./files-view.tsx";
@@ -23,7 +24,7 @@ const views = [
 	["Photos", ImageIcon],
 	["Messages", ChatBubbleIcon],
 ] as const;
-const extra = ["Videos", "Audio", "Documents"] as const;
+const extra = ["Contacts", "Calls", "Videos", "Audio", "Documents"] as const;
 export type View = (typeof views)[number][0] | (typeof extra)[number];
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
@@ -50,6 +51,7 @@ export function Native(client: Client) {
 			</div>
 			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
+			{(view === "Contacts" || view === "Calls") && <Collection {...client} kind={view} key={`${view}:${tick}`} />}
 			{view === "Messages" && <Messages {...client} key={tick} />}
 			{(view === "Videos" || view === "Audio" || view === "Documents") && (
 				<MediaList {...client} key={`${view}:${tick}`} kind={view} />

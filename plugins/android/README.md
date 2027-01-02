@@ -10,6 +10,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **Photos** shows the newest photos first. Open a thumbnail for a larger preview or save the original.
 - **Audio, Videos and Documents** open from Home with recent files first. Save files up to 12 MiB.
 - **Messages** reads conversations on demand, newest first, without changing the phone’s read flags. Choose New SMS or reply to a single number, then review before sending. A receipt means submission, not delivery. Never retry an uncertain send without checking your phone first. Requires SMS access on the phone and in PlainApp.
+- **Contacts and Calls** list numbers from the phone. Choose SMS beside a number to compose a text.
 
 ## Pairing
 

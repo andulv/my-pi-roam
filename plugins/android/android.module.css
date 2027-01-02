@@ -221,3 +221,14 @@ button.tile:hover,
 	display: block;
 	margin-bottom: 0.25rem;
 }
+.search {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.6rem;
+}
+.note {
+	white-space: pre-wrap;
+	line-height: 1.5;
+	margin-top: 0.45rem;
+}

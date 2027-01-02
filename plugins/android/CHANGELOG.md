@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.11.0]
+
+Browse contacts and call history, search and start an SMS from a number.
+
+
 ## [0.10.0]
 
 Open Audio, Videos and Documents on Home to browse and save files.
