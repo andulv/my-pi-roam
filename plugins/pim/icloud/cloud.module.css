@@ -431,7 +431,19 @@
 	bottom: auto;
 	top: 8px;
 }
+.dismiss {
+	display: none;
+}
 @container (max-width: 650px) {
+	.shell button.dismiss,
+	.shell button.dismiss:hover {
+		display: block;
+		position: absolute;
+		inset: 45px 0 0;
+		z-index: 1;
+		border-radius: 0;
+		background: #0002;
+	}
 	.albums {
 		position: absolute;
 		z-index: 2;

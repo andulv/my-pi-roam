@@ -419,9 +419,20 @@ const FilesView = memo(function FilesView({
 			void fetchRows({ op: "drive" });
 			return;
 		}
-		toggle((shell.current?.clientWidth || 0) > 650);
 		void fetchRows({ op: "browse" });
 		void collection();
+		const el = shell.current;
+		if (!el) return;
+		let wide = el.clientWidth > 650;
+		toggle(wide);
+		const observer = new ResizeObserver(() => {
+			if (el.clientWidth && wide !== el.clientWidth > 650) {
+				wide = el.clientWidth > 650;
+				toggle(wide);
+			}
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
 	}, [fetchRows, collection, photos]);
 	const { rows, more, total } = listing;
 	const visible = useMemo(
@@ -454,7 +465,7 @@ const FilesView = memo(function FilesView({
 		range(["", ""]);
 		direction("native");
 		pick(a);
-		if ((shell.current?.clientWidth || 0) < 660) toggle(false);
+		if ((shell.current?.clientWidth || 0) <= 650) toggle(false);
 		void fetchRows({ op: "browse", key: a.key });
 	}
 	async function refresh() {
@@ -492,13 +503,16 @@ const FilesView = memo(function FilesView({
 		<>
 			<div className={s.body} ref={shell} style={shown ? undefined : { display: "none" }}>
 				{photos && rail && (
-					<Albums
-						shared={sharedStatus}
-						loadShared={loadShared}
-						albums={[...albums, ...shared]}
-						album={album}
-						choose={choose}
-					/>
+					<>
+						<button type="button" className={s.dismiss} aria-label="Close albums" onClick={() => toggle(false)} />
+						<Albums
+							shared={sharedStatus}
+							loadShared={loadShared}
+							albums={[...albums, ...shared]}
+							album={album}
+							choose={choose}
+						/>
+					</>
 				)}
 				<div className={s.main}>
 					<nav>
@@ -530,6 +544,7 @@ const FilesView = memo(function FilesView({
 							aria-pressed={selecting}
 							onClick={() => {
 								mode(!selecting);
+								anchor.current = "";
 								mark(new Set());
 							}}
 						>
@@ -539,70 +554,72 @@ const FilesView = memo(function FilesView({
 							{grid ? "List" : "Grid"}
 						</button>
 					</nav>
-					<div className={s.tools}>
-						<small>{photos && sort === "native" ? "iCloud order" : scope}</small>
-						<select
-							value={selectedSort}
-							aria-label="Sort"
-							onChange={(e) => {
-								const v = e.target.value;
-								if (v.startsWith("server:")) {
-									const by = v.split(":")[1] as typeof order;
-									sortBy("native");
-									if (by !== order) {
-										direction(by);
-										void fetchRows({
-											op: "browse",
-											key: album.key,
-											order: by,
-											start: dates[0],
-											end: dates[1],
-										});
-									}
-								} else sortBy(v);
-							}}
-						>
-							{photos && (
-								<optgroup label="iCloud · full collection">
-									<option value="server:native">
-										{dates.some(Boolean) ? "Date range" : album.key ? "Album order" : "Newest first"}
-									</option>
-									{!album.fixed && !dates.some(Boolean) && (
+					{!selecting && (
+						<div className={s.tools}>
+							<small>{photos && sort === "native" ? "iCloud order" : scope}</small>
+							<select
+								value={selectedSort}
+								aria-label="Sort"
+								onChange={(e) => {
+									const v = e.target.value;
+									if (v.startsWith("server:")) {
+										const by = v.split(":")[1] as typeof order;
+										sortBy("native");
+										if (by !== order) {
+											direction(by);
+											void fetchRows({
+												op: "browse",
+												key: album.key,
+												order: by,
+												start: dates[0],
+												end: dates[1],
+											});
+										}
+									} else sortBy(v);
+								}}
+							>
+								{photos && (
+									<optgroup label="iCloud · full collection">
+										<option value="server:native">
+											{dates.some(Boolean) ? "Date range" : album.key ? "Album order" : "Newest first"}
+										</option>
+										{!album.fixed && !dates.some(Boolean) && (
+											<>
+												<option value="server:asc">
+													{album.key && !album.dated ? "Forward" : "Oldest first"}
+												</option>
+												{album.key && (
+													<option value="server:desc">{album.dated ? "Newest first" : "Reverse"}</option>
+												)}
+											</>
+										)}
+									</optgroup>
+								)}
+								<optgroup label={scope}>
+									<option value="name">Name A–Z</option>
+									<option value="-name">Name Z–A</option>
+									{(!photos || dates.some(Boolean) || !album.dated) && (
 										<>
-											<option value="server:asc">
-												{album.key && !album.dated ? "Forward" : "Oldest first"}
-											</option>
-											{album.key && (
-												<option value="server:desc">{album.dated ? "Newest first" : "Reverse"}</option>
-											)}
+											<option value="-date">{photos ? "Taken ↓" : "Modified ↓"}</option>
+											<option value="date">{photos ? "Taken ↑" : "Modified ↑"}</option>
 										</>
 									)}
+									{photos && <option value="-added">Added ↓</option>}
+									<option value="-size">Largest</option>
+									<option value="size">Smallest</option>
+									<option value="type">Type</option>
 								</optgroup>
-							)}
-							<optgroup label={scope}>
-								<option value="name">Name A–Z</option>
-								<option value="-name">Name Z–A</option>
-								{(!photos || dates.some(Boolean) || !album.dated) && (
-									<>
-										<option value="-date">{photos ? "Taken ↓" : "Modified ↓"}</option>
-										<option value="date">{photos ? "Taken ↑" : "Modified ↑"}</option>
-									</>
-								)}
-								{photos && <option value="-added">Added ↓</option>}
-								<option value="-size">Largest</option>
-								<option value="size">Smallest</option>
-								<option value="type">Type</option>
-							</optgroup>
-						</select>
-						<button
-							type="button"
-							aria-pressed={options || !!type || dates.some(Boolean)}
-							onClick={() => expand(!options)}
-						>
-							Filters
-						</button>
-					</div>
-					{options && (
+							</select>
+							<button
+								type="button"
+								aria-pressed={options || !!type || dates.some(Boolean)}
+								onClick={() => expand(!options)}
+							>
+								Filters
+							</button>
+						</div>
+					)}
+					{options && !selecting && (
 						<div className={s.tools}>
 							{photos ? (
 								<label>
@@ -699,9 +716,16 @@ const FilesView = memo(function FilesView({
 									)
 								}
 							>
-								Select loaded (≤200)
+								{visible.length > 200 ? "Select first 200" : "Select loaded"}
 							</button>
-							<button type="button" onClick={() => mark(new Set())}>
+							<button
+								type="button"
+								disabled={!chosen.length}
+								onClick={() => {
+									mark(new Set());
+									anchor.current = "";
+								}}
+							>
 								Clear
 							</button>
 							<button
