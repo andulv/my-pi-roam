@@ -290,6 +290,69 @@ class Cloud:
                     }
                 )
             return {"entries": entries}
+        if op == "reminders":
+            return {
+                "entries": [
+                    {
+                        "name": item.title or "Untitled list",
+                        "detail": item.scope,
+                        "request": {"op": "tasks", "key": self.remember(item)},
+                    }
+                    for item in self.api.reminders.lists()
+                    if not item.deleted and not item.is_group
+                ]
+            }
+        if op in ("tasks", "completed"):
+            full = op == "completed"
+            snapshot = self.api.reminders.list_reminders(
+                self.objects[key],
+                include_completed=full,
+                download_assets=False,
+                max_reminders=301,
+            )
+            entries = []
+            if not full:
+                entries.append(
+                    {
+                        "name": "Include completed reminders",
+                        "request": {"op": "completed", "key": key},
+                    }
+                )
+            for task in snapshot.reminders[:300]:
+                due = task.due_date
+                tags = [
+                    "#" + snapshot.hashtags[t].name
+                    for t in task.hashtag_ids
+                    if t in snapshot.hashtags
+                ]
+                detail = [
+                    "Due "
+                    + (
+                        str(due.date())
+                        if task.all_day
+                        else due.isoformat(" ", timespec="minutes")
+                    )
+                    if due
+                    else None,
+                    "Flagged" if task.flagged else None,
+                    "Repeats" if task.recurrence_rule_ids else None,
+                    "Subtask" if task.parent_reminder_id else None,
+                    *tags,
+                ]
+                entries.append(
+                    {
+                        "name": ("✓ " if task.completed else "") + task.title,
+                        "detail": " · ".join(filter(None, detail)),
+                        "body": task.desc,
+                    }
+                )
+            count = len(snapshot.reminders)
+            return {
+                "entries": entries,
+                "notice": ("All" if full else "Open")
+                + " reminders · "
+                + ("first 300" if count > 300 else str(count)),
+            }
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
