@@ -70,13 +70,13 @@ npm ci --omit=dev --ignore-scripts
 pi-roam plugin install "$PWD"
 ```
 
-Both tools start enabled. Use **Settings → Agent tools → OpenUI** to override them per place. The tools are offered directly to main agents, not subagents or Code Mode scripts. The corresponding prompt is added only where available. No API key or other service is needed.
+Both tools start enabled. Use **Settings → Agent tools → OpenUI** to override them per place. The tools are offered directly to main agents, not subagents or Code Mode scripts. The prompt explains when to use each available tool and points to this document for syntax and examples. No API key or other service is needed.
 
 A blocking question is a native, session-scoped request. The first eligible participant to respond settles it; a submitted answer or cancellation comment is visible in tool output to transcript readers. Unsubmitted edits are local to the mounted card, not synchronized drafts. Stop withdraws a parked request. Restarting Pi preserves a parked call. Programs are limited to 16,000 characters, 40 controls and 10 steps; invalid programs return feedback before anyone is asked. Both controls and server check answers.
 
 ## Port notes and testing
 
-Based on [Pi Livecraft's OpenUI integration](https://github.com/andulv/pi-livecraft/tree/2e86b71) and [upstream OpenUI](https://github.com/thesysdev/openui/tree/main/packages/lang-core). Livecraft locked Lang 1.2.1 and React UI 0.20.3. This uses `@openuidev/lang-core` 1.4.3 for OpenUI statement and expression parsing, with a small Roam-specific component catalog instead of a second React design system. Following upstream's 1.4 signature work, the same schema supplies positional names, optionality, validation and agent hints. A static subset avoids executing actions or silently submitting an incomplete streaming form. This isn't a general-purpose renderer of Livecraft fences or stock `react-ui` programs.
+Based on [Pi Livecraft's OpenUI integration](https://github.com/andulv/pi-livecraft/tree/2e86b71) and [upstream OpenUI](https://github.com/thesysdev/openui/tree/main/packages/lang-core). Livecraft locked Lang 1.2.1 and React UI 0.20.3. This uses `@openuidev/lang-core` 1.4.3 for OpenUI statement and expression parsing, with a small Roam-specific component catalog instead of a second React design system. Following upstream's 1.4 signature work, the same schema supplies positional names, optionality, validation and correction hints for invalid calls. A static subset avoids executing actions or silently submitting an incomplete streaming form. This isn't a general-purpose renderer of Livecraft fences or stock `react-ui` programs.
 
 ```sh
 npm ci --ignore-scripts

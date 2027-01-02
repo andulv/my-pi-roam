@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { checkReply, defaults, message, type Values, valid } from "../answers.ts";
-import { askDescription, guidance, mixed, simple, summary, wizard } from "../guidance.ts";
+import { askDescription, chart, guidance, mixed, showDescription } from "../guidance.ts";
 import { compile, MAX_SOURCE, stepsOf } from "../program.ts";
 
-it("keeps the agent examples executable and recommends tailored controls before default choices", () => {
-	for (const source of [mixed, wizard, simple]) assert.ok(compile(source, true).form);
-	assert.equal(compile(summary).items.length, 3);
-	assert.ok(askDescription.indexOf(mixed) < askDescription.indexOf(simple));
+it("keeps direct tool examples short and executable, including mixed controls", () => {
+	assert.ok(askDescription.includes(mixed));
+	assert.ok(showDescription.includes(chart));
+	assert.deepEqual(
+		compile(mixed, true).fields.map((f) => f.kind),
+		["Slider", "Switch"],
+	);
+	assert.equal(compile(chart).items[0].kind, "BarChart");
+	assert.ok(askDescription.length + showDescription.length < 500);
 	assert.equal(guidance(false, false), undefined);
 	assert.ok(!guidance(false, true)?.includes("ask_user_question"));
 	assert.ok(!guidance(true, false)?.includes("show_openui"));

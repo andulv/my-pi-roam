@@ -2,36 +2,27 @@
 // Component calls are OpenUI Lang, not JSX. Only the host owns state and actions.
 import { z } from "zod";
 
-const components = new Map<string, { signature: string; build(args: unknown[]): unknown }>();
+const components = new Map<string, (args: unknown[]) => unknown>();
 function component<const N extends string, S extends Record<string, z.ZodType>>(kind: N, props: S) {
 	const schema = z.object({ kind: z.literal(kind), ...props });
 	const keys = Object.keys(props);
 	const signature = `${kind}(${keys.map((k) => k + (props[k].isOptional() ? "?" : "")).join(", ")})`;
-	components.set(kind, {
-		signature,
-		build(args) {
-			if (args.length > keys.length) throw new Error(`Too many arguments for ${signature}`);
-			const values = Object.fromEntries(keys.map((key, i) => [key, args[i] ?? undefined]));
-			const checked = schema.safeParse({ kind, ...values });
-			if (!checked.success) {
-				const issue = checked.error.issues[0];
-				throw new Error(`${signature}: ${issue.path.join(".")}: ${issue.message}`);
-			}
-			return checked.data;
-		},
+	components.set(kind, (args) => {
+		if (args.length > keys.length) throw new Error(`Too many arguments for ${signature}`);
+		const values = Object.fromEntries(keys.map((key, i) => [key, args[i] ?? undefined]));
+		const checked = schema.safeParse({ kind, ...values });
+		if (!checked.success) {
+			const issue = checked.error.issues[0];
+			throw new Error(`${signature}: ${issue.path.join(".")}: ${issue.message}`);
+		}
+		return checked.data;
 	});
 	return schema;
 }
 export function build(name: string, args: unknown[]) {
 	const entry = components.get(name);
 	if (!entry) throw new Error(`Unknown component ${name}. Available: ${[...components.keys()].join(", ")}.`);
-	return entry.build(args);
-}
-export function signatures(show: boolean) {
-	return [...components]
-		.filter(([name]) => show || name !== "DraftPrompt")
-		.map(([, entry]) => entry.signature)
-		.join("; ");
+	return entry(args);
 }
 const label = z.string().trim().min(1).max(300);
 const text = z.string().trim().min(1).max(8000);

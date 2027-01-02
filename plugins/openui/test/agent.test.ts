@@ -4,8 +4,9 @@ import { BACKGROUND_CONTEXT as context, Request, RequestInbox, until, withTicks 
 import { testHarness, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { ASK, SHOW } from "../contract.ts";
-import { simple } from "../guidance.ts";
 import { mainOf, plugins, setup, waitFor } from "./session.ts";
+
+const simple = `root = Questions([Question("target", "Where first?", ["Staging", "Production"], false, true)])`;
 
 it("parks the actual tool, rejects invalid answers, survives restart and resumes the original call once", async () => {
 	let server = await testServer({ plugins }, context);
@@ -73,7 +74,7 @@ it("Stop withdraws the request rather than leaving a stale Inbox entry", async (
 	}
 });
 
-it("puts the choice of tools and mixed controls in the actual prompt; a broken form returns feedback, not a request", async () => {
+it("keeps the model prompt brief and points to on-demand OpenUI docs; invalid forms return feedback", async () => {
 	const server = await testServer({ plugins }, context);
 	try {
 		const harness = await testHarness(server, { plugins: plugins.slice(0, 1) }, context);
@@ -86,7 +87,13 @@ it("puts the choice of tools and mixed controls in the actual prompt; a broken f
 			]);
 			assert.equal((await harness.ask("Decide", context)).status, "done");
 			const instructions = harness.sections().get("openui") ?? "";
-			for (const token of [ASK, SHOW, "Slider(", "Step(", "Wizard(", "Chips(", "Markdown"])
+			assert.ok(instructions.length <= 400, "Keep the OpenUI section within ~100 tokens");
+			assert.doesNotMatch(instructions, /Slider\(|QuestionOption\(/);
+			assert.match(
+				harness.sections().get("codemode") ?? "",
+				/catherder__openui__tools: .*interactive chat replies and user questions/,
+			);
+			for (const token of [ASK, SHOW, "sliders", "wizard", 'pi__docs__tools__read({doc:"catherder.openui"})'])
 				assert.ok(instructions.includes(token), `Missing ${token} from ${[...harness.sections().keys()]}`);
 			assert.equal(harness.results()[0].isError, true);
 			assert.match(harness.results()[0].text, /Not shown.*Form or Wizard/);

@@ -26,10 +26,7 @@ import { askDescription, guidance, showDescription } from "./guidance.ts";
 import { compile } from "./program.ts";
 
 const params = obj({
-	ui: described(
-		source,
-		"OpenUI Lang program starting with root = ... . Field IDs must be unique. Put controls inside one Form, Wizard or Questions.",
-	),
+	ui: described(source, "OpenUI Lang, starting with root = ... . Group inputs in one Form, Wizard or Questions."),
 });
 function result(text: string) {
 	return { output: [{ type: "text" as const, text }] };
@@ -140,7 +137,8 @@ export default defineFacet((_host, self) => {
 	switchesTools(self, Kind, {
 		names,
 		seed: "OpenUI",
-		description: "Configure OpenUI questions and inline cards.",
-		instructions: "Turn the two interactive tools on or off per place.",
+		description: "Use OpenUI for interactive chat replies and user questions. Tool settings.",
+		instructions:
+			"Use the direct tools show_openui and ask_user_question for cards. This namespace turns them on or off per place.",
 	});
 });

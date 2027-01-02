@@ -26,6 +26,10 @@ import {
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 export const plugins = [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER];
 export async function setup(server: TestServer, calls: [string, string][]) {
+	const add = await project(server);
+	return add("OpenUI", calls);
+}
+export async function project(server: TestServer) {
 	const user = await owner(server, context);
 	const by = { kind: "person", person: user.person } as const;
 	const { pi, home } = await server.host.root(async (ctx) => {
@@ -39,30 +43,36 @@ export async function setup(server: TestServer, calls: [string, string][]) {
 		);
 		return { pi, home: made.workspace };
 	}, context);
-	const script = [...calls.map(([name, ui]) => callAnswer(name, { ui })), "Thanks for the input."];
-	const provider = await testModelProvider(server, { workspace: home, by: user, script }, context);
-	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-	const session = await server.host.root(
-		async (ctx) =>
-			sessionOf(
-				(
-					await makeWorkspace(
-						await ctx.get(Things, {}),
-						SessionWorkspace,
-						{ workspace: home, name: "OpenUI", input: { model }, by },
-						ctx,
-					)
-				).workspace,
-			),
-		context,
-	);
-	const client = await server.client(user, context);
-	const send = () =>
-		client.root(async (ctx) => {
-			const send = withTicks(await mainOf(session, ctx), "send")!;
-			await send.submit({ parts: ["Help me decide."], whenBusy: "steer", requestId: uuidv7() }, ctx);
-		}, context);
-	return { session, user, client, send, url: `/w/${pi}/${home}/${session}?app=pi.coding.app` };
+	return async (name: string, calls: [string, string][]) => {
+		const script = [...calls.map(([tool, ui]) => callAnswer(tool, { ui })), "Thanks for the input."];
+		const provider = await testModelProvider(
+			server,
+			{ workspace: home, by: user, script, name: `Provider for ${name}` },
+			context,
+		);
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const session = await server.host.root(
+			async (ctx) =>
+				sessionOf(
+					(
+						await makeWorkspace(
+							await ctx.get(Things, {}),
+							SessionWorkspace,
+							{ workspace: home, name, input: { model }, by },
+							ctx,
+						)
+					).workspace,
+				),
+			context,
+		);
+		const client = await server.client(user, context);
+		const send = () =>
+			client.root(async (ctx) => {
+				const send = withTicks(await mainOf(session, ctx), "send")!;
+				await send.submit({ parts: ["Help me decide."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+			}, context);
+		return { session, name, user, client, send, url: `/w/${pi}/${home}/${session}?app=pi.coding.app` };
+	};
 }
 export async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
