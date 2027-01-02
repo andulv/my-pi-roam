@@ -14,6 +14,7 @@ import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, storage } from "./files.ts";
+import { photos, preview } from "./photos.ts";
 import { counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 
@@ -123,6 +124,8 @@ export default defineFacet((host) => {
 				volumes: (_args, ctx) => connected(ctx, (p) => storage(p)),
 				files: (args, ctx) => connected(ctx, (p) => entries(p, args)),
 				download: (args, ctx) => connected(ctx, (p) => download(p, args.path)),
+				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset)),
+				preview: (args, ctx) => connected(ctx, (p) => preview(p, args.id)),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

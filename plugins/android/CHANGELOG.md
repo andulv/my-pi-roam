@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.7.0]
+
+Browse photos with thumbnails, larger previews and original downloads.
+
+
 ## [0.6.0]
 
 Browse shared phone storage and download individual files up to 12 MiB.

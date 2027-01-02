@@ -1,15 +1,17 @@
 import { Button } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, FolderIcon, HomeIcon, RefreshIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, FolderIcon, HomeIcon, ImageIcon, RefreshIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
 import { type Client, useLoad } from "./client.ts";
 import { categories } from "./contract.ts";
 import { Files } from "./files-view.tsx";
+import { Photos } from "./photos-view.tsx";
 
 const views = [
 	["Home", HomeIcon],
 	["Files", FolderIcon],
+	["Photos", ImageIcon],
 ] as const;
 export type View = (typeof views)[number][0];
 export function Native(client: Client) {
@@ -35,12 +37,14 @@ export function Native(client: Client) {
 					<RefreshIcon /> Refresh
 				</Button>
 			</div>
-			{view === "Home" && <Home {...client} key={tick} />}
+			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
+			{view === "Photos" && <Photos {...client} key={tick} />}
 		</div>
 	);
 }
-function Home({ held, manage }: Client) {
+type Navigate = { show: (view: View) => void };
+function Home({ held, manage, show }: Client & Navigate) {
 	const { data: d, pending, error } = useLoad(held, (ctx) => manage.check({}, ctx));
 	if (!d)
 		return (
@@ -74,7 +78,7 @@ function Home({ held, manage }: Client) {
 					{total > 0 && <progress max={total} value={total - free} />}
 				</div>
 			</div>
-			<Library held={held} manage={manage} />
+			<Library show={show} held={held} manage={manage} />
 			<details>
 				<summary>Device information</summary>
 				<div className={s.details}>
@@ -92,7 +96,7 @@ function Home({ held, manage }: Client) {
 		</>
 	);
 }
-function Library({ held, manage }: Client) {
+function Library({ held, manage, show }: Client & Navigate) {
 	const { data, pending, error } = useLoad(held, (ctx) => manage.counts({}, ctx));
 	return (
 		<section>
@@ -103,10 +107,20 @@ function Library({ held, manage }: Client) {
 				<div className={s.grid}>
 					{categories.map(([label]) => {
 						const n = data.find((v) => v.label === label)?.count;
-						return (
-							<div className={s.tile} key={label}>
+						const tile = (
+							<>
 								<span>{label}</span>
 								<b>{n?.toLocaleString() ?? "—"}</b>
+							</>
+						);
+						const target = views.find(([name]) => name === String(label));
+						return target ? (
+							<button type="button" key={label} className={s.tile} onClick={() => show(target[0])}>
+								{tile}
+							</button>
+						) : (
+							<div className={s.tile} key={label}>
+								{tile}
 							</div>
 						);
 					})}

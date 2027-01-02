@@ -7,6 +7,7 @@ Use the **gear** for the device’s connection settings. New devices open there 
 - **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
 - **Native** uses the LAN or private `chisel` endpoint. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.
 - **Files** lists shared Android storage by name or modification date. Save individual files up to 12 MiB. PlainApp must allow file access. File links and the session key stay on the server.
+- **Photos** shows the newest photos first. Open a thumbnail for a larger preview or save the original.
 
 ## Pairing
 

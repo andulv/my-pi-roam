@@ -95,8 +95,17 @@ export const Path = str({ min: 1, max: 4096 });
 export const Volumes = arr(obj({ path: str(), name: str(), isAvailable: bool(), driveType: str() }));
 export const Entries = arr(obj({ path: str(), name: str(), isDir: bool(), size: Long, updatedAt: str() }));
 export const maxDownload = 12 * 1024 * 1024;
+export const Photo = obj({
+	id: str(),
+	title: str(),
+	path: str(),
+	size: Long,
+	takenAt: union([str(), nul()]),
+	updatedAt: str(),
+});
+export type Photo = Static<typeof Photo>;
 export const Device = android.thing("device", {
-	version: 4,
+	version: 5,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -115,6 +124,8 @@ export const Device = android.thing("device", {
 		volumes: method(obj({}), Volumes),
 		files: method(obj({ root: Path, offset: Offset, recent: bool() }), Entries),
 		download: method(obj({ path: Path }), bytes({ max: maxDownload })),
+		photos: method(obj({ offset: Offset }), obj({ items: arr(Photo), more: bool(), thumbs: arr(str()) })),
+		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -131,6 +142,8 @@ export const Device = android.thing("device", {
 				"volumes",
 				"files",
 				"download",
+				"photos",
+				"preview",
 				"switchToTunnel",
 				"disconnect",
 			],
