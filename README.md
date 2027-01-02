@@ -29,16 +29,17 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 21 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Subscriptions (**+ → Subscriptions**, or **Open subscriptions** in the command menu) shows every provider's quota in one panel, through your existing provider sign-ins: each window's used share against its time elapsed, its reset time and the credit left; the composer's footer keeps the current provider's limits at hand.
+> **Welcome to CatHerder!** All 22 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Subscriptions (**+ → Subscriptions**, or **Open subscriptions** in the command menu) shows every provider's quota in one panel, through your existing provider sign-ins: each window's used share against its time elapsed, its reset time and the credit left; the composer's footer keeps the current provider's limits at hand.
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
 > - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then open Native for Home, Files, Photos and Messages.
+> - **App registrations:** For Google or Microsoft sign-in, an admin creates a named [Google](plugins/google-auth/) or [Microsoft](plugins/microsoft-auth/) app registration in **Settings → + New**. Use Global to share it or a project for a narrower audience. Each account signs in separately.
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
 > - **Chisel:** Pair this Pi once in **Global → Settings → Things → Chisel** and name each connection. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
-> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox. Microsoft requires an admin to configure Global → Settings → Things → Microsoft Mail sign-in first.
-> - **Google Drive:** the site admin sets up separate Google app registrations for users and AI agents under **Global → Settings → Things**. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
+> - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox.
+> - **Google Drive:** use separate Google app registrations for people and AI agents. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
 > - **Z.AI Tools:** open Global Settings → Z.AI Tools, save your API key there and select Search, Reader or Zread.
 > - **Provider Tools:** Settings → Agent tools → Provider Tools. Hosted search is opt-in and may incur charges.
 >
@@ -63,6 +64,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Google App Registrations](plugins/google-auth/) | Stores named OAuth clients for people or AI agents, separately from account grants. |
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
 | [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, optional organizing and human-only sending. |
+| [Microsoft App Registrations](plugins/microsoft-auth/) | Stores named Microsoft Entra Web clients for Mail, Calendar and Contacts, separately from account grants. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
 | [Subscriptions](plugins/subscriptions/) | Shows every AI provider's quota, reset times and prepaid credit in one panel: a pane in a session, the composer's footer and a panel from anywhere. |
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |

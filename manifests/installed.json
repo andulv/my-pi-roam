@@ -112,6 +112,16 @@
       }
     },
     {
+      "name": "catherder.microsoft-auth",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/microsoft-auth",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "catherder.openui",
       "enabled": true,
       "source": {

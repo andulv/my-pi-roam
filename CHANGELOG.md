@@ -1,6 +1,7 @@
 # Customization log
 
 ## 2027-01-02
+- [Microsoft App Registrations](plugins/microsoft-auth/) replaces the Global Microsoft Mail sign-in configuration. Create a named registration for the same Entra application and reconnect each Microsoft account. Calendar and Contacts no longer depend on IMAP Mailboxes.
 - [Android](plugins/android/) 0.16.0 adds Native Home, shared storage, photos, SMS reading and sending, library views, contacts, call history, clipboard and dialer. Human administrators only.
 
 ## 2027-01-01
