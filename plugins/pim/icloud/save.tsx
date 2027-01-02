@@ -45,6 +45,13 @@ export function Save(props: Props) {
 const access = ["access"] as const;
 // Keep only one browser copy in flight. The Files route owns permission checks and atomic landing.
 const limit = 128 * 1024 * 1024;
+function unavailable(item: Item) {
+	const { name, size } = item;
+	if (!name || name.startsWith(".") || /[\\/:\p{Cc}]/u.test(name) || name.length > 255) return "Unsupported filename.";
+	if (size == null || (item.photo && size === 0)) return "Original size unknown. Use Download instead.";
+	if (size > limit) return "Over the 128 MiB copy limit. Use Download instead.";
+	return "";
+}
 function Transfer({ workspace, machine, start, items, ask, opened }: Props & { machine: MachineId; start: string }) {
 	const files = useHeld(Files, { workspace, machine }, access);
 	const Picker = useComponent(FolderPicker);
@@ -60,6 +67,8 @@ function Transfer({ workspace, machine, start, items, ask, opened }: Props & { m
 	if (files.kind === "loading") return <p>Checking machine access…</p>;
 	if (files.kind !== "ready" || files.held.data.access.kind !== "use")
 		return <p>Saving requires Use on the project machine.</p>;
+	const single = items.length === 1 ? items[0] : undefined;
+	const reason = single && unavailable(single);
 	const io = files.held.plain;
 	async function save() {
 		const abort = new AbortController();
@@ -73,19 +82,17 @@ function Transfer({ workspace, machine, start, items, ask, opened }: Props & { m
 				signal.throwIfAborted();
 				const name = item.name;
 				note(`Saving ${count + skipped + 1} of ${items.length} · ${name}`);
-				if (
-					!name ||
-					name.startsWith(".") ||
-					/[\\/:]/.test(name) ||
-					name.length > 255 ||
-					(item.size ?? Infinity) > limit
-				) {
+				if (unavailable(item)) {
 					skipped++;
 					continue;
 				}
 				const entry = await run((ctx) => io.entry({ folder, name }, ctx));
 				if (entry.kind !== "done") throw new Error();
 				if (entry.value.kind === "present") {
+					if (single) {
+						note("This filename already exists. Choose another folder.");
+						return;
+					}
 					skipped++;
 					continue;
 				}
@@ -107,14 +114,24 @@ function Transfer({ workspace, machine, start, items, ask, opened }: Props & { m
 					parts.push(piece.value);
 				}
 				signal.throwIfAborted();
+				if (size !== item.size) {
+					note(`Size mismatch for ${name}. Nothing uploaded for this file. Refresh the listing before retrying.`);
+					return;
+				}
+				note(`Writing ${count + skipped + 1} of ${items.length} · ${name}`);
 				const target = await run((ctx) => io.upload({ folder, name }, ctx));
 				if (target.kind !== "done") throw new Error();
-				const out = await fetch(target.value.url, { method: "PUT", body: new Blob(parts), signal });
-				if (!out.ok || out.redirected) throw new Error();
+				const out = await fetch(target.value.url, {
+					method: "PUT",
+					body: new Blob(parts),
+					signal,
+					redirect: "error",
+				});
+				if (out.status !== 200) throw new Error();
 				count++;
-				if (items.length === 1) done(appendedPath(folder, name) || "");
+				if (single) done(appendedPath(folder, name) || "");
 			}
-			note(`Saved ${count} · Skipped ${skipped}`);
+			note(single ? `Saved ${single.name}` : `Saved ${count} · Skipped ${skipped}`);
 		} catch {
 			if (!signal.aborted)
 				note(`Transfer stopped. Saved ${count}, skipped ${skipped}. Check the folder and try again.`);
@@ -144,7 +161,7 @@ function Transfer({ workspace, machine, start, items, ask, opened }: Props & { m
 		);
 	return (
 		<>
-			<b>{items.length === 1 ? items[0]?.name : `${items.length} originals`}</b>
+			<b>{single ? single.name : `${items.length} originals`}</b>
 			<p>Destination on the project machine</p>
 			<code>{folder}</code>
 			<p>
@@ -153,13 +170,14 @@ function Transfer({ workspace, machine, start, items, ask, opened }: Props & { m
 				transfers.
 			</p>
 			<div className={s.tools}>
-				{!saved && (
+				{reason && <p role="alert">{reason}</p>}
+				{!saved && !reason && (
 					<>
 						<button type="button" disabled={!Picker || busy} onClick={() => pick(true)}>
 							Change folder
 						</button>
 						<button type="button" disabled={busy} className={s.primary} onClick={() => void save()}>
-							Save copies
+							{single ? "Save copy" : "Save copies"}
 						</button>
 					</>
 				)}
