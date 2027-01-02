@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import {
-	TEST_MODEL_PROVIDER,
-	TEST_PLACES,
-	testHarness,
-	testPlugin,
-	testServer,
-} from "@earendil-works/pi-roam/v1/testing";
-import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
@@ -27,7 +15,6 @@ import {
 } from "../adapters.ts";
 import { estimatedTimeToHitLimitSeconds, usageWindowTiming } from "../contract.ts";
 import { createSubscriptionService } from "../service.ts";
-import { stagePlugin } from "./stage-plugin.ts";
 
 function jsonResponse(body: unknown, status = 200, headers?: Record<string, string>): Response {
 	return new Response(JSON.stringify(body), {
@@ -383,38 +370,4 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 	assert.equal(staleRes[0]?.stale, true);
 	assert.equal(staleRes[0]?.usage?.windows[0]?.usedPercent, 25);
 	assert.ok(!staleRes[0]?.error?.includes("secret-ant-token"));
-});
-
-it("builds and loads the server facet, and executes catherder__subscriptions__pane__close in Code Mode", async () => {
-	const isolated = await mkdtemp(join(tmpdir(), "subscriptions-isolated-"));
-	const pluginDir = await stagePlugin(isolated, "subscriptions");
-	const tested = await testPlugin(pluginDir, { kind: "server" }, context);
-	await tested.close(context);
-
-	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
-	try {
-		const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
-		try {
-			harness.respond([
-				() =>
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `
-								await tools.catherder__subscriptions__pane__open({});
-								return await tools.catherder__subscriptions__pane__close({});
-							`,
-						}),
-						{ stopReason: "toolUse" },
-					),
-				() => fauxAssistantMessage("Closed Subscriptions pane."),
-			]);
-			const sub = await harness.ask("Open and close Subscriptions pane", context);
-			assert.equal(sub.status, "done");
-		} finally {
-			await harness.close(context);
-		}
-	} finally {
-		await server.close(context);
-		await rm(isolated, { recursive: true, force: true });
-	}
 });

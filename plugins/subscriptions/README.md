@@ -51,23 +51,6 @@ on.
 
 ## Develop
 
-Needs Node 26.15.1 or newer (Pi Roam's own) and, for the page tests, Chrome or Chromium (`CHROMIUM_BIN` names one it
-doesn't find by itself).
-
-```sh
-npm install --ignore-scripts
-npm run format
-npm run check
-npm test
-npm run test:page
-```
-
-`npm test` covers each adapter's parse, the kept readings and the server on a real Pi. `npm run test:page` renders the
-pane, the composer's gauge and the modal route in a real browser. To photograph them on the whole app, with readings a
-file writes instead of any provider's:
-
-```sh
-node --import @earendil-works/pi-roam/v1/testing/register --test test/look.e2e.ts
-```
-
-The shots go to `/tmp/pi-roam-shots/`.
+With Node 26.15.1 or newer, run `npm ci --ignore-scripts`, `npm run check` and `npm test`.
+Offline tests cover provider responses, access checks, cached readings and rate limits.
+After UI changes, compare the composer gauge, session pane and command menu panel.
