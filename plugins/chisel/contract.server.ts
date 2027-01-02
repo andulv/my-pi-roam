@@ -1,8 +1,10 @@
+import type { CallerKey, Ctx, PiRoamPrincipal, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { chisel } from "./plugin.ts";
 
-/** Optional, server-only. Never publish credentials, server addresses or arbitrary destinations. */
+/** Query as the person using the consuming Thing. Only the selected id is resolved at use time. */
+export type Access = { workspace: WorkspaceId; callerKey: CallerKey };
+export type Forward = { id: ThingId; name: string; port: number; online: boolean };
 export interface Connections {
-	list(): { name: string; online: boolean }[];
-	resolve(name: string): { port: number; online: boolean } | undefined;
+	list(by: Access, ctx: Ctx<PiRoamPrincipal>, only?: string): Promise<Forward[]>;
 }
-export const Forwards = chisel.registry<Connections, ReadonlyMap<string, Connections>>("forwards", { version: 1 });
+export const Forwards = chisel.registry<Connections, ReadonlyMap<string, Connections>>("forwards", { version: 2 });

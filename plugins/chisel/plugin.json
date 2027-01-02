@@ -1,7 +1,7 @@
 {
 	"name": "catherder.chisel",
 	"title": "Chisel",
-	"version": "0.2.0",
-	"description": "Manage named, loopback-only TCP forwards in Global settings.",
+	"version": "0.3.0",
+	"description": "Create independent Chisel connections in Global or a project. One private TCP forward per connection.",
 	"requires": ["pi.secrets"]
 }

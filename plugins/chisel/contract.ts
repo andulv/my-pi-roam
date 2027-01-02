@@ -1,85 +1,62 @@
-import { admin, arr, int, method, nul, obj, oneOf, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { admin, int, method, nul, obj, oneOf, type Static, str, union, viewer } from "@earendil-works/pi-roam/v1";
 import { chisel } from "./plugin.ts";
 
 export const messages = chisel.messages({
 	en: {
-		title: "Chisel",
-		manage: "Manage the Chisel client",
+		title: "Chisel connection",
+		manage: "Manage the Chisel connection",
+		use: "Use the Chisel connection",
+		make: "Name this connection so you can select it in other plugins. Configure the server and ports in Settings.",
 		server: "Server URL",
 		code: "Pi pairing code",
-		setup: "Enter the HTTPS server address and the private pairing code issued for this Pi.",
-		name: "Name",
 		local: "Local port",
 		remote: "Server port",
-		add: "Add connection",
-		remove: "Remove",
 		connect: "Connect",
 		save: "Save and reconnect",
 		forget: "Disconnect and forget",
-		question: "Disconnect this Pi?",
-		explain:
-			"Stop all forwards and remove this configuration and pairing from Pi’s vault. This does not revoke access on the server.",
+		question: "Disconnect this tunnel?",
+		explain: "Stop this forward and forget its pairing on Pi. This does not revoke the login on the server.",
 		notice:
-			"Connections listen on Pi’s loopback only. Renaming or removing one breaks links to that name. Saving restarts all forwards.",
+			"Choose an unused local port on this Pi. The listener is shared across projects on Pi’s loopback, even if the connection is private.",
 		invalid: "Check the HTTPS server address and Pi pairing code. Disconnect before changing servers.",
-		badForward:
-			"Use unique names (letters, digits, dots, underscores or hyphens), unique local ports (1024–65535) and server ports (1–65535).",
+		badPort: "Use a local port from 1024 to 65535 and a server port from 1 to 65535.",
+		busy: "Another Chisel connection uses this local port. Choose a different port.",
 		idle: "Not paired",
 		starting: "Connecting…",
 		online: "Connected to the tunnel server",
 		retry: "Connection interrupted · retrying…",
 		missing: "Verified Chisel 1.13.1 or setpriv not found. Check the installation on this Pi.",
-		denied: "The server rejected the pairing, fingerprint or a forward. Check the server and permitted ports.",
-		failed: "Cannot start the client. Check that all local ports are free.",
+		denied: "The server rejected the pairing, fingerprint or forward. Check the server and permitted port.",
+		failed: "Cannot start the client. Check that the local port is free.",
 		locked: "Pairing unavailable. Check Pi’s vault.",
 	},
 });
 export const State = oneOf("idle", "starting", "online", "retry", "missing", "denied", "failed", "locked");
 export type State = Static<typeof State>;
-const Forward = obj({
-	name: str({ min: 1, max: 64 }),
+export const Config = obj({
+	server: str({ min: 1, max: 300 }),
 	local: int({ min: 1024, max: 65535 }),
 	remote: int({ min: 1, max: 65535 }),
 });
-const Server = str({ min: 1, max: 300 });
-export const Config = obj({ server: Server, forwards: arr(Forward, { min: 1, max: 32 }) });
 export type Config = Static<typeof Config>;
 export const Current = union([Config, nul()]);
 export const Save = obj({ config: Config, code: str({ max: 160 }) });
-export const Settings = chisel.thing("settings", {
+export const Connection = chisel.thing("connection", {
 	version: 1,
-	seed: { name: "Chisel", input: {} },
+	make: { atLeast: admin, for: "people" },
 	state: { status: State, config: Current },
 	methods: { save: method(Save), disconnect: method() },
 	ticks: {
+		use: { label: messages.message("use"), for: "people", atLeast: viewer, gives: ["status"] },
 		manage: {
 			label: messages.message("manage"),
 			for: "people",
 			atLeast: admin,
-			gives: ["status", "config", "save", "disconnect"],
+			gives: ["use", "config", "save", "disconnect"],
 		},
 	},
 });
-
 export function validServer(server: string) {
 	if (!/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/?$/.test(server)) return false;
 	return URL.canParse(server) && new URL(server).port !== "0";
-}
-export function validForwards(rows: Config["forwards"]) {
-	return (
-		rows.length > 0 &&
-		rows.length <= 32 &&
-		new Set(rows.map((r) => r.name)).size === rows.length &&
-		new Set(rows.map((r) => r.local)).size === rows.length &&
-		rows.every(
-			({ name, local, remote }) =>
-				/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(name) &&
-				Number.isInteger(local) &&
-				local >= 1024 &&
-				local <= 65535 &&
-				Number.isInteger(remote) &&
-				remote >= 1 &&
-				remote <= 65535,
-		)
-	);
 }

@@ -36,7 +36,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 > - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then open Native for Home, Files, Photos and Messages.
 > - **App registrations:** For Google or Microsoft sign-in, an admin creates a named [Google](plugins/google-auth/) or [Microsoft](plugins/microsoft-auth/) app registration in **Settings → + New**. Use Global to share it or a project for a narrower audience. Each account signs in separately.
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
-> - **Chisel:** Pair this Pi once in **Global → Settings → Things → Chisel** and name each connection. See [client setup](plugins/chisel/).
+> - **Chisel:** Choose **+ New → Chisel connection** in Global or a project. Name it and pair it in Settings. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
 > - **IMAP Mailboxes:** Settings → + New → Mailbox. Choose Gmail (registered application or Google app password), Microsoft sign-in or other IMAP. People and agents with Read can search local mail from any provider. Organizing is opt-in on each mailbox.
 > - **Google Drive:** use separate Google app registrations for people and AI agents. Users choose **+ New → Google account**, select the access they want and sign in with their own Google account.
@@ -57,7 +57,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Android](plugins/android/) | Browse shared storage, photos and phone libraries, read and send SMS, and use the phone clipboard and dialer over pinned HTTPS on the LAN or through [Chisel](infra/chisel/). |
 | [Calendar](plugins/calendar/) | Local appointments with month, week, day and agenda views, iCalendar exchange and optional Google Calendar or Outlook connections. |
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
-| [Chisel](plugins/chisel/) | Configure a single outbound Chisel client and named loopback TCP forwards in Global settings. |
+| [Chisel](plugins/chisel/) | One independent Chisel client and loopback TCP forward per connection in Global or a project. |
 | [Compact Layout](plugins/compact-layout/) | Adjusts horizontal pane spacing. Choose 0–16 px in Your settings → Preferences → Appearance → Pane inset (default 4 px). |
 | [Contacts](plugins/contacts/) | Independent Local, Google Contacts, Outlook and CardDAV address books with vCard exchange. |
 | [Document Typography](plugins/document-typography/) | Uses the chat typeface for Markdown files and live documents. |

@@ -33,7 +33,7 @@ export function parse(code: string) {
 // Loopback-only TCP listener and destination. No shell, user flags or secret arguments.
 export function start(
 	file: string,
-	{ server, forwards }: Config,
+	{ server, local, remote }: Config,
 	code: string,
 	signal: AbortSignal,
 	report: (status: State) => void,
@@ -55,7 +55,7 @@ export function start(
 			"--max-retry-interval",
 			"30s",
 			server,
-			...forwards.map(({ local, remote }) => `127.0.0.1:${local}:127.0.0.1:${remote}`),
+			`127.0.0.1:${local}:127.0.0.1:${remote}`,
 		],
 		{ env: { AUTH: pairing.auth }, stdio: ["ignore", "ignore", "pipe"] },
 	);

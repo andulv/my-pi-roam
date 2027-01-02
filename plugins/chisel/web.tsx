@@ -1,24 +1,27 @@
 import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type InputOf, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
+	type MakeProps,
 	PlugConnectIcon,
 	RowNote,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
+	useMakeState,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import { type Config, messages, Settings, validForwards, validServer } from "./contract.ts";
-import css from "./page.module.css";
+import { Connection, messages, validServer } from "./contract.ts";
 
-const read = ["config", "status"] as const;
-type Props = ThingSettingsProps<typeof Settings, typeof read>;
-function row(name: string, local?: number, remote?: number) {
-	return { id: crypto.randomUUID(), name, local: local?.toString() ?? "", remote: remote?.toString() ?? "" };
+function Make({ onState }: MakeProps<InputOf<typeof Connection>>) {
+	const { t } = useMessages(messages);
+	useMakeState(onState, () => ({ kind: "ready", input: {} }), []);
+	return <RowNote>{t("make")}</RowNote>;
 }
+const read = ["config", "status"] as const;
+type Props = ThingSettingsProps<typeof Connection, typeof read>;
 function Form({ held, readOnly }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
@@ -26,25 +29,16 @@ function Form({ held, readOnly }: Props) {
 	const { status, config } = held.data;
 	const [server, setServer] = useState(config?.server ?? "");
 	const [code, setCode] = useState("");
-	const [rows, setRows] = useState(
-		() => config?.forwards.map((r) => row(r.name, r.local, r.remote)) ?? [row("chisel0")],
-	);
+	const [local, setLocal] = useState(config?.local.toString() ?? "");
+	const [remote, setRemote] = useState(config?.remote.toString() ?? "");
 	const [confirm, ask] = useState(false);
-	const disabled = !manage || action.pending;
-	const forwards: Config["forwards"] = rows.map(({ name, local, remote }) => ({
-		name: name.trim(),
-		local: Number(local),
-		remote: Number(remote),
-	}));
-	const add = () => {
-		let n = 0;
-		while (rows.some((r) => r.name === `chisel${n}`)) n++;
-		setRows([...rows, row(`chisel${n}`)]);
-	};
+	const ports = +local >= 1024 && +local <= 65535 && +remote >= 1 && +remote <= 65535;
 	const save = async () => {
 		if (!manage) return;
 		setCode("");
-		await action.run((ctx) => manage.save({ config: { server: server.trim(), forwards }, code: code.trim() }, ctx));
+		await action.run((ctx) =>
+			manage.save({ config: { server: server.trim(), local: +local, remote: +remote }, code: code.trim() }, ctx),
+		);
 	};
 	return (
 		<Stack align="stretch" gap="medium">
@@ -55,78 +49,65 @@ function Form({ held, readOnly }: Props) {
 					<Text>{t(status)}</Text>
 				</output>
 			)}
-			{!config && <RowNote>{t("setup")}</RowNote>}
-			<Field.Root>
-				<Field.Label>{t("server")}</Field.Label>
-				<Input
-					value={server}
-					placeholder="https://tunnel.example.org"
-					disabled={disabled || !!config}
-					onValueChange={setServer}
-				/>
-			</Field.Root>
-			{!config && manage && (
-				<Field.Root>
-					<Field.Label>{t("code")}</Field.Label>
-					<Input
-						type="password"
-						autoComplete="new-password"
-						value={code}
-						onValueChange={setCode}
-						disabled={disabled}
-					/>
-				</Field.Root>
-			)}
-			{rows.map((r) => (
-				<div className={css.forward} key={r.id}>
-					{(["name", "local", "remote"] as const).map((key) => (
-						<Field.Root key={key}>
-							<Field.Label>{t(key)}</Field.Label>
-							<Input
-								value={r[key]}
-								disabled={disabled}
-								maxLength={key === "name" ? 64 : 5}
-								inputMode={key === "name" ? "text" : "numeric"}
-								onValueChange={(value) => {
-									if (key === "name" || /^\d*$/.test(value))
-										setRows(rows.map((other) => (other === r ? { ...r, [key]: value } : other)));
-								}}
-							/>
-						</Field.Root>
-					))}
-					{manage && rows.length > 1 && (
-						<Button
-							density="compact"
-							hierarchy="tertiary"
-							disabled={disabled}
-							onClick={() => setRows(rows.filter((other) => other !== r))}
-						>
-							{t("remove")}
-						</Button>
-					)}
-				</div>
-			))}
 			{manage && (
 				<>
-					<Button hierarchy="secondary" disabled={disabled || rows.length >= 32} onClick={add}>
-						{t("add")}
-					</Button>
-					<RowNote>{t("notice")}</RowNote>
-					{rows.every((r) => r.local && r.remote) && !validForwards(forwards) && (
-						<ErrorLine text={t("badForward")} />
+					<Field.Root>
+						<Field.Label>{t("server")}</Field.Label>
+						<Input
+							value={server}
+							placeholder="https://tunnel.example.org"
+							disabled={action.pending || !!config}
+							onValueChange={setServer}
+						/>
+					</Field.Root>
+					{!config && (
+						<Field.Root>
+							<Field.Label>{t("code")}</Field.Label>
+							<Input
+								type="password"
+								autoComplete="new-password"
+								value={code}
+								onValueChange={setCode}
+								disabled={action.pending}
+							/>
+						</Field.Root>
 					)}
+					<RowNote>{t("notice")}</RowNote>
+					<Field.Root>
+						<Field.Label>{t("local")}</Field.Label>
+						<Input
+							value={local}
+							disabled={action.pending}
+							maxLength={5}
+							inputMode="numeric"
+							onValueChange={(v) => {
+								if (/^\d*$/.test(v)) setLocal(v);
+							}}
+						/>
+					</Field.Root>
+					<Field.Root>
+						<Field.Label>{t("remote")}</Field.Label>
+						<Input
+							value={remote}
+							disabled={action.pending}
+							maxLength={5}
+							inputMode="numeric"
+							onValueChange={(v) => {
+								if (/^\d*$/.test(v)) setRemote(v);
+							}}
+						/>
+					</Field.Root>
+					{local && remote && !ports && <ErrorLine text={t("badPort")} />}
 					{server && !validServer(server.trim()) && <ErrorLine text={t("invalid")} />}
 					<Button
-						disabled={
-							disabled || (!config && !code.trim()) || !validServer(server.trim()) || !validForwards(forwards)
-						}
+						disabled={action.pending || (!config && !code.trim()) || !validServer(server.trim()) || !ports}
 						onClick={() => void save()}
 					>
 						{t(config ? "save" : "connect")}
 					</Button>
 					<ErrorLine text={action.error} />
 					{config && (
-						<Button hierarchy="secondary" disabled={disabled} onClick={() => ask(true)}>
+						<Button hierarchy="secondary" disabled={action.pending} onClick={() => ask(true)}>
 							{t("forget")}
 						</Button>
 					)}
@@ -147,16 +128,17 @@ function Form({ held, readOnly }: Props) {
 		</Stack>
 	);
 }
-function Page(props: Props) {
-	return <Form key={JSON.stringify(props.held.data.config)} {...props} />;
+function Settings(props: Props) {
+	return <Form key={JSON.stringify([props.thing, props.held.data.config])} {...props} />;
 }
 export default defineFacet((_, self) => {
 	self.contribute(Translations, messages.translations);
-	thingPage(self, Settings, {
+	thingPage(self, Connection, {
 		icon: PlugConnectIcon,
 		title: messages.message("title"),
 		configuration: true,
 		views: [],
-		settings: { component: Page, read },
+		make: { component: Make },
+		settings: { component: Settings, read },
 	});
 });

@@ -1,18 +1,20 @@
 # Chisel
 
-**Global → Settings → Things → Chisel** manages one outbound Chisel client per Pi. The settings exist automatically; there is no project page. Only human Global administrators can manage the client. The listener is shared by processes in Pi’s network namespace, not isolated by workspace. In Docker it stays inside the Pi container.
+One [Pi Roam configuration Thing](./contract.ts) per outbound client and TCP forward. Create as many as needed, in Global or a project. They can use the same server or different ones. There is no shared server setting or application page.
 
-## Pair and forward
+## Pair a connection
 
-1. Enter the Chisel server’s HTTPS origin and the private Pi pairing code issued by its operator. The code contains the pinned server fingerprint and a restricted Pi login. Never put it in chat or a command. See the [CatHerder server setup](../../infra/chisel/) for a working example.
-2. Give the first connection a unique name (default `chisel0`). Enter the **Local port** to listen on inside Pi and the **Server port** to reach on the Chisel server. Both ends use IPv4 loopback, TCP only. Add further connections as needed. Each server port must be allowed by that login’s ACL. A rejected forward can prevent the whole client connecting.
-3. **Connect** starts the client. It runs without the settings open, starts automatically with Pi and reconnects after network loss. Connected means the tunnel server accepted the session, not that each service is responding.
+1. As a human admin, choose **+ New → Chisel connection**. Give it a descriptive name such as `Galaxy A17`. Choose Global to make it available across Pi, or a project to limit who can discover and manage it.
+2. In its Settings enter the server’s HTTPS origin and the private pairing code issued for this Pi. The code contains the pinned server fingerprint and a restricted login. Never put it in chat or a command. See the [CatHerder server setup](../../infra/chisel/).
+3. Choose an unused **Local port** (1024–65535) and the **Server port** allowed by this login (1–65535). Both ends use IPv4 loopback, TCP only. Click **Connect**. The client runs without an open page, starts with Pi and reconnects after network loss. Connected means the server accepted the connection, not that the destination service is responding.
 
-**Save and reconnect** changes the forwards using the saved pairing. Applications refer to connections by exact name, so update them if you rename or remove a connection. **Disconnect and forget** stops all forwards and clears the configuration and vault entry. It does not revoke the login on the server. Verify the server before re-pairing.
+**Save and reconnect** changes just this connection’s ports. **Disconnect and forget** or deleting the Thing stops its process and clears the vault entry, without revoking the login on the server. Disconnect before changing the server.
 
-## For plugin authors
+## Access
 
-The server-only `catherder.chisel.forwards` registry (`./server`, version 1) exposes `list()` for names and availability, and `resolve(name)` for the current local port and availability. Look up the active provider at operation time, not as a required plugin. Connect only to `127.0.0.1` and verify the destination service separately. Never fall back to another name.
+Human viewers can see status and select the connection in a consuming plugin. Only human admins can manage it. Pi permissions govern discovery and configuration, not raw network access: every process in Pi’s network namespace can reach the listener. In Docker it stays inside the Pi container. Authenticate the destination service separately.
+
+The optional server-only [forwards registry](./contract.server.ts) lists paired connections for a caller in a workspace. Show Pi’s name, store the Thing id, and resolve it by passing that id to `list` on each use. Never substitute a different connection if it disappears. Use the port only on `127.0.0.1`.
 
 ## Client binary
 

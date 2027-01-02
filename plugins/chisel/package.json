@@ -1,6 +1,6 @@
 {
 	"name": "catherder-chisel",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts",
@@ -26,7 +26,7 @@
 	"overrides": {
 		"semver": "7.8.6"
 	},
-	"description": "Manage named, loopback-only TCP forwards in Global settings.",
+	"description": "Create independent Chisel connections in Global or a project. One private TCP forward per connection.",
 	"license": "MIT",
 	"keywords": [
 		"pi-roam-plugin"
