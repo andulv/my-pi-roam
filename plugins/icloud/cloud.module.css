@@ -547,3 +547,12 @@
 	flex-basis: 100%;
 	margin: 0;
 }
+.resources button {
+	display: block;
+	text-align: left;
+	width: 100%;
+	border-bottom: 1px solid var(--line);
+}
+.resources small {
+	display: block;
+}

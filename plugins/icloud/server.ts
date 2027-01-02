@@ -68,7 +68,7 @@ function start(path: string, done: () => void) {
 }
 export default defineFacet((host) => {
 	let root = "";
-	const tickets = new Map<string, { person: string; worker: Worker; keys: readonly string[]; video: boolean }>();
+	const tickets = new Map<string, { person: string; worker: Worker; keys: readonly string[]; variant: string }>();
 	const workers = new Map<string, ReturnType<typeof start>>();
 	contribute(host, cloud.id("helper"), (self) => {
 		self.contribute(Http, {
@@ -80,8 +80,8 @@ export default defineFacet((host) => {
 						const who = ctx.principal as PiRoamPrincipal | undefined;
 						if (!t || who?.kind !== "person" || who.person !== t.person) return { kind: "error", status: 403 };
 						tickets.delete(id);
-						const { worker, keys, video } = t;
-						const start = JSON.parse(await worker.ask({ op: "stream", keys, video }));
+						const { worker, keys, variant } = t;
+						const start = JSON.parse(await worker.ask({ op: "stream", keys, variant }));
 						if (!start.key) return { kind: "error", status: 410 };
 						let rest = Buffer.alloc(0),
 							done = false;
@@ -142,11 +142,11 @@ export default defineFacet((host) => {
 				ready: () => constant(true),
 				extra: async (q) => worker().ask(q),
 				query: async (q) => (q.op === "thumb" ? thumbnail(worker(), q.key) : worker().ask(q)),
-				link: async ({ keys, video }, ctx) => {
+				link: async ({ keys, variant }, ctx) => {
 					const by = ctx.principal as PiRoamPrincipal | undefined;
 					if (by?.kind !== "person" || by.signIn === undefined) throw new Error("Sign in to download");
 					const id = randomUUID();
-					tickets.set(id, { person: by.person, worker: worker(), keys, video });
+					tickets.set(id, { person: by.person, worker: worker(), keys, variant });
 					setTimeout(() => tickets.delete(id), 60000).unref();
 					return (await (await ctx.get(SignIns, {})).urlToken({ signIn: by.signIn, path: `${Media}/${id}` }, ctx))
 						.url;

@@ -18,6 +18,7 @@ const Query = obj({
 		"shared",
 		"browse",
 		"next",
+		"resources",
 		"thumb",
 		"preview",
 		"play",
@@ -41,7 +42,7 @@ export const Account = cloud.thing("account", {
 	methods: {
 		query: method(Query, str()),
 		extra: method(Extra, str()),
-		link: method(obj({ keys: arr(str({ max: 48 }), { min: 1, max: 200 }), video: bool() }), str()),
+		link: method(obj({ keys: arr(str({ max: 48 }), { min: 1, max: 200 }), variant: str({ max: 24 }) }), str()),
 	},
 	ticks: {
 		services: { label: messages.message("services"), atLeast: admin, for: "people", gives: ["access", "extra"] },

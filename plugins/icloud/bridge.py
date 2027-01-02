@@ -250,6 +250,22 @@ class Cloud:
                 "total": total,
                 "more": self.remember(it) if more else "",
             }
+        if op == "resources":
+            photo = self.objects[key]
+            return {
+                "rows": [
+                    {
+                        "key": name,
+                        "name": resource.filename,
+                        "size": resource.size,
+                        "dimensions": f"{resource.width} × {resource.height}"
+                        if resource.width and resource.height
+                        else "",
+                    }
+                    for name, resource in photo.resources.items()
+                    if resource.url and name != "original"
+                ]
+            }
         if op == "stream":
             for token, (stamp, gen) in list(self.streams.items()):
                 if monotonic() - stamp > 90:
@@ -260,11 +276,13 @@ class Cloud:
             items = [self.objects[k] for k in q["keys"]]
             token = secrets.token_hex(16)
             single = len(items) == 1
-            video = q.get("video", False)
+            variant = q.get("variant", "original")
             filename = self.filename(items[0]) if single else "iCloud.zip"
-            if video:
-                filename = Path(filename).stem + ".mov"
-            gen = self.original(items[0], video) if single else self.archive(items)
+            if single and variant != "original":
+                filename = Path(
+                    items[0].resources[variant].filename.replace(chr(92), "/")
+                ).name
+            gen = self.original(items[0], variant) if single else self.archive(items)
             self.streams[token] = (monotonic(), gen)
             return {"key": token, "name": filename}
         if op == "pull":
@@ -368,6 +386,7 @@ class Cloud:
             "dimensions": f"{w} × {h}" if w and h else "",
             "movie": a.item_type == "movie",
             "live": a.is_live_photo,
+            "orientation": field("orientation"),
             "favorite": bool(field("isFavorite")),
             "latitude": field("locationLatitude"),
             "longitude": field("locationLongitude"),
@@ -381,9 +400,9 @@ class Cloud:
             or "Original"
         )
 
-    def original(self, item, video=False):
+    def original(self, item, variant="original"):
         if hasattr(item, "download"):
-            url = item.download_url("original_video" if video else "original")
+            url = item.download_url(variant)
             if not url:
                 raise ValueError("No original")
             yield from self.api.photos.private_client._client.download_asset_stream(

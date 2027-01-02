@@ -14,6 +14,7 @@ export type Item = {
 	size?: number;
 	dimensions?: string;
 	movie?: boolean;
+	orientation?: number;
 	favorite?: boolean;
 	live?: boolean;
 	latitude?: number;
@@ -25,7 +26,7 @@ export type Item = {
 	public?: boolean;
 	likes?: number;
 };
-export type Query = Request | { op: "link"; keys: string[]; video?: boolean };
+export type Query = Request | { op: "link"; keys: string[]; variant?: string };
 export type Result = {
 	state?: string;
 	notice?: string;
@@ -400,8 +401,8 @@ export function Library({
 		mark(n);
 		mode(true);
 	}
-	async function download(items: Item[], video = false) {
-		const r = await ask({ op: "link", keys: items.map((i) => i.key), video });
+	async function download(items: Item[], variant = "original") {
+		const r = await ask({ op: "link", keys: items.map((i) => i.key), variant });
 		if (!r.url) {
 			fail(r.error || "Could not start download.");
 			return;

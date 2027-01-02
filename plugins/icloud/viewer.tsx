@@ -8,7 +8,7 @@ type Props = {
 	partial: boolean;
 	open: (i?: Item) => void;
 	ask: Ask;
-	download: (items: Item[], video?: boolean) => Promise<void>;
+	download: (items: Item[], variant?: string) => Promise<void>;
 	thumbs: Thumbs;
 };
 export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Props) {
@@ -61,6 +61,7 @@ export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Pro
 								["Type", kind(item)],
 								["Original", bytes(item.size)],
 								["Dimensions", item.dimensions],
+								["Orientation", item.orientation?.toString()],
 								[item.photo ? "Taken (UTC)" : "Modified (UTC)", item.date],
 								["Added (UTC)", item.added],
 								["Favorite", item.favorite ? "Yes" : ""],
@@ -78,11 +79,7 @@ export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Pro
 								) : null,
 							)}
 						</dl>
-						{item.live && (
-							<button type="button" onClick={() => download([item], true)}>
-								Download motion
-							</button>
-						)}
+						{item.photo && <Resources key={item.key} item={item} ask={ask} download={download} />}
 					</aside>
 				)}
 			</div>
@@ -198,4 +195,39 @@ function Media({ item, ask, thumb }: { item: Item; ask: Ask; thumb?: string }) {
 			</div>
 		</section>
 	);
+}
+
+const variants: Record<string, string> = {
+	original_video: "Live Photo motion",
+	alternative: "Alternate original",
+	medium: "Medium",
+	sidecar: "Adjustments",
+	thumb: "Thumbnail",
+	medium_video: "Medium video",
+	thumb_video: "Small video",
+	medium_image: "Poster",
+	thumb_image: "Poster thumbnail",
+};
+function Resources({ item, ask, download }: Pick<Props, "item" | "ask" | "download">) {
+	const [parts, set] = useState<Item[]>([]);
+	useEffect(() => {
+		let active = true;
+		void ask({ op: "resources", key: item.key }).then((r) => {
+			if (active) set(r.rows || []);
+		});
+		return () => {
+			active = false;
+		};
+	}, [ask, item.key]);
+	return parts.length ? (
+		<div className={s.resources}>
+			<strong>Download versions</strong>
+			{parts.map((p) => (
+				<button key={p.key} title={p.name} type="button" onClick={() => download([item], p.key)}>
+					{variants[p.key] || p.key}
+					<small>{[p.dimensions, bytes(p.size)].filter(Boolean).join(" · ")}</small>
+				</button>
+			))}
+		</div>
+	) : null;
 }
