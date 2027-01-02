@@ -10,7 +10,7 @@ import shutil
 import sys
 from collections import OrderedDict
 from copy import copy
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from itertools import islice
 from pathlib import Path
@@ -111,6 +111,66 @@ class Cloud:
         if op == "status":
             return {"state": "ready"}
         key = q.get("key", "")
+        if op == "devices":
+            account = self.api.account
+            entries = [
+                {
+                    "name": "Find My devices",
+                    "detail": "Last reported location and battery · no tracking",
+                    "request": {"op": "find"},
+                }
+            ]
+            for d in account.devices:
+                entries.append(
+                    {
+                        "name": d.get("name") or "Apple device",
+                        "detail": " · ".join(
+                            filter(
+                                None, [d.get("modelDisplayName"), d.get("osVersion")]
+                            )
+                        ),
+                    }
+                )
+            return {
+                "notice": "Registered devices · cached for this connection",
+                "entries": entries,
+            }
+        if op == "find":
+            devices = self.api.devices
+            if q.get("refresh"):
+                devices.refresh(locate=False)
+            entries = []
+            for device in devices.devices.values():
+                data = device.status(["location"])
+                fields = [data.get("deviceDisplayName")]
+                battery = data.get("batteryLevel")
+                if isinstance(battery, (float, int)) and 0 <= battery <= 1:
+                    fields.append(f"Battery {battery:.0%}")
+                loc = data.get("location") or {}
+                if loc.get("latitude") is not None and loc.get("longitude") is not None:
+                    fields.append(f"{loc['latitude']:.6f}, {loc['longitude']:.6f}")
+                    if loc.get("horizontalAccuracy") is not None:
+                        fields.append(f"±{loc['horizontalAccuracy']:.0f} m")
+                    if loc.get("timeStamp"):
+                        fields.append(
+                            datetime.fromtimestamp(
+                                loc["timeStamp"] / 1000, UTC
+                            ).strftime("%Y-%m-%d %H:%M UTC")
+                        )
+                    if loc.get("isOld"):
+                        fields.append("Stale location")
+                else:
+                    fields.append("No reported location")
+                entries.append(
+                    {
+                        "name": data.get("name") or "Device",
+                        "detail": " · ".join(filter(None, fields)),
+                    }
+                )
+            return {
+                "entries": entries,
+                "notice": "Last report only. Refresh asks iCloud, not the devices. No family devices requested.",
+            }
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage

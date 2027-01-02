@@ -3,7 +3,7 @@ import s from "./cloud.module.css";
 import type { ExtraRequest } from "./contract.ts";
 import { bytes } from "./library.tsx";
 
-const services = { storage: "Storage" } as const;
+const services = { storage: "Storage", devices: "Devices" } as const;
 type Entry = { name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
 type Answer = { entries?: Entry[]; used?: number; capacity?: number; error?: string; state?: string; notice?: string };
 export type Extra = (q: ExtraRequest) => Promise<Answer>;
