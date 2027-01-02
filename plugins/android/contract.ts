@@ -25,7 +25,7 @@ export const messages = android.messages({
 		separate: "Open PlainApp in a new browser tab",
 		notSet: "Connect a phone in Device settings to use PlainApp here.",
 		privateTunnel:
-			"The tunnel is private to Pi. Use Native for device checks. The embedded web UI needs a LAN address reachable from your browser.",
+			"The tunnel is private to Pi. Use Native to access the phone. The embedded web UI needs a LAN address reachable from your browser.",
 		manage: "Manage the phone, read content and send SMS",
 		host: "Phone address",
 		hostHint:
@@ -41,7 +41,6 @@ export const messages = android.messages({
 		empty: "No phone connected",
 		save: "Test and save",
 		replace: "Test and replace",
-		test: "Refresh",
 		rejected: "PlainApp rejected the request. Check the phone’s permissions and API version.",
 		tunnel: "Test and switch to Chisel",
 		tunnelHint:
@@ -49,10 +48,6 @@ export const messages = android.messages({
 		remove: "Disconnect",
 		question: "Disconnect this phone?",
 		forget: "Remove this client ID and token from Pi’s vault. To revoke the token, also delete it in PlainApp.",
-		device: (name: string, ms: number) => `${name} · ${ms} ms`,
-		access: (items: string) => `Allowed in PlainApp: ${items || "—"}`,
-		features: (items: string) => `Supported: ${items || "—"}`,
-		battery: (level: string, space: string) => `Battery ${level} · ${space} free`,
 		invalid: "Check the address, certificate fingerprint and PlainApp credentials.",
 		pinWrong: "The phone certificate does not match. No credentials were sent.",
 		offline: "Could not reach PlainApp. Check the network, HTTPS address and tunnel.",

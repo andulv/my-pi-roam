@@ -1,60 +1,48 @@
 # Android changelog
 
-
 ## [0.16.0]
 
 Open a number in the Android dialer. Start the call on your phone.
-
 
 ## [0.15.0]
 
 Send typed text to the phone clipboard from Home.
 
-
 ## [0.14.0]
 
 Search installed apps and see package details.
-
 
 ## [0.13.0]
 
 Browse RSS entries and open the original articles.
 
-
 ## [0.12.0]
 
 Search and read PlainApp notes as text.
-
 
 ## [0.11.0]
 
 Browse contacts and call history, search and start an SMS from a number.
 
-
 ## [0.10.0]
 
 Open Audio, Videos and Documents on Home to browse and save files.
-
 
 ## [0.9.0]
 
 Compose or reply by SMS with a recipient review, optional SIM selection and a PlainApp submission receipt.
 
-
 ## [0.8.0]
 
 Browse text conversations and read SMS threads on demand.
-
 
 ## [0.7.0]
 
 Browse photos with thumbnails, larger previews and original downloads.
 
-
 ## [0.6.0]
 
 Browse shared phone storage and download individual files up to 12 MiB.
-
 
 ## [0.5.0]
 

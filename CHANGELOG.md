@@ -1,5 +1,8 @@
 # Customization log
 
+## 2027-01-02
+- [Android](plugins/android/) 0.16.0 adds Native Home, shared storage, photos, SMS reading and sending, library views, contacts, call history, clipboard and dialer. Human administrators only.
+
 ## 2027-01-01
 - Added [Chisel](plugins/chisel/): one outbound client per Pi and a single private TCP forward. Android can test and switch to it with its existing credentials. Removed the shared Docker network.
 - Added [Android](plugins/android/): a project thing with its own settings, the PlainApp web UI on the LAN and a Native tab for read-only device checks over pinned HTTPS, with credentials in the Pi vault.

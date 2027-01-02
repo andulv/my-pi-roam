@@ -2,7 +2,7 @@
 
 In the project where you want the phone, choose **+ New → Android device**, give it a name and connect it. Open it from the sidebar like a mailbox. Each device has its own connection. Only human administrators can manage this connection, access private content or send SMS. Choose the project accordingly. Native reads device status, storage, permissions and counts of available content on opening Home or refreshing. No agent tools or background sync.
 
-Use the **gear** for the device’s connection settings. New devices open there automatically. If you paired a device before 0.3, its original record stays fixed in Global. New records are not automatically given those credentials.
+Use the **gear** for the device’s connection settings. New devices open there automatically.
 
 - **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
 - **Native** uses the LAN or private `chisel` endpoint. Select Refresh for a new snapshot. Disconnecting the API does not log out the PlainApp browser.

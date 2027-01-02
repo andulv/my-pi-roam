@@ -33,7 +33,7 @@ Write a short, user-facing welcome **in this session**. Use the example below, a
 >
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
-> - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then use PlainApp on the LAN or Native for status.
+> - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then open Native for Home, Files, Photos and Messages.
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
 > - **Chisel:** Add a Chisel tunnel in your project and pair this Pi with its own server-issued code. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
@@ -53,7 +53,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | Plugin | What it does |
 | --- | --- |
 | [Agent Messages](plugins/agent-messages/) | Shows the messages an agent sends to other sessions in its own chat, in full, with a link to the recipient. |
-| [Android](plugins/android/) | Standalone PlainApp web UI (LAN) and native device checks over pinned HTTPS on the LAN or through [Chisel](infra/chisel/). |
+| [Android](plugins/android/) | Browse shared storage, photos and phone libraries, read and send SMS, and use the phone clipboard and dialer over pinned HTTPS on the LAN or through [Chisel](infra/chisel/). |
 | [Calendar](plugins/calendar/) | Local appointments with month, week, day and agenda views, iCalendar exchange and optional Google Calendar or Outlook connections. |
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
 | [Chisel](plugins/chisel/) | Runs a private outbound client for this Pi, forwarding PlainApp through the [CatHerder tunnel server](infra/chisel/). |
