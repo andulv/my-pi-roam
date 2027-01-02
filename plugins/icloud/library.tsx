@@ -13,6 +13,8 @@ export type Item = {
 	photo?: boolean;
 	date?: string;
 	added?: string;
+	changed?: string;
+	lastOpen?: string;
 	size?: number;
 	dimensions?: string;
 	movie?: boolean;

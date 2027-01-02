@@ -5,6 +5,7 @@ import { bytes, type Item } from "./library.tsx";
 
 const services = {
 	storage: "Storage",
+	trash: "Recently Deleted · Drive",
 	reminders: "Reminders",
 	notes: "Notes",
 	aliases: "Hide My Email",

@@ -68,6 +68,8 @@ export function Viewer({ save, item, rows, partial, open, ask, download, thumbs 
 								["Orientation", item.orientation?.toString()],
 								[item.photo ? "Taken (UTC)" : "Modified (UTC)", item.date],
 								["Added (UTC)", item.added],
+								["Changed (UTC)", item.changed],
+								["Last opened (UTC)", item.lastOpen],
 								["Favorite", item.favorite ? "Yes" : ""],
 								["Likes", item.likes?.toString()],
 								[

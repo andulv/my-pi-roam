@@ -353,6 +353,21 @@ class Cloud:
                 + " reminders · "
                 + ("first 300" if count > 300 else str(count)),
             }
+        if op == "trash":
+            drive = self.api.drive
+            if q.get("refresh"):
+                drive.refresh_trash()
+            return {
+                "notice": "Recently deleted from Drive · listing only, no restore or permanent delete.",
+                "entries": [
+                    {
+                        "name": n.name,
+                        "detail": str(n.date_modified or "")[:16],
+                        "size": n.size,
+                    }
+                    for n in drive.trash.get_children()
+                ],
+            }
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
@@ -375,6 +390,8 @@ class Cloud:
                     "folder": n.type in ("folder", "app_library", "app-library"),
                     "size": n.size,
                     "date": str(n.date_modified or "")[:16],
+                    "changed": str(getattr(n, "date_changed", None) or "")[:16],
+                    "lastOpen": str(getattr(n, "date_last_open", None) or "")[:16],
                 }
                 for n in nodes
             ]
