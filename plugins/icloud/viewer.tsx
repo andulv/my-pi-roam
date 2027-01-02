@@ -112,7 +112,7 @@ function Media({ item, ask, thumb }: { item: Item; ask: Ask; thumb?: string }) {
 	const [op, change] = useState<"preview" | "play" | "full">("preview");
 	const video = op === "play" || (!item.photo && /\.(mov|webm|mp4|m4v)$/i.test(item.name)),
 		raster = /\.(jpe?g|gif|bmp|webp|png|avif)$/i.test(item.name),
-		plain = !item.photo && /\.(txt|csv|md|json|log|xml|yml|yaml|js|ts|html|css)$/i.test(item.name);
+		plain = item.text;
 	useEffect(() => {
 		let live = true,
 			url = "";
@@ -126,6 +126,11 @@ function Media({ item, ask, thumb }: { item: Item; ask: Ask; thumb?: string }) {
 			}
 			const parts: ArrayBuffer[] = [];
 			let r = await ask({ op, key: item.key });
+			if (live && plain && r.text !== undefined) {
+				read(r.text);
+				note(r.notice || (r.text ? "" : "Empty file"));
+				return;
+			}
 			while (live) {
 				if (r.data === undefined) {
 					note(r.error || "Preview unavailable");
@@ -139,15 +144,10 @@ function Media({ item, ask, thumb }: { item: Item; ask: Ask; thumb?: string }) {
 				r = await ask({ op: "chunk", key: r.key });
 			}
 			if (!live) return;
-			const blob = new Blob(parts, { type: video ? "video/mp4" : plain ? "text/plain" : "image/jpeg" });
-			if (plain) {
-				const value = await blob.slice(0, 500000).text();
-				if (live) read(value);
-			} else {
-				url = URL.createObjectURL(blob);
-				show(url);
-			}
-			note(plain && blob.size > 500000 ? "First 500 KB" : "");
+			const blob = new Blob(parts, { type: video ? "video/mp4" : "image/jpeg" });
+			url = URL.createObjectURL(blob);
+			show(url);
+			note("");
 		}
 		const timer = setTimeout(() => void run(), 65);
 		return () => {

@@ -34,6 +34,28 @@ logging.disable(logging.CRITICAL)
 os.umask(0o077)
 CHUNK = 384 * 1024
 LIMIT = 64 * 1024 * 1024
+TEXT_LIMIT = 500_000
+TEXT_TYPES = {
+    ".txt",
+    ".csv",
+    ".md",
+    ".json",
+    ".log",
+    ".xml",
+    ".yml",
+    ".yaml",
+    ".js",
+    ".ts",
+    ".html",
+    ".css",
+    ".py",
+    ".toml",
+    ".ini",
+}
+
+
+def is_text(item):
+    return Path(item.name).suffix.lower() in TEXT_TYPES
 
 
 class Cloud:
@@ -490,6 +512,7 @@ class Cloud:
                 "key": self.remember(n),
                 "name": n.name,
                 "folder": n.type in ("folder", "app_library", "app-library"),
+                "text": is_text(n),
                 "size": n.size,
                 "date": str(n.date_modified or "")[:16],
                 "changed": str(getattr(n, "date_changed", None) or "")[:16],
@@ -719,6 +742,14 @@ class Cloud:
                     if len(self.thumbs) > 180:
                         self.thumbs.popitem(last=False)
             else:
+                if op == "preview" and is_text(item):
+                    with item.open(stream=True) as response:
+                        response.raise_for_status()
+                        head = response.raw.read(TEXT_LIMIT + 1)
+                    return {
+                        "text": head[:TEXT_LIMIT].decode("utf-8-sig", errors="replace"),
+                        "notice": "First 500 KB" if len(head) > TEXT_LIMIT else "",
+                    }
                 if (item.size or 0) > LIMIT:
                     return {
                         "error": "Preview exceeds 64 MiB. Download the original instead."

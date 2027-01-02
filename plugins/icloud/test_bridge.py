@@ -13,7 +13,7 @@ from pyicloud.services.calendar import CalendarService
 from pyicloud.services.notes.models.dto import NoteSummary
 from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
 
-from bridge import CHUNK, Cloud
+from bridge import CHUNK, TEXT_LIMIT, Cloud
 
 
 class Mock:
@@ -37,6 +37,22 @@ def check_drive_and_storage(c, mock):
         trash=NS(get_children=lambda: [file]),
     )
     assert c.request({"op": "drive"})["rows"][0]["key"]
+
+    # Don't fetch the entire file or send base64 chunks for a large text preview.
+    class Response:
+        def __enter__(self):
+            return NS(raise_for_status=lambda: None, raw=self)
+
+        def __exit__(self, *args):
+            pass
+
+        def read(self, size):
+            assert size == TEXT_LIMIT + 1
+            return b"x" * size
+
+    log = NS(name="large.LOG", size=100_000_000, open=lambda stream: Response())
+    preview = c.request({"op": "preview", "key": c.remember(log)})
+    assert len(preview["text"]) == TEXT_LIMIT and preview["notice"] and not c.transfers
     # Deleted items must not receive download handles.
     assert c.request({"op": "trash"})["entries"] == [
         {"name": "abc", "size": 0, "detail": ""}

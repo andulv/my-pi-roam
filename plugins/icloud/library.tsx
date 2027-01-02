@@ -11,6 +11,7 @@ export type Item = {
 	name: string;
 	folder?: boolean;
 	photo?: boolean;
+	text?: boolean;
 	date?: string;
 	added?: string;
 	changed?: string;
@@ -38,6 +39,7 @@ export type Result = {
 	error?: string;
 	rows?: Item[];
 	data?: string;
+	text?: string;
 	chunk?: boolean;
 	more?: string;
 	key?: string;
