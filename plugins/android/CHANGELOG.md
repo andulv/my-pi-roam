@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.25.0]
+
+Switch between Conversations and Folders. Keep the conversation list beside the chat on wide screens. Follow each thread in chronological order with local day headings, older history and a jump to the latest message.
+
 ## [0.24.0]
 
 Choose All, Inbox, Sent, Drafts, Archived or Trash in Messages. Browse individual messages by folder and open archived conversations without changing anything on the phone.

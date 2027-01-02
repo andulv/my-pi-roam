@@ -31,7 +31,7 @@ export async function texts(p: Phone, id: string, offset: number, archived: bool
 	if (!/^\d+$/.test(id)) throw new PhoneError("badReply");
 	const data = await p.query(
 		obj({ sms: Texts }),
-		`query Messages($offset:Int!,$filter:String!){sms(query:$filter,offset:$offset,limit:30){${fields}}}`,
+		`query Messages($offset:Int!,$filter:String!){sms(query:$filter,offset:$offset,limit:31){${fields}}}`,
 		{ offset, filter: `thread_id:${id}${archived ? " archived:1" : ""}` },
 	);
 	if (data.sms.some((m) => m.threadId !== id)) throw new PhoneError("badReply");

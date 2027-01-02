@@ -257,7 +257,9 @@ test("Message folders page on the phone and keep archived threads separate", asy
 		await conversations(p, 0, archived);
 		assert.ok(calls.pop()?.query.includes(archived ? "items:archivedSmsConversations(" : "items:smsConversations("));
 		await texts(p, "42", 0, archived);
-		assert.deepEqual(calls.pop()?.variables, {
+		const call = calls.pop();
+		assert.match(call?.query ?? "", /limit:31/);
+		assert.deepEqual(call?.variables, {
 			offset: 0,
 			filter: archived ? "thread_id:42 archived:1" : "thread_id:42",
 		});

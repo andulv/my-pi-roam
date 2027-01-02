@@ -424,8 +424,7 @@ button.row:hover {
 	gap: 12px;
 }
 .viewTitle svg,
-.drive > svg:first-child,
-.sender strong {
+.drive > svg:first-child {
 	color: var(--ink);
 }
 .pager,
@@ -440,7 +439,6 @@ button.row:hover {
 .drive small,
 .folderBar small,
 .row small,
-.sender > span,
 .limit {
 	font-size: 13px;
 	color: var(--muted);
@@ -450,8 +448,7 @@ button.row:hover {
 .lightbox button:not(.preview) {
 	border-radius: 7px;
 }
-.find,
-.inboxBar {
+.find {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
@@ -462,7 +459,6 @@ button.row:hover {
 	max-width: 38rem;
 }
 .find > *,
-.inboxBar > *,
 .filters .nav,
 .filters .nav button {
 	min-width: 0;
@@ -614,8 +610,6 @@ summary.row:hover {
 .note,
 .body,
 .numbers span,
-.incoming,
-.outgoing,
 .review,
 .folderBar small {
 	-webkit-user-select: text;
@@ -628,58 +622,20 @@ summary.row:hover {
 	text-overflow: ellipsis;
 	min-width: 0;
 }
-.sender > span {
-	margin-inline-start: 4px;
-	padding: 1px 6px;
-	font-size: 12px;
-	font-variant-numeric: tabular-nums;
-	border-radius: 8px;
-	background: var(--semantic-color-background-fill-secondary);
+.native[data-kind="Messages"] {
+	grid-template-columns: minmax(0, 1220px);
+	grid-template-rows: minmax(0, 1fr);
+	padding-bottom: 12px;
 }
-.unread {
-	display: inline-block;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	margin-inline-end: 6px;
-	background: var(--ink);
-	overflow: hidden;
-	vertical-align: middle;
-	font-size: 0;
-}
-.incoming,
-.outgoing,
 .review {
-	max-width: min(85%, 40rem);
+	max-width: 100%;
 	justify-self: start;
 	line-height: 1.5;
 	font-size: 15px;
-}
-.incoming > div,
-.outgoing > div,
-.review {
-	border-radius: 16px 16px 16px 4px;
-	background: var(--semantic-color-background-fill-secondary);
-	white-space: pre-wrap;
 	padding: 10px 14px;
-}
-.outgoing {
-	justify-self: end;
-}
-.outgoing > div,
-.review {
+	white-space: pre-wrap;
 	border-radius: 16px 16px 4px;
 	background: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-.incoming small,
-.outgoing small {
-	display: block;
-	font-size: 12px;
-	color: var(--muted);
-	padding: 4px 4px 0;
-}
-.outgoing small {
-	text-align: end;
 }
 .composer {
 	display: grid;
@@ -975,35 +931,5 @@ summary.row:hover {
 	}
 	.clip .nav {
 		justify-content: flex-end;
-	}
-}
-.folders {
-	display: grid;
-	grid-template-columns: repeat(6, minmax(0, 1fr));
-	gap: 4px;
-}
-.folders button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	padding: 9px 0;
-	font: inherit;
-	font-weight: 500;
-	cursor: pointer;
-	background: none;
-	border: 0;
-	color: var(--muted);
-}
-.folders button:hover {
-	background: var(--hover);
-}
-.folders button[aria-current] {
-	color: var(--ink);
-	background: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-@container (max-width: 665px) {
-	.folders {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
