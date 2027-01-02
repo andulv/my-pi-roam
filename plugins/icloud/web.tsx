@@ -5,6 +5,8 @@ import s from "./cloud.module.css";
 import { Account, Browser, messages, type Request } from "./contract.ts";
 import { type Ask, Library, type Query, type Result } from "./library.tsx";
 
+import type { Extra } from "./services.tsx";
+
 function CloudIcon() {
 	return (
 		<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,6 +48,17 @@ function Client({ held, workspace }: Pick<Props, "held" | "workspace">) {
 		},
 		[access, overlap],
 	);
+	const extra = useCallback<Extra>(
+		async (q) => {
+			if (!services) throw new Error();
+			const r = await overlap((ctx) => services.extra(q, ctx));
+			if (r.kind !== "done") throw new Error();
+			const result = JSON.parse(r.value);
+			if (result.state === "login") change("login");
+			return result;
+		},
+		[services, overlap],
+	);
 	const load = useCallback(
 		async (q: Request) => {
 			wait(true);
@@ -65,15 +78,7 @@ function Client({ held, workspace }: Pick<Props, "held" | "workspace">) {
 		return (
 			<Library
 				workspace={workspace}
-				extra={
-					services
-						? async (q) => {
-								const r = await overlap((ctx) => services.extra(q, ctx));
-								if (r.kind !== "done") throw new Error();
-								return JSON.parse(r.value);
-							}
-						: undefined
-				}
+				extra={services ? extra : undefined}
 				ask={ask}
 				disconnect={() => void load({ op: "disconnect" })}
 				expired={() => change("login")}

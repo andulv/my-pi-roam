@@ -92,7 +92,7 @@
 	letter-spacing: -0.4px;
 	margin-right: 8px;
 }
-:where(.shell header button) svg {
+:where(.shell :is(header, nav) button) svg {
 	display: block;
 	width: 16px;
 	height: 16px;
@@ -506,13 +506,13 @@
 .service section {
 	padding: 16px 20px;
 }
-.service progress {
+.content progress {
 	width: 100%;
 	margin-top: 10px;
 	accent-color: var(--blue);
 }
-.service article,
-.service section button {
+.content article,
+.content button {
 	display: flex;
 	width: 100%;
 	justify-content: space-between;
@@ -525,22 +525,22 @@
 	border-bottom: 1px solid var(--line);
 	border-radius: 0;
 }
-.service article:last-child,
-.service section button:last-child {
+.content article:last-child,
+.content button:last-child {
 	border: 0;
 }
-.service section span {
+.content span {
 	flex: 1;
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.service section small {
+.content small {
 	display: block;
 	white-space: pre-wrap;
 	line-height: 1.5;
 	margin-top: 4px;
 }
-.service pre {
+.content pre {
 	white-space: pre-wrap;
 	font: inherit;
 	line-height: 1.55;
@@ -564,11 +564,6 @@
 .albums details button {
 	padding-left: 22px;
 }
-.shell select.moreServices {
-	width: 78px;
-	border-color: transparent;
-	background: var(--soft);
-}
 .service header strong {
 	max-width: 65%;
 	white-space: nowrap;
@@ -586,10 +581,6 @@
 	.shell > header button {
 		padding-inline: 5px;
 	}
-	.shell select.moreServices {
-		width: 65px;
-		padding-inline: 5px;
-	}
 	.viewer header strong {
 		flex-basis: 100%;
 		max-width: 100%;
@@ -597,5 +588,40 @@
 	}
 	.viewer header button {
 		padding-inline: 6px;
+	}
+}
+.content {
+	max-width: 850px;
+	margin: 0 auto;
+	padding: 10px 6px;
+	line-height: 1.55;
+}
+.shell .links {
+	padding-block: 5px;
+	border-bottom: 1px solid var(--line);
+}
+.shell .links button[aria-pressed="true"] {
+	font-weight: 600;
+}
+.shell > .main > nav {
+	border-bottom: 1px solid var(--line);
+}
+@container (max-width: 660px) {
+	.shell > header > strong {
+		display: none;
+	}
+	.shell > header > .tabs {
+		width: 100%;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+	}
+	.shell > header > .tabs button {
+		padding-inline: 2px;
+		font-size: 12px;
+	}
+}
+@container (max-width: 458px) {
+	.shell > header > .tabs {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }

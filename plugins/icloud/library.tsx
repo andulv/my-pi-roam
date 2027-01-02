@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import s from "./cloud.module.css";
 import type { Request } from "./contract.ts";
 import { Save } from "./save.tsx";
-import { type Extra, Services } from "./services.tsx";
+import { type Extra, Navigation, type Page, Services, Session } from "./services.tsx";
 import { Viewer } from "./viewer.tsx";
 export type Item = {
 	key: string;
@@ -243,6 +243,8 @@ export function Library({
 	disconnect: () => void;
 	expired: () => void;
 }) {
+	const [page, show] = useState<Page>("photos");
+	const media = page === "drive" || page === "photos";
 	const [saving, save] = useState<Item[]>();
 	const onExpired = useRef(expired);
 	onExpired.current = expired;
@@ -440,38 +442,21 @@ export function Library({
 	const scope = photos ? "Local · loaded items only" : "Local · current folder";
 	return (
 		<div ref={shell} className={s.shell}>
-			<header>
-				<strong>iCloud</strong>
-				<div className={s.tabs}>
-					<button
-						type="button"
-						aria-pressed={photos}
-						onClick={() => {
-							if (!photos) choose(album);
-						}}
-					>
-						Photos
-					</button>
-					<button
-						type="button"
-						aria-pressed={!photos}
-						onClick={() => {
-							if (photos) drive(path);
-						}}
-					>
-						Drive
-					</button>
-				</div>
-				<span className={s.space} />
-				<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
-					<RefreshIcon />
-				</button>
-				{extra && <Services ask={extra} download={download} />}
-				<button type="button" className={s.quiet} onClick={disconnect}>
-					Disconnect
-				</button>
-			</header>
-			<div className={s.body}>
+			<Navigation
+				page={page}
+				services={!!extra}
+				change={(p) => {
+					if (p === "drive" && photos) drive(path);
+					if (p === "photos" && !photos) choose(album);
+					show(p);
+				}}
+			/>
+			{page === "account" ? (
+				<Session disconnect={disconnect} />
+			) : !media && extra ? (
+				<Services key={page} page={page} ask={extra} download={download} />
+			) : null}
+			<div className={s.body} style={media ? undefined : { display: "none" }}>
 				{photos && rail && (
 					<Albums
 						shared={sharedStatus}
@@ -493,7 +478,7 @@ export function Library({
 						) : (
 							<>
 								<button type="button" onClick={() => drive([])}>
-									Drive
+									iCloud Drive
 								</button>
 								{path.map((i, n) => (
 									<button type="button" key={i.key} onClick={() => drive(path.slice(0, n + 1))}>
@@ -503,6 +488,9 @@ export function Library({
 							</>
 						)}
 						<span className={s.space} />
+						<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={busy}>
+							<RefreshIcon />
+						</button>
 						<button
 							type="button"
 							aria-pressed={selecting}

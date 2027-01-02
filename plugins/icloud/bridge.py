@@ -181,13 +181,7 @@ class Cloud:
 
     def devices(self):
         account = self.api.account
-        entries = [
-            {
-                "name": "Find My devices",
-                "detail": "Last reported location and battery · no tracking",
-                "request": {"op": "find"},
-            }
-        ]
+        entries = []
         for d in account.devices:
             entries.append(
                 {
