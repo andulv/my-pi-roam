@@ -82,7 +82,7 @@ Deleting the Thing removes its database, not the provider's contacts. Reauthoriz
 
 ## Install and verify
 
-Use the Node version required by Pi Roam (26.15.1 or newer) and this repository's sibling `google-auth` and `microsoft-auth` folders. They supply server contracts, not mandatory running plugins. From `plugins/contacts/`:
+Use the Node version required by Pi Roam (26.15.1 or newer) and this repository's sibling `google-auth` and `microsoft-auth` folders. They supply server contracts, not mandatory running plugins. From `plugins/pim/contacts/`:
 
 ```sh
 npm ci --ignore-scripts
@@ -92,4 +92,4 @@ npm test
 
 Tests run offline with synthetic books and mock provider responses. `supports-color` is pinned because the server bundler must resolve the optional dependency of `tsdav`’s logger. No live or personal data is required. After changing either imported provider contract, reinstall the physical package copies (`.npmrc` sets `install-links=true`).
 
-For an existing Pi, first finish any pending shared plugin updates, including required dependency installs and restarts. Then register the source with `pi-roam plugin install /my-pi-roam/plugins/contacts` and check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local and CardDAV books need neither. No restart is needed just to create a book once Contacts is loaded.
+For an existing Pi, first finish any pending shared plugin updates, including required dependency installs and restarts. Then register the source with `pi-roam plugin install /my-pi-roam/plugins/pim/contacts` and check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local and CardDAV books need neither. No restart is needed just to create a book once Contacts is loaded.

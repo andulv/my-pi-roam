@@ -15,16 +15,16 @@ See [Pi Roam UI architecture](pi-roam-ui.html) for the host APIs and [developmen
 
 ## PIM
 
-- [Mailbox](../plugins/imap-mailboxes/mail-layout.tsx) and [Drive](../plugins/google-drive/drive-layout.tsx) own their internal layouts. Drive's optional chat mention shortcut does not control where files open.
-- [Calendar](../plugins/calendar/web.tsx) and [Contacts](../plugins/contacts/web.tsx) use single views. A detail or editor does not by itself justify a tab system.
+- [Mailbox](../plugins/pim/imap-mailboxes/mail-layout.tsx) and [Drive](../plugins/pim/google-drive/drive-layout.tsx) own their internal layouts. Drive's optional chat mention shortcut does not control where files open.
+- [Calendar](../plugins/pim/calendar/web.tsx) and [Contacts](../plugins/pim/contacts/web.tsx) use single views. A detail or editor does not by itself justify a tab system.
 
 ## Deferred UI review
 
 | Plugin | Revisit |
 |---|---|
-| [Subscriptions](../plugins/subscriptions/web.tsx) | Separate the global quota overview from the conversation gauge. Decide between one modal everywhere and an independent Thing. Review the agent close command: [its helper](../plugins/subscriptions/pane-close.ts) assumes Coding's `side:` IDs, not Tiles' `part:` IDs. |
-| [Session Content](../plugins/session-content/web.tsx) | Looks up transcript frames in the page DOM and injects a toolbar through portals. Check for a native transcript extension point before changing it. |
-| [Chat Bylines](../plugins/chat-bylines/web.tsx) | Uses `AnswerFoot` and `composerPart()` but also observes and edits host markup. Check which labels can use native contributions instead. |
-| [iCloud](../plugins/icloud/web.tsx) and [Android](../plugins/android/web.tsx) | Check whether navigating away and back restores library, folder or device location. Avoid storing media or credentials. |
-| [Browser](../plugins/browser/web.tsx) | Session and conversation scope is intentional for agent browsing. Keep it unless independent browsing becomes a separate requirement. |
-| [Session Icons](../plugins/session-icons/rail.css) and [Compact Layout](../plugins/compact-layout/layout.css) | Host CSS selectors are an intentional dependency for styling. Recheck after host markup changes. |
+| [Subscriptions](../plugins/tools/subscriptions/web.tsx) | Separate the global quota overview from the conversation gauge. Decide between one modal everywhere and an independent Thing. Review the agent close command: [its helper](../plugins/tools/subscriptions/pane-close.ts) assumes Coding's `side:` IDs, not Tiles' `part:` IDs. |
+| [Session Content](../plugins/interface/session-content/web.tsx) | Looks up transcript frames in the page DOM and injects a toolbar through portals. Check for a native transcript extension point before changing it. |
+| [Chat Bylines](../plugins/interface/chat-bylines/web.tsx) | Uses `AnswerFoot` and `composerPart()` but also observes and edits host markup. Check which labels can use native contributions instead. |
+| [iCloud](../plugins/pim/icloud/web.tsx) and [Android](../plugins/integrations/android/web.tsx) | Check whether navigating away and back restores library, folder or device location. Avoid storing media or credentials. |
+| [Browser](../plugins/integrations/browser/web.tsx) | Session and conversation scope is intentional for agent browsing. Keep it unless independent browsing becomes a separate requirement. |
+| [Session Icons](../plugins/interface/session-icons/rail.css) and [Compact Layout](../plugins/interface/compact-layout/layout.css) | Host CSS selectors are an intentional dependency for styling. Recheck after host markup changes. |

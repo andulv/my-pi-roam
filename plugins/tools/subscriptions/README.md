@@ -46,7 +46,7 @@ shared modules it used into the plugin. Licenses are in `THIRD-PARTY.md` and `KI
 
 ## Installation
 
-One of CatHerder's plugins: `manifests/installed.json` installs it. `pi-roam plugin on catherder.subscriptions` turns it
+One of CatHerder's plugins: `scripts/install.py --apply` installs it. `pi-roam plugin on catherder.subscriptions` turns it
 on.
 
 ## Develop

@@ -57,7 +57,7 @@ Only ordinary, solo appointments are writable here. Meetings, recurring events, 
 
 ## Install and verify
 
-Use Pi Roam's supported Node version (26.15.1 or newer). Keep the sibling `google-auth` and `microsoft-auth` sources for their server contracts. From `plugins/calendar/`:
+Use Pi Roam's supported Node version (26.15.1 or newer). Keep the sibling `google-auth` and `microsoft-auth` sources for their server contracts. From `plugins/pim/calendar/`:
 
 ```sh
 npm ci --ignore-scripts
@@ -67,4 +67,4 @@ npm test
 
 Reinstall after changes to sibling contracts: `.npmrc` requests physical copies for Chord. Tests run offline with sample appointments and mock provider responses.
 
-Register with `pi-roam plugin install /my-pi-roam/plugins/calendar`. Check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local calendars need neither.
+Register with `pi-roam plugin install /my-pi-roam/plugins/pim/calendar`. Check `pi-roam plugin list`. Only the selected sign-in provider needs its registration plugin running; local calendars need neither.

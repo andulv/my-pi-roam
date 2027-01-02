@@ -7,7 +7,7 @@ Shows each message an agent sends to another session as a row in the sending cha
 Link it into your plugins folder, then press **Apply** on the Plugins page (`scripts/install.py --apply` does both):
 
 ```sh
-ln -s /my-pi-roam/plugins/agent-messages ~/.config/pi/plugins/agent-messages
+ln -s /my-pi-roam/plugins/interface/agent-messages ~/.config/pi/plugins/agent-messages
 ```
 
 **Add plugin** and `pi-roam plugin install` don't work for this one. They load it as `dir-agent-messages-…`, which sorts after `agent-to-agent`, so the built-in card stays and no rows show.

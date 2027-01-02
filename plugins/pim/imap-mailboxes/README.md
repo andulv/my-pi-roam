@@ -19,7 +19,7 @@ Choose **Settings → + New → Mailbox**, name it and open it. A human administ
 - **Gmail · Sign in with Google:** choose an unmarked [Google app registration](../google-auth/) and sign in. Pi uses the verified address. A client can also serve Drive view, but the grants are independent.
 - **Gmail · Google app password:** enable [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification), create an [app password](https://myaccount.google.com/apppasswords) and enter the 16-character code, not your normal password. Not all accounts qualify.
 
-Both use `imap.gmail.com:993`. Google’s IMAP scope (`https://mail.google.com/`) permits full access, including deletion. Review [deployment and data policy](../../docs/AUTH.md#deployment-decisions) before sharing Gmail data with agents or deploying beyond a private pilot.
+Both use `imap.gmail.com:993`. Google’s IMAP scope (`https://mail.google.com/`) permits full access, including deletion. Review [deployment and data policy](../../../docs/AUTH.md#deployment-decisions) before sharing Gmail data with agents or deploying beyond a private pilot.
 
 Labels appear as folders. A message can occupy space in several folders but appear once in search. Archive coverage depends on All Mail being visible over IMAP. Large imports can hit download limits; after an error automatic pulls wait at least 15 minutes. A rejected OAuth renewal pauses them until you reconnect with the same account. Revoking access at Google can affect Drive too.
 

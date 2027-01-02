@@ -1,10 +1,10 @@
 # CatHerder phone tunnel
 
-One self-hosted Chisel server, two outbound clients. The Android client forwards PlainApp HTTPS into the server container; each [Pi Chisel client](../../plugins/chisel/) connects back to that listener via `https://tunnel.catherder.eu/`. Caddy proxies WebSocket upgrades only. A plain web request returns 404. Port 18443 is never published. No VPN, sidecar or shared Docker network.
+One self-hosted Chisel server, two outbound clients. The Android client forwards PlainApp HTTPS into the server container; each [Pi Chisel client](../../plugins/integrations/chisel/) connects back to that listener via `https://tunnel.catherder.eu/`. Caddy proxies WebSocket upgrades only. A plain web request returns 404. Port 18443 is never published. No VPN, sidecar or shared Docker network.
 
 ## Pair a Pi
 
-1. Include the [pinned Linux amd64 executable](../../plugins/chisel/README.md) in the Pi container, together with `/usr/bin/setpriv`. No Compose changes.
+1. Include the [pinned Linux amd64 executable](../../plugins/integrations/chisel/README.md) in the Pi container, together with `/usr/bin/setpriv`. No Compose changes.
 2. From a private terminal: `ssh -t herder@catherder.eu /srv/chisel/pi-code laptop`. Use a distinct name per Pi. First use creates a random login allowed to forward to **only** `127.0.0.1:18443` on this Chisel server. Subsequent calls show the same pairing. Never paste credentials in chat or a shared terminal.
 3. In Global or the project containing the device, choose **+ New → Chisel connection**. Name it `Galaxy A17 tunnel`. In Settings enter `https://tunnel.catherder.eu`, paste the private pairing code, set both **Local port** and **Server port** to `18443` and connect. In Android device settings choose **Chisel** → **Galaxy A17 tunnel**. The listener is inside Pi, for Native, not the browser iframe. This server account authorizes only this server port.
 4. Revoke a Pi using `/srv/chisel/pi-code --revoke laptop` on the server. Chisel reloads the auth file. To drop active sessions immediately, `docker compose restart chisel` before reusing a revoked name.

@@ -5,7 +5,7 @@ One [Pi Roam configuration Thing](./contract.ts) per outbound client and TCP for
 ## Pair a connection
 
 1. As a human admin, choose **+ New → Chisel connection**. Give it a descriptive name such as `Galaxy A17`. Choose Global to make it available across Pi, or a project to limit who can discover and manage it.
-2. In its Settings enter the server’s HTTPS origin and the private pairing code issued for this Pi. The code contains the pinned server fingerprint and a restricted login. Never put it in chat or a command. See the [CatHerder server setup](../../infra/chisel/).
+2. In its Settings enter the server’s HTTPS origin and the private pairing code issued for this Pi. The code contains the pinned server fingerprint and a restricted login. Never put it in chat or a command. See the [CatHerder server setup](../../../infra/chisel/).
 3. Choose an unused **Local port** (1024–65535) and the **Server port** allowed by this login (1–65535). Both ends use IPv4 loopback, TCP only. Click **Connect**. The client runs without an open page, starts with Pi and reconnects after network loss. Connected means the server accepted the connection, not that the destination service is responding.
 
 **Save and reconnect** changes just this connection’s ports. **Disconnect and forget** or deleting the Thing stops its process and clears the vault entry, without revoking the login on the server. Disconnect before changing the server.
