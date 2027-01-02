@@ -1,3 +1,7 @@
+## [0.4.1]
+
+Move Account to the Settings gear. Preserve browsing state when changing sections, adapt the album sidebar to the panel width and simplify multi-selection. Limit Drive text reads to the visible prefix. Check original sizes before writing project copies and explain filename conflicts.
+
 ## [0.4.0]
 
 Replace More and its dialog with inline sections. Read Notes and Reminders side by side with their lists, browse Calendar by month and open Recently Deleted and Storage from Drive. Account separates Devices from Find My and asks for confirmation before disconnecting. Missing Reminders data and service-specific access failures no longer suggest reconnecting the whole account.

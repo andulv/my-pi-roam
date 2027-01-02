@@ -1,6 +1,6 @@
 {
 	"name": "catherder.icloud",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"title": "iCloud",
 	"requires": ["pi.auth", "pi.sessions", "pi.files", "pi.transcript"],
 	"description": "Read-only iCloud Photos, Drive, Notes, Reminders, Calendar and account information. Save copies to Pi projects."
