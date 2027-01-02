@@ -6,7 +6,7 @@ export const messages = cloud.messages({
 });
 export const Browser = cloud.view("browser");
 const Extra = obj({
-	op: oneOf("family", "devices", "find", "storage"),
+	op: oneOf("aliases", "family", "devices", "find", "storage"),
 	key: opt(str({ max: 48 })),
 	refresh: opt(bool()),
 });

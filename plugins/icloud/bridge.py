@@ -194,6 +194,27 @@ class Cloud:
                 "entries": entries,
                 "notice": f"{len(entries)} family members · cached for this connection",
             }
+        if op == "aliases":
+            entries = []
+            for alias in self.api.hidemyemail:
+                status = (
+                    "Active"
+                    if alias.get("isActive")
+                    else "Inactive"
+                    if alias.get("isActive") is False
+                    else None
+                )
+                entries.append(
+                    {
+                        "name": alias.get("hme") or "Alias",
+                        "detail": " · ".join(
+                            filter(
+                                None, [alias.get("label"), status, alias.get("note")]
+                            )
+                        ),
+                    }
+                )
+            return {"entries": entries, "notice": f"{len(entries)} aliases"}
         if op == "storage":
             account = self.api.account
             store = account.refresh_storage() if q.get("refresh") else account.storage
