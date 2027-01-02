@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 from pyicloud.exceptions import PyiCloudFailedLoginException
+from pyicloud.services.notes.models.dto import NoteSummary
 from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
 
 from bridge import CHUNK, Cloud
@@ -68,6 +69,38 @@ with tempfile.TemporaryDirectory() as folder:
         family=[],
     )
     assert c.request({"op": "storage"})["used"] == 60
+
+    summary = NoteSummary(
+        id="private",
+        title="First note",
+        snippet="Preview",
+        modified_at=None,
+        folder_id=None,
+        folder_name=None,
+        is_deleted=False,
+        is_locked=False,
+    )
+
+    def recents(*, limit):
+        assert limit == 50
+        return [
+            summary,
+            summary.model_copy(update={"is_locked": True}),
+            summary.model_copy(update={"is_deleted": True}),
+        ]
+
+    mock.notes = NS(recents=recents)
+    first_note, locked = c.request({"op": "folder"})["entries"]
+    assert locked["key"] is None and "Preview" not in str(locked)
+    assert first_note["key"] != summary.id
+    mock.notes.get = lambda note_id, with_attachments: NS(
+        is_locked=False,
+        is_deleted=False,
+        text="Full note",
+        attachments=[],
+        modified_at=None,
+    )
+    assert c.request({"op": "note", "key": first_note["key"]})["text"] == "Full note"
 
     # Service-specific failures must not evict a working Photos/Drive session.
     def missing_lists():

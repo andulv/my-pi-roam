@@ -83,9 +83,10 @@ export function Session({ disconnect }: { disconnect: () => void }) {
 		</div>
 	);
 }
-type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; request?: ExtraRequest };
+type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; key?: string };
 type Answer = {
 	month?: string;
+	text?: string;
 	entries?: Entry[];
 	used?: number;
 	capacity?: number;
@@ -116,15 +117,7 @@ function useRead(ask: Extra, op: Op, key?: string) {
 	}, [ask, op, key, revision]);
 	return { result, refresh: () => refresh(revision + 1) };
 }
-function Rows({
-	result,
-	choose,
-	download,
-}: {
-	result: Answer | undefined;
-	choose: (entry: Entry) => void;
-	download: Props["download"];
-}) {
+function Rows({ result, download }: { result: Answer | undefined; download?: Props["download"] }) {
 	if (!result) return <output>Loading from iCloud…</output>;
 	if (result.state || result.error) return <p role="alert">{result.error || "Reconnect to iCloud to continue."}</p>;
 	return (
@@ -139,54 +132,164 @@ function Rows({
 				</>
 			)}
 			{result.notice && <p>{result.notice}</p>}
-			{result.entries?.map((entry, index) => {
-				const { name, detail, size, body, request, file } = entry;
-				const content = (
-					<>
-						<span>
-							{name}
-							{detail && <small>{detail}</small>}
-						</span>
-						{size != null && <b>{bytes(size)}</b>}
-						{request && "›"}
-					</>
-				);
-				const key = request?.key || `${name}-${index}`;
-				return request ? (
-					<button key={key} type="button" onClick={() => choose(entry)}>
-						{content}
-					</button>
-				) : (
-					<article key={key}>
-						{content}
-						{body && <pre>{body}</pre>}
-						{file && (
-							<button type="button" onClick={() => void download([{ name, key: file }])}>
-								Download attachment
-							</button>
-						)}
-					</article>
-				);
-			})}
-			{!result.entries?.length && result.capacity == null && <p>No items to show.</p>}
+			{result.text && <pre dir="auto">{result.text}</pre>}
+			{result.entries?.map(({ name, detail, size, body, file }, index) => (
+				<article key={file || `${name}-${index}`}>
+					<span>
+						{name}
+						{detail && <small>{detail}</small>}
+					</span>
+					{size != null && <b>{bytes(size)}</b>}
+					{body && <pre>{body}</pre>}
+					{file && download && (
+						<button type="button" onClick={() => void download([{ name, key: file }])}>
+							Download attachment
+						</button>
+					)}
+				</article>
+			))}
+			{!result.entries?.length && !result.text && result.capacity == null && <p>No items to show.</p>}
 		</>
 	);
 }
-export function Services({ page, ask, download }: Props & { page: Extract<Page, Op> }) {
-	const [path, set] = useState<Entry[]>([]);
-	const current = path.at(-1);
-	const { op, key } = current?.request ?? { op: page };
-	const [month, select] = useState("");
-	const { result, refresh } = useRead(ask, op, op === "calendar" ? month : key);
+function Refresh({ refresh, result }: { refresh: () => void; result: Answer | undefined }) {
+	return (
+		<button type="button" title="Refresh" aria-label="Refresh" onClick={refresh} disabled={!result}>
+			<RefreshIcon />
+		</button>
+	);
+}
+function Reader({ ask, download, entry, close, notes }: Props & { entry: Entry; close: () => void; notes: boolean }) {
+	const [completed, include] = useState(false);
+	const read = useRead(ask, notes ? "note" : completed ? "completed" : "tasks", entry.key);
 	return (
 		<div className={s.main}>
 			<nav>
-				{current && (
-					<button type="button" onClick={() => set(path.slice(0, -1))}>
-						‹ Back
-					</button>
+				<button type="button" onClick={close}>
+					‹ {notes ? "Notes" : "Lists"}
+				</button>
+				<span className={s.space} />
+				{!notes && (
+					<label>
+						<input type="checkbox" checked={completed} onChange={(e) => include(e.target.checked)} /> Include
+						completed
+					</label>
 				)}
-				<strong>{current?.name ?? titles[page]}</strong>
+				<Refresh {...read} />
+			</nav>
+			<div className={s.scroll}>
+				<section className={s.content}>
+					<h2 dir="auto">{entry.name}</h2>
+					<Rows result={read.result} download={download} />
+				</section>
+			</div>
+		</div>
+	);
+}
+function Folders({ ask, folder, choose }: { ask: Extra; folder: string; choose: (key: string) => void }) {
+	const { result, refresh } = useRead(ask, "notes");
+	return (
+		<>
+			<select value={folder} aria-label="Notes folder" onChange={(e) => choose(e.target.value)}>
+				<option value="">Recent notes · up to 50</option>
+				{result?.entries?.map((f) => (
+					<option key={f.key} value={f.key}>
+						{f.detail && `${f.detail} › `}
+						{f.name}
+					</option>
+				))}
+			</select>
+			{result?.error && (
+				<button type="button" title={result.error} onClick={refresh}>
+					Retry folders
+				</button>
+			)}
+		</>
+	);
+}
+function Lists({ ask, download, notes }: Props & { notes: boolean }) {
+	const [folder, pick] = useState("");
+	const [selected, select] = useState<Entry>();
+	const read = useRead(ask, notes ? "folder" : "reminders", folder);
+	const result = read.result;
+	return (
+		<div className={s.body}>
+			<div className={s.summaries} data-reading={!!selected}>
+				<nav>
+					{notes ? (
+						<Folders
+							ask={ask}
+							folder={folder}
+							choose={(key) => {
+								pick(key);
+								select(undefined);
+							}}
+						/>
+					) : (
+						<strong>Reminder lists</strong>
+					)}
+					<span className={s.space} />
+					<Refresh
+						result={result}
+						refresh={() => {
+							select(undefined);
+							read.refresh();
+						}}
+					/>
+				</nav>
+				<div className={s.scroll} key={folder}>
+					{result?.entries?.length ? (
+						<>
+							<small>{result.notice ?? `${result.entries.length} ${notes ? "notes" : "lists"}`}</small>
+							{result.entries.map((entry, index) => (
+								<button
+									key={entry.key || `locked-${index}`}
+									type="button"
+									aria-pressed={entry === selected}
+									disabled={!entry.key}
+									onClick={() => select(entry)}
+								>
+									<b dir="auto">{entry.name}</b>
+									{entry.detail && <small>{entry.detail}</small>}
+									{entry.body && <span dir="auto">{entry.body}</span>}
+								</button>
+							))}
+						</>
+					) : (
+						<Rows result={result} />
+					)}
+				</div>
+			</div>
+			{selected ? (
+				<Reader
+					key={selected.key}
+					ask={ask}
+					notes={notes}
+					entry={selected}
+					close={() => select(undefined)}
+					download={download}
+				/>
+			) : (
+				<p className={s.hint}>
+					{!!result?.entries?.length && (notes ? "Select a note to read it." : "Select a list to view reminders.")}
+				</p>
+			)}
+		</div>
+	);
+}
+export function Services({ page, ask, download }: Props & { page: Extract<Page, Op> }) {
+	if (page === "notes" || page === "reminders")
+		return <Lists notes={page === "notes"} ask={ask} download={download} />;
+	return <Overview ask={ask} page={page} />;
+}
+function Overview({ page, ask }: { page: Extract<Page, Op>; ask: Extra }) {
+	const [month, select] = useState("");
+	const read = useRead(ask, page, page === "calendar" ? month : undefined);
+	const { result } = read;
+	return (
+		<div className={s.main}>
+			<nav>
+				<strong>{titles[page]}</strong>
 				{result?.month && (
 					<input
 						aria-label="Calendar month"
@@ -196,15 +299,11 @@ export function Services({ page, ask, download }: Props & { page: Extract<Page, 
 					/>
 				)}
 				<span className={s.space} />
-				{(result?.error || !["devices", "family"].includes(op)) && (
-					<button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} disabled={!result}>
-						<RefreshIcon />
-					</button>
-				)}
+				{(result?.error || !["devices", "family"].includes(page)) && <Refresh {...read} />}
 			</nav>
-			<div className={s.scroll} key={key || op}>
+			<div className={s.scroll} key={month}>
 				<section className={s.content}>
-					<Rows result={result} choose={(entry) => set([...path, entry])} download={download} />
+					<Rows result={result} />
 				</section>
 			</div>
 		</div>

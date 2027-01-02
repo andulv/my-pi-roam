@@ -278,22 +278,16 @@ class Cloud:
     def notes(self):
         folders = list(self.api.notes.folders())
         names = {f.id: f.name for f in folders}
-        entries = [
-            {
-                "name": "Recent notes",
-                "detail": "Latest 50",
-                "request": {"op": "folder"},
-            }
-        ]
-        for f in folders:
-            entries.append(
+        return {
+            "entries": [
                 {
                     "name": f.name or "Untitled folder",
                     "detail": names.get(f.parent_id),
-                    "request": {"op": "folder", "key": self.remember(f)},
+                    "key": self.remember(f),
                 }
-            )
-        return {"entries": entries, "notice": "Private iCloud notes · read-only"}
+                for f in folders
+            ]
+        }
 
     def note_summaries(self, key):
         notes = self.api.notes
@@ -306,25 +300,19 @@ class Cloud:
         for n in batch:
             if n.is_deleted:
                 continue
-            entry = {
-                "name": n.title or "Untitled note",
-                "detail": " · ".join(
-                    filter(
-                        None,
-                        [
-                            str(n.modified_at or "")[:16],
-                            n.folder_name,
-                            "Locked" if n.is_locked else (n.snippet or "")[:115],
-                        ],
-                    )
-                ),
-            }
-            if not n.is_locked:
-                entry["request"] = {"op": "note", "key": self.remember(n)}
-            entries.append(entry)
+            entries.append(
+                {
+                    "name": n.title or "Untitled note",
+                    "detail": " · ".join(
+                        filter(None, [str(n.modified_at or "")[:10], n.folder_name])
+                    ),
+                    "body": "Locked" if n.is_locked else (n.snippet or "")[:115],
+                    "key": None if n.is_locked else self.remember(n),
+                }
+            )
         return {
             "entries": entries[:200],
-            "notice": "Showing the latest 200 notes." if len(entries) > 200 else None,
+            "notice": "Latest 200 notes" if len(entries) > 200 else None,
         }
 
     def note(self, key):
@@ -332,13 +320,7 @@ class Cloud:
         note = self.api.notes.get(summary.id, with_attachments=True)
         if note.is_locked or note.is_deleted:
             return {"error": "Note is no longer available."}
-        entries = [
-            {
-                "name": "Plain text",
-                "detail": str(note.modified_at or "")[:16],
-                "body": note.text or "No plain text.",
-            }
-        ]
+        entries = []
         for a in note.attachments or []:
             entries.append(
                 {
@@ -348,7 +330,11 @@ class Cloud:
                     "file": self.remember(a) if a.download_url else None,
                 }
             )
-        return {"entries": entries}
+        return {
+            "text": note.text or "No plain text.",
+            "notice": str(note.modified_at or "")[:16],
+            "entries": entries,
+        }
 
     def reminders(self):
         return {
@@ -356,7 +342,7 @@ class Cloud:
                 {
                     "name": item.title or "Untitled list",
                     "detail": item.scope,
-                    "request": {"op": "tasks", "key": self.remember(item)},
+                    "key": self.remember(item),
                 }
                 for item in self.api.reminders.lists()
                 if not item.deleted and not item.is_group
@@ -372,13 +358,6 @@ class Cloud:
             max_reminders=301,
         )
         entries = []
-        if not full:
-            entries.append(
-                {
-                    "name": "Include completed reminders",
-                    "request": {"op": "completed", "key": key},
-                }
-            )
         for task in snapshot.reminders[:300]:
             due = task.due_date
             tags = [
