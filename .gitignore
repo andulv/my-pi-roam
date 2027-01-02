@@ -1,8 +1,10 @@
 node_modules
 .env*
 .npmrc
-!plugins/calendar/.npmrc
-!plugins/contacts/.npmrc
+!plugins/pim/calendar/.npmrc
+!plugins/pim/contacts/.npmrc
+!plugins/pim/google-drive/.npmrc
+!plugins/pim/imap-mailboxes/.npmrc
 *.key
 *.pem
 *.sqlite*
@@ -15,3 +17,6 @@ secrets/
 backups/
 __pycache__/
 *.tsbuildinfo
+/instances/
+/.delete/
+!/docker/.env.example

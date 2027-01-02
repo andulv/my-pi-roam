@@ -1,145 +1,138 @@
 #!/usr/bin/env python3
-"""Preview or install, enable and verify the plugins in the trusted checkout."""
+"""Install the plugins in this checkout on the default Pi. Without flags, only inspect."""
 import argparse
 import json
-import re
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = Path.home() / '.config/pi/plugins'
+PLUGINS = ROOT / 'plugins'
 
 
 def cli(*args):
-    return subprocess.check_output(['pi-roam', *args], text=True).strip()
+    subprocess.run(['pi-roam', *args], check=True)
+
+
+def rows(command, key):
+    return json.loads(subprocess.check_output(['pi-roam', 'plugin', command, '--json']))[key]
 
 
 def sources():
-    rows = json.loads(cli('plugin', 'sources', '--json'))['sources']
-    return {name: row for row in rows for name in row['plugins']}
+    return {s['source']: s for s in rows('sources', 'sources')}
 
 
-def plugins():
-    return {p['name']: p for p in json.loads(cli('plugin', 'list', '--json'))['plugins']}
+def local_plugins():
+    found = {}
+    for meta in sorted(PLUGINS.glob('*/*/plugin.json')):
+        name = json.loads(meta.read_text())['name']
+        if name in found:
+            raise SystemExit(f'Duplicate plugin: {name}')
+        found[name] = meta.parent
+    if not found:
+        raise SystemExit('No plugins found under plugins/<group>/<plugin>/')
+    return found
 
 
-def enabled(p):
-    switch = p['switch']
-    return switch.get('on', switch['kind'] == 'required')
+def prepare(folder, clean):
+    # Deployments refresh runtime dependencies before starting Pi. A live Apply
+    # only bootstraps missing installs; leave a developer's node_modules alone.
+    package = folder / 'package.json'
+    if package.exists() and json.loads(package.read_text()).get('dependencies'):
+        if clean or not (folder / 'node_modules').exists():
+            print(f'Install runtime dependencies: {folder.name}', flush=True)
+            subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
+                           cwd=folder, check=True)
+    if (folder / 'setup.sh').is_file():
+        subprocess.run(['sh', 'setup.sh'], cwd=folder, check=True)
 
 
-def source_spec(name, src):
-    if src['kind'] == 'dir':
-        folder = (ROOT / src['path']).resolve()
-        if folder.parent != ROOT / 'plugins':
-            raise SystemExit(f'{name}: expected a directory under plugins/')
-        meta = json.loads((folder / 'plugin.json').read_text())
-        if meta['name'] != name or meta.get('version') != src['version']:
-            raise SystemExit(f'{name}: plugin.json does not match the manifest')
-        return str(folder), {'kind': 'dir', 'path': str(folder)}
-    if (src['kind'] == 'git' and re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+', src['url'])
-            and re.fullmatch('[a-f0-9]{40}', src['commit'])):
-        return f"git:{src['url'][8:]}@{src['commit']}", {k: src[k] for k in ('kind', 'url', 'commit')}
-    raise SystemExit(f'{name}: unsupported source, review manually')
-
-
-def check_source(name, row, expected):
-    actual = row['running'] or {}
-    if row['state']['kind'] != 'ready' or not expected.items() <= actual.items():
-        raise SystemExit(f'{name}: conflicting or unready source; review pi-roam plugin sources')
-
-
-def prepare_dependencies(folder, apply):
-    deps = json.loads((folder / 'package.json').read_text()).get('dependencies', {})
-    modules = folder / 'node_modules'
-    if all((modules / name / 'package.json').is_file() for name in deps):
-        return
-    if modules.exists():
-        raise SystemExit(f'Incomplete dependencies in {folder}; review node_modules before running npm ci')
-    print(f'Install locked runtime dependencies: {folder.name}', flush=True)
+def link_first(folder, apply):
+    # Agent Messages has to sort before Pi's own agent-to-agent card.
+    link = Path.home() / '.config/pi/plugins' / folder.name
+    if link.is_symlink():
+        if link.resolve() == folder:
+            return
+        if link.resolve().is_relative_to(PLUGINS) and not link.exists():
+            if apply:
+                link.unlink()
+        else:
+            raise SystemExit(f'Unexpected link: {link}')
+    elif link.exists():
+        raise SystemExit(f'Already exists: {link}')
+    print(f'Link {link} -> {folder}', flush=True)
     if apply:
-        subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
-                       cwd=folder, check=True)
-
-
-def link_plugins(rows, installed, apply):
-    """Link plugins whose bare folder name decides their order; a plugin source would load them as dir-<name>-<hash>."""
-    missing = []
-    for p in rows:
-        folder = Path(source_spec(p['name'], p['source'])[0])
-        link = FOLDER / folder.name
-        if p['name'] in installed:
-            raise SystemExit(f"{p['name']}: remove its plugin source first; it must be linked from {FOLDER}")
-        if link.resolve() == folder and link.exists():
-            continue
-        if link.exists() or link.is_symlink():
-            raise SystemExit(f'{link}: already exists; review it first')
-        missing.append((link, folder))
-    for link, folder in missing:
-        print(f'Link: {link} -> {folder}', flush=True)
-        if apply:
-            FOLDER.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(folder)
-    if apply and missing:
-        subprocess.run(['pi-roam', 'apply'], check=True)
-    return bool(missing)
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(folder)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--apply', action='store_true', help='install missing plugins and enable them')
-    apply = parser.parse_args().apply
-    manifest = json.loads((ROOT / 'manifests/installed.json').read_text())
-    version = cli('--version')
-    if version != manifest['version']:
-        print(f"Warning: Pi Roam {version}; setup recorded on {manifest['version']}")
-    wanted = {p['name']: source_spec(p['name'], p['source']) for p in manifest['plugins']
-              if p['enabled'] and p['source']['layer'] == 'app'}
-    linked = [p for p in manifest['plugins'] if p['enabled'] and p['source']['layer'] == 'folder']
-    installed = sources()
-    unlinked = link_plugins(linked, installed, apply)
-    live = plugins()
-    missing = set()
-    for name, (spec, expected) in wanted.items():
-        if name in installed:
-            check_source(name, installed[name], expected)
-        elif name in live:
-            raise SystemExit(f'{name}: already provided by a different source')
-        else:
-            missing.add(spec)
-    for spec in sorted(missing):
-        if spec.startswith('/'):
-            prepare_dependencies(Path(spec), apply)
-    for spec in sorted(missing):
-        print('Install:', spec, flush=True)
-        if apply:
-            subprocess.run(['pi-roam', 'plugin', 'install', spec, '--yes'], check=True)
-    if apply and missing:
-        installed, live = sources(), plugins()
-    disabled = []
-    for name, (_, expected) in wanted.items():
-        if name in installed:
-            check_source(name, installed[name], expected)
-            if name in live and not enabled(live[name]):
-                disabled.append(name)
-    disabled += [p['name'] for p in linked if p['name'] in live and not enabled(live[p['name']])]
-    if disabled:
-        print('Enable:', ', '.join(disabled), flush=True)
-        if apply:
-            subprocess.run(['pi-roam', 'plugin', 'on', *disabled, '--only'], check=True)
-            live = plugins()
-    if not apply and (missing or unlinked or disabled):
-        print('Preview only. Run with --apply to install, enable and verify.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--prepare', action='store_true', help='refresh dependencies with Pi stopped')
+    mode.add_argument('--apply', action='store_true', help='install, update, enable and verify on the running Pi')
+    args = parser.parse_args()
+    local = local_plugins()
+    external = [line.strip() for line in (ROOT / 'external-plugins.txt').read_text().splitlines()
+                if line.strip() and not line.lstrip().startswith('#')]
+    if args.prepare or args.apply:
+        for folder in local.values():
+            prepare(folder, args.prepare)
+    if args.prepare:
         return
-    failures = []
-    names = [*wanted, *(p['name'] for p in linked)]
-    for name in names:
-        p = live.get(name)
-        if (name in wanted and name not in installed) or not p or not enabled(p) or p['state'] != 'loaded':
-            failures.append(f"{name}: {p['state'] if p else 'missing'}")
-    if failures:
-        raise SystemExit('Not ready:\n' + '\n'.join(failures))
-    print(f'Verified {len(names)} plugins: installed, enabled and loaded.')
+
+    registered = sources()
+    wanted = []
+    for name, folder in local.items():
+        if name == 'catherder.agent-messages':
+            link_first(folder, args.apply)
+        else:
+            wanted.append(f'dir:{folder}')
+    # Pi stores absolute folder paths. Drop a missing path when the same plugin
+    # directory moved to a different group; never remove someone else's source.
+    names = {folder.name for folder in local.values()}
+    for spec, row in registered.items():
+        if not spec.startswith('dir:') or row['listing']['layer'] != 'app':
+            continue
+        old = Path(spec[4:])
+        if old.is_relative_to(PLUGINS) and old.name in names and not (old / 'plugin.json').exists():
+            print(f'Unregister moved folder: {old}', flush=True)
+            if args.apply:
+                cli('plugin', 'remove', spec)
+
+    for spec in wanted + external:
+        existing = registered.get(spec)
+        if existing and spec in external and existing['pinned']:
+            print(f'Follow upstream: {spec}', flush=True)
+            if args.apply:
+                cli('plugin', 'remove', spec)
+            existing = None
+        if not existing:
+            print(f'Install: {spec}', flush=True)
+            if args.apply:
+                cli('plugin', 'install', spec.removeprefix('dir:'), '--yes')
+        elif args.apply and spec in external:
+            cli('plugin', 'update', spec)
+    if args.apply:
+        cli('apply')
+        registered = sources()
+
+    expected = set(local)
+    problems = []
+    for spec in wanted + external:
+        source = registered.get(spec)
+        if not source or source['state']['kind'] != 'ready' or not source['plugins']:
+            problems.append(f'{spec}: missing or not ready')
+        elif spec in external:
+            expected.update(source['plugins'])
+    live = {p['name']: p['state'] for p in rows('list', 'plugins')}
+    disabled = sorted(name for name in expected if live.get(name) == 'off')
+    if args.apply and disabled:
+        cli('plugin', 'on', *disabled, '--only')
+        live = {p['name']: p['state'] for p in rows('list', 'plugins')}
+    problems.extend(f'{name}: {live.get(name, "missing")}' for name in sorted(expected) if live.get(name) != 'loaded')
+    if problems:
+        raise SystemExit('Not ready:\n' + '\n'.join(problems))
+    print(f'Verified {len(expected)} plugins: installed, enabled and loaded.')
 
 
 if __name__ == '__main__':
