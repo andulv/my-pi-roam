@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as folder:
         download=lambda v: b"t" if v == "thumb" else b"x" * (CHUNK + 1),
     )
     mock.photos = NS(all=[photo] * 49)
-    result = c.request({"op": "photos"})
+    result = c.request({"op": "browse"})
     assert (
         len(result["rows"]) == 48
         and result["total"] == 49
@@ -58,7 +58,10 @@ with tempfile.TemporaryDirectory() as folder:
     )
     assert len(c.request({"op": "next", "key": result["more"]})["rows"]) == 1
     k = result["rows"][0]["key"]
-    first = c.request({"op": "download", "key": k})
+    mock.photos.private_client = NS(
+        _client=NS(download_asset_stream=lambda url, chunk_size: iter([b"x" * (CHUNK + 1)]))
+    )
+    first = c.request({"op": "full", "key": k})
     assert first["chunk"]
     assert base64.b64decode(c.request({"op": "thumb", "key": k})["data"]) == b"t"
     assert (

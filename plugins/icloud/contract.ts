@@ -13,41 +13,33 @@ const Query = obj({
 		"disconnect",
 		"drive",
 		"albums",
-		"photos",
+		"browse",
 		"next",
 		"thumb",
 		"preview",
-		"download",
+		"play",
+		"full",
 		"chunk",
 	),
 	key: opt(str({ max: 48 })),
 	email: opt(str({ max: 320 })),
 	secret: opt(str({ max: 1024 })),
 	refresh: opt(bool()),
+	order: opt(oneOf("asc", "desc", "native")),
+	start: opt(str({ max: 10 })),
+	end: opt(str({ max: 10 })),
 });
 export type Request = Static<typeof Query>;
-const V1 = cloud.thing("account", {
-	version: 1,
+export const Media = cloud.route("original");
+export const Account = cloud.thing("account", {
+	version: 3,
 	make: { atLeast: admin },
 	state: { ready: bool() },
-	methods: { query: method(Query, str()) },
-	ticks: { access: { label: messages.message("access"), atLeast: admin, for: "people", gives: ["ready", "query"] } },
+	methods: {
+		query: method(Query, str()),
+		link: method(obj({ keys: arr(str({ max: 48 }), { min: 1, max: 200 }), video: bool() }), str()),
+	},
+	ticks: {
+		access: { label: messages.message("access"), atLeast: admin, for: "people", gives: ["ready", "query", "link"] },
+	},
 });
-export const Media = cloud.route("original");
-const key = str({ max: 48 });
-export const Account = V1.evolve((e) =>
-	e
-		.addMethod(
-			"browse",
-			obj({
-				op: oneOf("browse", "play", "full"),
-				key: opt(key),
-				order: opt(oneOf("asc", "desc", "native")),
-				start: opt(str({ max: 10 })),
-				end: opt(str({ max: 10 })),
-			}),
-			str(),
-		)
-		.addMethod("link", obj({ keys: arr(key, { min: 1, max: 200 }), video: bool() }), str())
-		.changeTick("access", { gives: ["ready", "query", "browse", "link"] }),
-);

@@ -121,7 +121,6 @@ export default defineFacet((host) => {
 		return join(root, id);
 	};
 	thingServer(host, Account, {
-		accepts: { 1: {} },
 		deleted: async (thing) => {
 			workers.get(thing)?.stop();
 			await rm(path(thing), { recursive: true, force: true });
@@ -142,7 +141,6 @@ export default defineFacet((host) => {
 			return {
 				ready: () => constant(true),
 				query: async (q) => (q.op === "thumb" ? thumbnail(worker(), q.key) : worker().ask(q)),
-				browse: async (q) => worker().ask(q),
 				link: async ({ keys, video }, ctx) => {
 					const by = ctx.principal as PiRoamPrincipal | undefined;
 					if (by?.kind !== "person" || by.signIn === undefined) throw new Error("Sign in to download");

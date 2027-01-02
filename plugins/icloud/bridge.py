@@ -153,7 +153,7 @@ class Cloud:
                 )
             self.albums = updated
             return {"rows": rows}
-        if op in ("photos", "next", "browse"):
+        if op in ("next", "browse"):
             total = None
             if op == "next":
                 it = self.objects[key]
@@ -215,7 +215,7 @@ class Cloud:
             return {"data": base64.b64encode(data).decode()}
         if op == "chunk":
             data = self.transfers.pop(key)
-        elif op in ("thumb", "preview", "download", "poster", "play", "full"):
+        elif op in ("thumb", "preview", "poster", "play", "full"):
             item = self.objects[key]
             if op in ("poster", "thumb") and not hasattr(item, "download"):
                 return {"error": "No thumbnail"}
@@ -226,7 +226,6 @@ class Cloud:
                     "thumb": thumb,
                     "poster": thumb,
                     "preview": (["medium_image"] if movie else ["medium"]) + thumb,
-                    "download": ["original"],
                     "full": ["original"],
                     "play": ["medium", "thumb", "original"]
                     if movie

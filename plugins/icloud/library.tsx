@@ -20,10 +20,7 @@ export type Item = {
 	dated?: boolean;
 	smart?: boolean;
 };
-export type Query =
-	| Request
-	| { op: "browse" | "play" | "full"; key?: string; order?: "asc" | "desc" | "native"; start?: string; end?: string }
-	| { op: "link"; keys: string[]; video?: boolean };
+export type Query = Request | { op: "link"; keys: string[]; video?: boolean };
 export type Result = {
 	state?: string;
 	error?: string;

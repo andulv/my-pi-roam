@@ -35,11 +35,7 @@ function Client({ held }: Pick<Props, "held">) {
 			if (!access) return { error: "iCloud access required." };
 			try {
 				const r = await overlap((ctx) =>
-					q.op === "link"
-						? access.link({ keys: q.keys, video: !!q.video }, ctx)
-						: q.op === "browse" || q.op === "play" || q.op === "full"
-							? access.browse(q, ctx)
-							: access.query(q as Request, ctx),
+					q.op === "link" ? access.link({ keys: q.keys, video: !!q.video }, ctx) : access.query(q, ctx),
 				);
 				if (r.kind === "done") return q.op === "link" ? { url: r.value } : (JSON.parse(r.value) as Result);
 			} catch {}
