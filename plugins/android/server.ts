@@ -16,7 +16,7 @@ import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, media, storage } from "./files.ts";
 import { photos, preview } from "./photos.ts";
-import { counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
+import { clipboard, counts, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 import { conversations, sendSms, sims, texts } from "./sms.ts";
 
@@ -134,6 +134,7 @@ export default defineFacet((host) => {
 				sendSms: (args, ctx) => connected(ctx, (p) => sendSms(p, args)),
 				media: (args, ctx) => connected(ctx, (p) => media(p, args.kind, args.offset)),
 				cards: (args, ctx) => connected(ctx, (p) => cards(p, args)),
+				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text)),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

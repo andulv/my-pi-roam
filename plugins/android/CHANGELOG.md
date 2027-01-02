@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.15.0]
+
+Send typed text to the phone clipboard from Home.
+
+
 ## [0.14.0]
 
 Search installed apps and see package details.

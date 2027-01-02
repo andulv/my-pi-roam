@@ -1,4 +1,4 @@
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Input } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
 import {
 	ChatBubbleIcon,
@@ -8,6 +8,7 @@ import {
 	ImageIcon,
 	RefreshIcon,
 	RowNote,
+	useAction,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
@@ -99,6 +100,9 @@ function Home({ held, manage, show }: Client & Navigate) {
 				</div>
 			</div>
 			<Library show={show} held={held} manage={manage} />
+			<div className={s.stats}>
+				<Clipboard held={held} manage={manage} />
+			</div>
 			<details>
 				<summary>Device information</summary>
 				<div className={s.details}>
@@ -135,6 +139,41 @@ function Library({ held, manage, show }: Client & Navigate) {
 				})}
 			</div>
 			{data && data.length < categories.length && <RowNote>— Not available or not allowed in PlainApp.</RowNote>}
+		</section>
+	);
+}
+function Clipboard({ held, manage }: Client) {
+	const [text, edit] = useState("");
+	const [done, report] = useState(false);
+	const action = useAction(held);
+	async function copy() {
+		const r = await action.run((ctx) => manage.clipboard({ text }, ctx));
+		if (r.kind === "done") {
+			edit("");
+			report(true);
+		}
+	}
+	return (
+		<section>
+			<h3>Phone clipboard</h3>
+			<div className={s.search}>
+				<Input
+					placeholder="Text to copy"
+					aria-label="Text to copy"
+					maxLength={8192}
+					value={text}
+					disabled={action.pending}
+					onValueChange={(v) => {
+						edit(v);
+						report(false);
+					}}
+				/>
+				<Button hierarchy="secondary" onClick={() => void copy()} disabled={action.pending || !text.trim()}>
+					Copy
+				</Button>
+			</div>
+			<ErrorLine text={action.error} />
+			{done && <output>Copied to phone</output>}
 		</section>
 	);
 }

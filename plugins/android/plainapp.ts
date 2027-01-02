@@ -1,6 +1,6 @@
 import { Agent, request } from "node:https";
 import { connect } from "node:tls";
-import { checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
+import { bool, checkValue, int, obj, type Schema, type Static, str } from "@earendil-works/pi-roam/v1";
 import { endpoint, fingerprint, type Login, valid } from "./connection.ts";
 import { categories, DeviceInfo, DeviceStatus, Features, type Status } from "./contract.ts";
 
@@ -153,4 +153,13 @@ export async function counts(p: Phone) {
 		`query Totals { ${fields} }`,
 	);
 	return enabled.map(([label, key]) => ({ label, count: data[key] }));
+}
+export async function clipboard(p: Phone, text: string) {
+	const result = await p.query(
+		obj({ setClipboard: bool() }),
+		`mutation Copy($text:String!){setClipboard(text:$text)}`,
+		{ text },
+	);
+	if (!result.setClipboard) throw new PhoneError("rejected");
+	return true;
 }
