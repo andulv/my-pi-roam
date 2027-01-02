@@ -1,4 +1,4 @@
-import { RefreshIcon } from "@earendil-works/pi-roam/v1/web";
+import { ArrowBackIcon, RefreshIcon, SettingsIcon } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, useEffect, useState } from "react";
 import s from "./cloud.module.css";
 import type { ExtraRequest } from "./contract.ts";
@@ -19,15 +19,26 @@ const titles = {
 	family: "Family Sharing",
 	aliases: "Hide My Email",
 };
-export type Page = keyof typeof titles;
+type AccountPage = "account" | "devices" | "find" | "family" | "aliases";
+export type Page = Exclude<keyof typeof titles, AccountPage>;
+const accounts: AccountPage[] = ["account", "devices", "find", "family", "aliases"];
+const basic: Page[] = ["photos", "drive"];
+const tabs: Page[] = [...basic, "notes", "reminders", "calendar"];
 const groups: Partial<Record<Page, Page[]>> = {
 	drive: ["drive", "trash", "storage"],
 	calendar: ["calendar", "invites"],
-	account: ["account", "devices", "find", "family", "aliases"],
 };
-const basic: Page[] = ["photos", "drive", "account"];
-const tabs: Page[] = ["photos", "drive", "notes", "reminders", "calendar", "account"];
-export function Navigation({ page, change, services }: { page: Page; change: (p: Page) => void; services: boolean }) {
+export function Navigation({
+	page,
+	change,
+	services,
+	settings,
+}: {
+	page: Page;
+	change: (page: Page) => void;
+	services: boolean;
+	settings: () => void;
+}) {
 	const section = tabs.find((t) => groups[t]?.includes(page)) ?? page;
 	const links = services && groups[section];
 	return (
@@ -36,17 +47,21 @@ export function Navigation({ page, change, services }: { page: Page; change: (p:
 				<strong>iCloud</strong>
 				<div className={s.tabs}>
 					{(services ? tabs : basic).map((t) => (
-						<button key={t} type="button" aria-pressed={t === section} onClick={() => change(t)}>
+						<button key={t} type="button" aria-pressed={section === t} onClick={() => change(t)}>
 							{titles[t]}
 						</button>
 					))}
 				</div>
+				<span className={s.space} />
+				<button type="button" aria-label="Settings" title="Settings" onClick={settings}>
+					<SettingsIcon />
+				</button>
 			</header>
 			{links && (
 				<nav className={s.links} aria-label={titles[section]}>
 					{links.map((p) => (
 						<button type="button" key={p} aria-pressed={p === page} onClick={() => change(p)}>
-							{p === "drive" ? "Files" : p === "calendar" ? "Agenda" : p === "account" ? "Session" : titles[p]}
+							{p === "drive" ? "Files" : p === "calendar" ? "Agenda" : titles[p]}
 						</button>
 					))}
 				</nav>
@@ -54,15 +69,54 @@ export function Navigation({ page, change, services }: { page: Page; change: (p:
 		</>
 	);
 }
-export function Session({ disconnect }: { disconnect: () => void }) {
+export function Settings({
+	ask,
+	disconnect,
+	close,
+}: {
+	ask: Extra | undefined;
+	disconnect: () => void;
+	close: () => void;
+}) {
+	const [page, change] = useState<AccountPage>("account");
+	return (
+		<>
+			<header>
+				<button type="button" aria-label="Back to iCloud" title="Back to iCloud" onClick={close}>
+					<ArrowBackIcon />
+				</button>
+				<strong>iCloud settings</strong>
+				<span className={s.space} />
+				<button type="button" onClick={close}>
+					Done
+				</button>
+			</header>
+			{ask && (
+				<nav className={s.links} aria-label="Account settings">
+					{accounts.map((p) => (
+						<button key={p} type="button" aria-pressed={page === p} onClick={() => change(p)}>
+							{titles[p]}
+						</button>
+					))}
+				</nav>
+			)}
+			{!ask || page === "account" ? (
+				<Session disconnect={disconnect} />
+			) : (
+				<Overview key={page} ask={ask} page={page} />
+			)}
+		</>
+	);
+}
+function Session({ disconnect }: { disconnect: () => void }) {
 	const [confirm, set] = useState(false);
 	return (
 		<div className={s.scroll}>
 			<section className={s.content}>
-				<h2>Connected to iCloud</h2>
+				<h2>Apple Account</h2>
 				<p>
-					Read-only access through this Pi server. Disconnecting removes the saved session here for everyone using
-					this iCloud tab.
+					Connected · Read-only access through this Pi server. Disconnecting removes the saved session here for
+					everyone using this iCloud tab.
 				</p>
 				{confirm ? (
 					<div className={s.tools}>
@@ -304,7 +358,7 @@ export function Services({ page, ask, download }: Props & { page: Extract<Page, 
 function monthOf(d: Date) {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
-function Overview({ page, ask }: { page: Extract<Page, Op>; ask: Extra }) {
+function Overview({ page, ask }: { page: Extract<keyof typeof titles, Op>; ask: Extra }) {
 	const calendar = page === "calendar";
 	const [month, select] = useState(() => monthOf(new Date()));
 	const read = useRead(ask, page, calendar ? month : undefined);

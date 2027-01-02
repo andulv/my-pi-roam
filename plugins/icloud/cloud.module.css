@@ -602,26 +602,37 @@
 .shell .links button[aria-pressed="true"] {
 	font-weight: 600;
 }
+.pages > .main > nav,
 .shell > .main > nav {
 	border-bottom: 1px solid var(--line);
 }
+.pages:not([hidden]) {
+	display: contents;
+}
 @container (max-width: 660px) {
-	.shell > header > strong {
+	.pages > header > strong {
 		display: none;
 	}
-	.shell > header > .tabs {
-		width: 100%;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+	.pages > header {
+		flex-wrap: nowrap;
 	}
-	.shell > header > .tabs button {
-		padding-inline: 2px;
+	.pages > header button {
+		padding-inline: 5px;
+	}
+	.pages .tabs {
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: thin;
+	}
+	.pages .tabs button {
+		flex: none;
 		font-size: 12px;
 	}
 }
-@container (max-width: 458px) {
-	.shell > header > .tabs {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+@container (max-width: 370px) {
+	.pages .tabs button {
+		padding-inline: 3px;
+		font-size: 11px;
 	}
 }
 .summaries {
