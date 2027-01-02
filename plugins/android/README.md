@@ -1,0 +1,17 @@
+# Android
+
+In the project where you want the phone, choose **+ New → Android device**, give it a name and connect it. Open it from the sidebar like a mailbox. Each device has its own connection. Only people with Admin access can manage this connection. The plugin exposes no agent tools. The native check requests the device name, capabilities, access permissions and, on compatible builds, battery and free storage. It does not request personal content or issue mutations.
+
+Use the **gear** for the device’s connection settings. New devices open there automatically. If you paired a device before 0.3, its original record stays fixed in Global. New records are not automatically given those credentials.
+
+- **PlainApp** opens the phone’s web UI directly from your browser over LAN HTTPS. It has its own login and permissions, separate from the API token. Switching tabs keeps the web UI open. If the browser blocks the frame, use the open-in-new-tab icon, verify the phone certificate against the saved SHA-256 fingerprint before trusting it, then return and click reload. Allow local network access if prompted.
+- **Native** shows **Check status** and the result. It also works through the private `chisel` endpoint; a browser cannot use Pi’s loopback listener. Disconnecting the API does not log you out of PlainApp’s web UI.
+
+## Pairing
+
+1. Enable browser access and HTTPS in PlainApp. On a Pi on the same LAN enter the phone's private IPv4 address (port 8443). For a paired [Chisel client](../chisel/), use `chisel` (Pi loopback only, port 18443). If already paired over LAN, use **Test and switch to Chisel** in the gear tab; a failed test keeps LAN active. The Pi server, not your web browser, must be able to reach the endpoint.
+2. Enter the phone's independently verified HTTPS certificate SHA-256 fingerprint (64 hex digits, colons optional). Not the Chisel fingerprint. The client checks the exact peer certificate on every connection before sending HTTP data. A changed certificate needs fresh verification and replacement credentials.
+3. In PlainApp → Connections → API Tokens, create a dedicated API token. Keep it out of chat, shared terminals and logs. Paste either the client ID and token separately or the app's cURL example into the masked token field with the ID blank. The page extracts two headers only and never executes shell commands. The URL in the example is ignored. Use a trusted HTTPS or local Pi page.
+4. **Test and save** runs a fixed read-only check before storing credentials together in the Pi vault. **Check status** makes a new request, not a background poll. **Disconnect** forgets the local credential. To revoke access also delete the token on the phone. Treat the token as potentially granting full PlainApp access, even though the plugin only performs a read-only check.
+
+Development: `npm ci --ignore-scripts`, `npm run check`, `npm test` with the Pi Roam Node version and OpenSSL. Tests use local fixtures only.

@@ -1,0 +1,17 @@
+# Android changelog
+
+## [0.4.0]
+
+The `chisel` alias now targets only Pi’s local client. Switch a LAN pairing to the tunnel after a successful pinned device check, without re-entering credentials.
+
+## [0.3.0]
+
+Create an Android device in a project like a mailbox. Each page has its own settings gear, PlainApp and Native tabs. New installations no longer create a fixed Global device.
+
+## [0.2.0]
+
+Added a standalone Android page with PlainApp and Native tabs. PlainApp uses a separate browser login on the LAN. Native reuses the existing connection and status check.
+
+## [0.1.0]
+
+Admin-only PlainApp connection and device check over pinned HTTPS on the LAN or through Chisel.

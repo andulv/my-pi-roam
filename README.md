@@ -29,8 +29,9 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 20 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 21 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
 >
+> - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then use PlainApp on the LAN or Native for status.
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
@@ -52,6 +53,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | Plugin | What it does |
 | --- | --- |
 | [Agent Messages](plugins/agent-messages/) | Shows the messages an agent sends to other sessions in its own chat, in full, with a link to the recipient. |
+| [Android](plugins/android/) | Standalone PlainApp web UI (LAN) and native device checks over pinned HTTPS on the LAN or through [Chisel](infra/chisel/). |
 | [Calendar](plugins/calendar/) | Local appointments with month, week, day and agenda views, iCalendar exchange and optional Google Calendar or Outlook connections. |
 | [Chat Bylines](plugins/chat-bylines/) | Adds sender names, local timestamps and model details to chat messages. |
 | [Chisel](plugins/chisel/) | Runs a private outbound client for this Pi, forwarding PlainApp through the [CatHerder tunnel server](infra/chisel/). |

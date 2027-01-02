@@ -12,6 +12,16 @@
       }
     },
     {
+      "name": "catherder.android",
+      "enabled": true,
+      "source": {
+        "layer": "app",
+        "kind": "dir",
+        "path": "plugins/android",
+        "version": "0.4.0"
+      }
+    },
+    {
       "name": "catherder.calendar",
       "enabled": true,
       "source": {

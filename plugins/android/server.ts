@@ -1,0 +1,119 @@
+import {
+	type Ctx,
+	contribute,
+	defineFacet,
+	invalid,
+	nul,
+	obj,
+	type PiRoamPrincipal,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import { fingerprint, type Login, webUrl } from "./connection.ts";
+import { Device, framePath, messages } from "./contract.ts";
+import { PhoneError, probe } from "./plainapp.ts";
+import { android } from "./plugin.ts";
+
+const saved = android.thingValue(Device, "connection", {
+	version: 1,
+	schema: union([obj({ host: str(), pin: str(), handle: str() }), nul()]),
+	empty: null,
+});
+
+export default defineFacet((host) => {
+	// Keep the LAN frame permission off Pi's main page. This static shell has no
+	// scripts, credentials or access to the saved device. The browser contacts the phone directly.
+	contribute(host, android.id("web"), (self) =>
+		self.contribute(Http, {
+			csp: { "frame-src": ["'self'"] },
+			routes: {
+				[`GET ${framePath}/:host`]: {
+					public: true,
+					handler: async ({ params, headers, framer, nonce }) => {
+						const url = webUrl(params.host ?? "");
+						if (
+							!url ||
+							headers.get("sec-fetch-dest") !== "iframe" ||
+							headers.get("sec-fetch-site") !== "same-origin"
+						)
+							return { kind: "error", status: 403 };
+						return {
+							kind: "html",
+							headers: {
+								"Content-Security-Policy": `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${framer ? ` ${framer}` : ""}; style-src 'nonce-${nonce}'; frame-src ${url}`,
+								"X-Frame-Options": "SAMEORIGIN",
+							},
+							body: `<!doctype html><title>Android</title>
+<style nonce="${nonce}">iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0 }</style>
+<iframe title="PlainApp" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads allow-modals"
+ allow="fullscreen; clipboard-write; local-network-access; local-network" src="${url}"></iframe>`,
+						};
+					},
+				},
+			},
+		}),
+	);
+	// Serialize the single device's vault updates across callers.
+	let last: Promise<unknown> = Promise.resolve();
+	function run<T>(fn: () => Promise<T>) {
+		const result = last.then(fn).catch((error) => {
+			if (error instanceof PhoneError)
+				throw invalid("args", `android: ${error.key}`, { message: messages.message(error.key) });
+			throw error;
+		});
+		last = result.then(
+			() => undefined,
+			() => undefined,
+		);
+		return result;
+	}
+	thingServer(host, Device, {
+		values: [saved],
+		implement: ({ thing, self }) => {
+			const connection = saved.at(self, thing);
+			const vault = self.get(Secrets, {});
+			const check = (ctx: Ctx<PiRoamPrincipal>, tunnel: boolean) =>
+				run(async () => {
+					const c = connection.value.value;
+					if (!c) throw new PhoneError("missing");
+					const host = tunnel ? "chisel" : c.host;
+					const status = await withSecret(
+						vault,
+						{ thing, token: c.handle },
+						(bytes) => probe(host, c.pin, JSON.parse(new TextDecoder().decode(bytes)) as Login),
+						ctx,
+					);
+					if (host !== c.host)
+						await connection.update((prev) => (prev?.handle === c.handle ? { ...prev, host } : prev), ctx);
+					return status;
+				});
+			return {
+				connection: () => self.derive([connection.value], ([c]) => (c ? { host: c.host, pin: c.pin } : null)),
+				save: ({ host, pin, clientId, token }, ctx) =>
+					run(async () => {
+						const login = { clientId, token };
+						const status = await probe(host, pin, login);
+						const value = new TextEncoder().encode(JSON.stringify(login));
+						try {
+							const handle = await vault.put({ thing, value }, ctx);
+							await connection.update(() => ({ host, pin: fingerprint(pin), handle }), ctx);
+							await vault.keepOnly({ thing, tokens: [handle] }, ctx);
+						} finally {
+							value.fill(0);
+						}
+						return status;
+					}),
+				check: (_args, ctx) => check(ctx, false),
+				switchToTunnel: (_args, ctx) => check(ctx, true),
+				disconnect: (ctx) =>
+					run(async () => {
+						await connection.update(() => null, ctx);
+						await vault.keepOnly({ thing, tokens: [] }, ctx);
+						return null;
+					}),
+			};
+		},
+	});
+});
