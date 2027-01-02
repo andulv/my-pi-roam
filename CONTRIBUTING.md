@@ -10,6 +10,7 @@ Until we have external users, maintain only the current data model, contract and
 
 - Define the current contract and create new databases directly at the current schema. Remove obsolete code, tests and documentation together. Do not silently reset existing data.
 - Keep fast tests that protect important behaviour or explain a non-obvious rule. Keep development probes out of the suite. Default tests must not start Pi or a browser.
+- Commit each coherent change as you go, including cleanup and deletions. Do not leave finished work uncommitted. Check `git status` and the staged diff; keep unrelated work in separate commits and never commit secrets or generated artifacts.
 
 ## Naming and maintenance
 
