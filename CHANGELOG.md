@@ -5,18 +5,22 @@
 - Added [Android](plugins/android/): a project thing with its own settings, the PlainApp web UI on the LAN and a Native tab for read-only device checks over pinned HTTPS, with credentials in the Pi vault.
 - Replaced Pinned Tabs with [Tiles](https://github.com/nwyin/pi-roam-tiles). Alt-click a chat or document in the sidebar to open it beside the current view.
 - Added [Agent Messages](plugins/agent-messages/): messages an agent sends to another session now show in its own chat with the recipient, full text and time, including those sent earlier. History copied from another session shows a short preview.
+- Contacts 0.6.1 shows all four address book sources with descriptions in New. Setup stays in the same dialog.
 - Contacts 0.6.0 completes setup in New. Each book has one source. Convert to local keeps downloaded contacts, groups and favorites without touching the remote book.
 - Contacts 0.5.0 uses one CardDAV form for all servers. Enter a URL directly or use an optional preset.
 - Contacts 0.4.1 follows public HTTPS CardDAV discovery across hosts without provider-specific exceptions.
 - Contacts 0.4.0 offers CardDAV with Domeneshop, iCloud, Nextcloud, Fastmail and custom public HTTPS servers. Existing Domeneshop books stay connected.
+- Subscriptions 0.3.0 shows every provider's quota as one panel of cards, open by default: each window one row with its figures, its bar and reset time, coloured by its pace. The ring beside Inbox, the sidebar list and the Settings section are gone; the composer's footer shows the current provider's limits and opens the pane, and **Open subscriptions** shows the panel from anywhere.
 - Contacts 0.3.0 adds Domeneshop CardDAV: test the mailbox login, choose an address book, sync external changes and safely resolve conflicting edits.
 - Calendar 0.2.0 offers Local, Google and Outlook in New. Remote calendars open the selected sign-in form after creation and resume unfinished setup on reopening.
+- Chat Bylines fits more text on screen with smaller message type, tighter line spacing and more compact headings, lists and tables in replies.
 
 ## 2026-12-31
+- Session Content now reserves numbered outline cards for people and shows agent exchanges as single-line links.
 - Added [Calendar](plugins/calendar/): schedules per Thing, with keyboard navigation, local repeating appointments, time zones, iCalendar exchange and optional Google Calendar and Outlook connections.
 - Added [Contacts](plugins/contacts/): a local address book per Thing, with keyboard navigation, vCard import/export and optional Google Contacts and Outlook connections.
 - Added Session Icons: every session in the sidebar starts with a blue chat bubble in both Things layouts, so sessions stand out from places and things. Pinned sessions get it too; archived rows are unchanged.
-- Pinned Tabs 0.2.0 keeps any chat, mailbox, document, terminal or browser in view while you open other things, including a second chat side by side. Chats pinned earlier need pinning again.
+- Pinned Tabs 0.2.0 keeps any chat, mailbox, document, terminal or browser in view while you open other things, including a second chat side by side. Chats pinned earlier need pinning again. Close whatever is open beside a pin with the × on its tab.
 - Added OpenUI cards, forms and multi-step questions in chat, with Inbox support for questions that wait for an answer.
 - Added Google App Registrations and moved Drive sign-in to named registrations. Re-import clients and reconnect accounts. Drive Disconnect now forgets only that instance, without revoking Google consent.
 - The table of contents uses smaller type and tighter spacing at 8 and 20 messages.

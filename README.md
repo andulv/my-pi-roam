@@ -29,11 +29,11 @@ Do not reinstall plugins or create another session. Run `python3 /my-pi-roam/scr
 
 Write a short, user-facing welcome **in this session**. Use the example below, adjusted for the actual verification and browser results. Don't claim an account is connected just because its plugin loaded. Report any failures. Do not send the welcome back as an agent-to-agent reply.
 
-> **Welcome to CatHerder!** All 21 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Provider Quotas uses your existing provider sign-ins.
+> **Welcome to CatHerder!** All 21 plugins are enabled. Agent Messages, Chat Bylines, Compact Layout, Document Typography, Response Formatting, Session Content and Session Icons work automatically. OpenUI adds interactive cards in chat and lets you answer questions in chat or the Inbox. Alt-click a chat or document in the sidebar to open it beside the current view with Tiles, use `/tree` to explore a conversation, or open **+ → Browser** to browse alongside Pi. Subscriptions (**+ → Subscriptions**, or **Open subscriptions** in the command menu) shows every provider's quota in one panel, through your existing provider sign-ins: each window's used share against its time elapsed, its reset time and the credit left; the composer's footer keeps the current provider's limits at hand.
 >
-> - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then use PlainApp on the LAN or Native for status.
 > **Optional connections** — choose a workspace whose members should have access before adding accounts:
 >
+> - **Android:** In your project, choose **+ New → Android device**. Pair the phone with a dedicated token in its settings (gear), then use PlainApp on the LAN or Native for status.
 > - **Calendar:** Settings → + New → Calendar. Choose Local, Google Calendar or Microsoft 365 / Outlook.com when creating it.
 > - **Chisel:** Add a Chisel tunnel in your project and pair this Pi with its own server-issued code. See [client setup](plugins/chisel/).
 > - **Contacts:** Settings → + New → Address book. Choose Local, Google Contacts, Outlook or CardDAV and finish setup before **Make**. The source is fixed unless you **Convert to local**.
@@ -64,7 +64,7 @@ We develop these plugins here. Each name links to its source and setup instructi
 | [Google Drive](plugins/google-drive/) | Opens Drive files beside chat and gives agents tools for Drive, Docs, Sheets and Slides. |
 | [IMAP Mailboxes](plugins/imap-mailboxes/) | Reads and searches IMAP mail locally, with drafts, optional organizing and human-only sending. |
 | [OpenUI](plugins/openui/) | Shows inline comparisons, drill-downs and forms. Agents can wait for decisions in chat or the Inbox. |
-| [Provider Quotas](plugins/provider-quotas/) | Shows remaining provider allowances and reset times. |
+| [Subscriptions](plugins/subscriptions/) | Shows every AI provider's quota, reset times and prepaid credit in one panel: a pane in a session, the composer's footer and a panel from anywhere. |
 | [Provider Tools](plugins/provider-tools/) | Controls provider-hosted tools by workspace or session, currently OpenAI and Anthropic web search. |
 | [Response Formatting](plugins/response-formatting/) | Renders inline web citations and preserves Claude Markdown layout. |
 | [Session Content](plugins/session-content/) | Shows session activity, usage and a navigable table of contents. |

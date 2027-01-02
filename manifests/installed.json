@@ -68,7 +68,7 @@
         "layer": "app",
         "kind": "dir",
         "path": "plugins/contacts",
-        "version": "0.6.0"
+        "version": "0.6.1"
       }
     },
     {
@@ -122,13 +122,13 @@
       }
     },
     {
-      "name": "catherder.provider-quotas",
+      "name": "catherder.subscriptions",
       "enabled": true,
       "source": {
         "layer": "app",
         "kind": "dir",
-        "path": "plugins/provider-quotas",
-        "version": "0.1.0"
+        "path": "plugins/subscriptions",
+        "version": "0.3.0"
       }
     },
     {
