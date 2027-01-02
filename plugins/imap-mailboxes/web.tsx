@@ -18,7 +18,7 @@ import { useCompose } from "./compose-pane.tsx";
 import { MailboxSettings } from "./connect.tsx";
 import { type Folder, Mailbox, Reader, type Row, type Status } from "./contract.ts";
 import { DraftGuard } from "./draft-edit.tsx";
-import { DraftList, draftFolder, draftResults, useDraftListing } from "./draft-list.tsx";
+import { DraftList, draftResults, useDraftListing } from "./draft-list.tsx";
 import { FolderDialog, useFolderActions } from "./folder-actions.tsx";
 import { inside } from "./folder-rules.ts";
 import { type FolderChoice, FolderControls, FolderList, useFolderSidebar } from "./folders.tsx";
@@ -54,7 +54,6 @@ type Props = ThingViewProps<typeof Mailbox, ["ready"]>;
 export type Held = Props["held"];
 export type MailView = Pick<Props, "workspace" | "thing" | "held"> & {
 	status: Status | undefined;
-	pollError: string | undefined;
 };
 function MailPage({ held, thing, workspace }: Props) {
 	if (!held.data.ready || !held.can.read) return null;
@@ -90,7 +89,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 		if (!status?.changes.length) expand(false);
 	}, [status?.changes.length]);
 	const stamp = status?.available
-		? JSON.stringify([syncStamp(status), status.revision, status.organizing, status.phase === "Updating"])
+		? JSON.stringify([syncStamp(status), status.revision, status.phase === "Updating"])
 		: "";
 	useEffect(() => {
 		if (!stamp || !read) return;
@@ -252,7 +251,7 @@ function Client({ held, thing, workspace }: Pick<Props, "held" | "thing" | "work
 				))}
 		</section>
 	);
-	return <MailLayout {...{ held, thing, workspace, status, poll, pollError }}>{content}</MailLayout>;
+	return <MailLayout {...{ held, thing, workspace, status, poll }}>{content}</MailLayout>;
 }
 // Preferences follow the mailbox. Working context stays in this page and workspace only.
 const mail = plugin("catherder.imap-mailboxes");
@@ -304,12 +303,12 @@ function Browser({
 	const [total, setTotal] = useState(0);
 	const [error, setError] = useState("");
 	const local = useDraftListing(held, thing, status);
-	const drafts = held.can.compose ? draftFolder(folders, status.draftFolder) : undefined;
+	const drafts = held.can.compose ? (folders.find((f) => f.name === status.draftFolder)?.name ?? null) : undefined;
 	const virtualDraftCount = items && drafts === null ? local.drafts.length : 0;
 	const folder = chosen === undefined ? items && (items.find((f) => /^inbox$/i.test(f.name))?.name ?? "") : chosen;
 	const draftView = folder === drafts && !query;
 	const matchDrafts = !threads && (folder === "" || !!query);
-	const organize = status.organizing && held.can.organize;
+	const organize = held.can.organize;
 	const from = organize && folder && !threads ? folder : "";
 	// Keep the list mounted on background refreshes (scroll, focus, checks),
 	// but never offer the previous page's messages as targets on navigation.
@@ -568,7 +567,7 @@ function Browser({
 								{...{ held, id, threads, poll, openMessage }}
 								place={scope}
 								back={readerOnly ? () => change(preferred) : undefined}
-								autoRead={autoRead && !!organize && layout !== "list" && !actions.busy && !actions.dialog}
+								autoRead={autoRead && layout !== "list" && !actions.busy && !actions.dialog}
 							/>
 						) : (
 							<article className={s.reader}>

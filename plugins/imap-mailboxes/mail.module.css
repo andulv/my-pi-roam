@@ -1254,10 +1254,6 @@
 	font-weight: 550;
 	color: var(--accent);
 }
-.draftAccess {
-	color: var(--muted);
-	font-size: 12px;
-}
 .draftHeading {
 	background: var(--wash);
 	color: var(--accent);

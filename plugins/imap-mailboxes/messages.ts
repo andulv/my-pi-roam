@@ -11,7 +11,7 @@ export const messages = mailPlugin.messages({
 		organize: "Organize mail",
 		composeMail: "Compose mail",
 		sendMail: "Send mail",
-		agentCompose: "Collaborate on shared mail drafts",
+		agentCompose: "Edit mail drafts",
 		manage: "Manage account",
 	},
 	de: {
@@ -25,7 +25,7 @@ export const messages = mailPlugin.messages({
 		organize: "E-Mails organisieren",
 		composeMail: "E-Mails verfassen",
 		sendMail: "E-Mails senden",
-		agentCompose: "An freigegebenen Entwürfen mitarbeiten",
+		agentCompose: "Entwürfe bearbeiten",
 		manage: "Konto verwalten",
 	},
 });

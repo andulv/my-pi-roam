@@ -12,14 +12,16 @@ export type Account = {
 	email?: string;
 	minutes: number;
 	token: string;
-	organize?: { trashFolder: string };
+	folderOverrides?:{drafts:string;trash:string};
+ trashFolder?:string;
 	draftFolder?: string;
-	agentDrafts?: boolean;
 	sending?: Sending;
 	microsoft?: { binding: MicrosoftBinding; identity: string; version: string };
 	google?: { binding: GoogleBinding; identity: string; scopes: string[]; version: string };
 };
 export type History = {
+ special?:{drafts?:string;trash?:string};
+ auto?:{drafts?:string;trash?:string};
 	last: string;
 	attempt: string;
 	error: string;
@@ -58,7 +60,7 @@ export function appPassword(password: string) {
 }
 export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | "retire" | "sent") {
 	let { host } = account;
-	const { port, user, microsoft, google, organize } = account;
+	const { port, user, microsoft, google } = account;
 	const gmail = gmailHost(host);
 	if (google || gmail) {
 		if (microsoft || !gmail || port !== 993 || (google && host !== GMAIL))
@@ -75,9 +77,7 @@ export function syncConfig(account: Omit<Account, "token">, drafts?: "upload" | 
 		Array.from(user).some((c) => c.charCodeAt(0) < 32)
 	)
 		throw new MailError("Enter a valid IMAP hostname and username.");
-	const sync = !organize
-		? "Sync Pull\nCreate Near"
-		: serverMoves(account)
+	const sync = serverMoves(account)
 			? "Sync Pull PushFlags\nCreate Both"
 			: "Sync Pull PushNew PushOld PushFlags\nCreate Both\nCopyArrivalDate yes";
 	// Password or access token is supplied once via an inherited pipe, not argv, a file, or an environment variable.
@@ -124,9 +124,8 @@ export function draftBox(account: Omit<Account, "token">) {
 	const name = account.draftFolder;
 	if (
 		!name ||
-		isGmail(account) ||
 		/^inbox$/i.test(name) ||
-		name === account.organize?.trashFolder ||
+		name === account.trashFolder ||
 		/["\\*%\p{Cc}]/u.test(name)
 	)
 		throw new MailError("Choose an existing Drafts folder, different from Inbox or Trash.");
@@ -138,7 +137,7 @@ export function sentBox(account: Omit<Account, "token">) {
 		!name ||
 		/^inbox$/i.test(name) ||
 		name === account.draftFolder ||
-		name === account.organize?.trashFolder ||
+		name === account.trashFolder ||
 		/["\\*%\p{Cc}]/u.test(name)
 	)
 		throw new MailError("Choose an existing Sent folder, different from Inbox, Drafts and Trash.");
@@ -159,7 +158,7 @@ export async function syncDraftFolder(
 		timeout: 180000,
 	});
 }
-export async function prepare(root: string, organizing = false) {
+export async function prepare(root: string) {
 	await mkdir(join(root, "Maildir"), { recursive: true, mode: 0o700 });
 	await writeFile(
 		join(root, ".notmuch-config"),
@@ -170,7 +169,8 @@ mail_root=Maildir
 name=Mail
 primary_email=local@example.invalid
 [new]
-tags=unread${organizing ? "\nignore=/.*:2,[a-zA-Z]*T[a-zA-Z]*$/" : ""}
+tags=unread
+ignore=/.*:2,[a-zA-Z]*T[a-zA-Z]*$/
 [maildir]
 synchronize_flags=true
 [search]

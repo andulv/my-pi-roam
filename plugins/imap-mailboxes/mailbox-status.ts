@@ -22,7 +22,7 @@ export function useMailboxStatus(held: Held) {
 		setError(undefined);
 	}, [read, overlap]);
 	const syncing = !!status?.phase && status.phase !== "Updating";
-	const idle = status?.agentDrafts ? 3000 : 15000;
+	const idle = held.can.compose ? 3000 : 15000;
 	const interval = status?.syncSoon || status?.phase ? 2000 : idle;
 	useEffect(() => {
 		// Pause only the UI timer. Server sync and draft saves have their own lifetimes.
@@ -49,5 +49,5 @@ export function syncStamp(status: Status) {
 
 // Local draft changes invalidate only draft listings, not folders or mail search.
 export function draftStamp(status: Status) {
-	return JSON.stringify([syncStamp(status), status.agentDrafts, status.draftVersion]);
+	return JSON.stringify([syncStamp(status), status.draftVersion]);
 }

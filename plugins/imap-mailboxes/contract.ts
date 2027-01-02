@@ -50,8 +50,7 @@ export const EditResult = obj({
 });
 export type EditResult = Static<typeof EditResult>;
 export const Summary = obj({
-	agentDrafts: opt(bool()),
-	organizing: bool(),
+	draftFolder: str(),
 	trashFolder: str(),
 	pending: int(),
 	phase: str(),
@@ -66,14 +65,14 @@ export const Sending = obj({
 export type Sending = Static<typeof Sending>;
 export const Submission = oneOf("submitting", "accepted", "unknown");
 export type Submission = Static<typeof Submission>;
+const Mappings=obj({drafts:str({max:1024}),trash:str({max:1024})});
 const Status = obj({
 	sending: opt(Sending),
 	smtpConsent: opt(bool()),
-	agentDrafts: opt(bool()),
+	autoDrafts:opt(str()), autoTrash:opt(str()), folderOverrides:opt(Mappings),
 	draftVersion: opt(int()),
 	draftFolder: opt(str()),
 	syncSoon: opt(bool()),
-	organizing: bool(),
 	trashFolder: str(),
 	changes: arr(Change),
 	revision: int(),
@@ -136,7 +135,7 @@ const id = str({ max: 36 });
 const revision = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const DraftState = oneOf("pending", "synced", "conflict", "paused");
 export type DraftState = Static<typeof DraftState>;
-const sharing = { submission: opt(Submission), shared: opt(bool()), agentCreated: opt(bool()) };
+const sharing = { submission: opt(Submission), agentCreated: opt(bool()) };
 const DraftRow = obj({
 	...sharing,
 	id,
@@ -211,7 +210,7 @@ const StartSignIn = obj({
 export type StartSignIn = Static<typeof StartSignIn>;
 export const signInTarget = (registration: ThingId, smtp?: boolean) => `${registration}:${smtp ? "smtp" : "imap"}`;
 export const Mailbox = mailPlugin.thing("mailbox", {
-	version: 8,
+	version: 9,
 	make: { atLeast: admin },
 	state: { ready: bool() },
 	methods: {
@@ -229,7 +228,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 		refresh: method(obj({}), obj({ error: str() })),
 		run: method(obj({ command: oneOf(...Commands), args: Args }), Output),
 		folders: method(obj({}), Folders),
-		setOrganizing: method(obj({ enabled: bool(), trashFolder: str({ max: 1024 }) }), obj({ error: str() })),
+		setFolders:method(Mappings,obj({error:str()})),
 		create_folder: method(obj(CreateArgs), EditResult),
 		mark_read: method(obj({ messages: TrashArgs.messages }), EditResult),
 		move_folder: method(obj({ from: folderName, parent: str({ max: 1024 }) }), obj({ to: str(), error: str() })),
@@ -260,9 +259,6 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			obj({ ...sharing, revision, state: opt(DraftState), error: str() }),
 		),
 		discardDraft: method(obj({ id, revision }), obj({ error: str() })),
-		shareDraft: method(obj({ id, revision, shared: bool() }), obj({ error: str() })),
-		setDrafts: method(obj({ draftFolder: str({ max: 1024 }) }), obj({ error: str() })),
-		setAgentDrafts: method(obj({ enabled: bool() }), obj({ error: str() })),
 		agentListDrafts: method(obj({}), AgentListing),
 		agentGetDraft: method(obj({ id }), AgentContent),
 		agentCreateDraft: method(obj(NewDraftFields), AgentResult),
@@ -288,7 +284,7 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			label: messages.message("composeMail"),
 			atLeast: editor,
 			for: "people",
-			gives: ["read", "listDrafts", "loadDraft", "saveDraft", "discardDraft", "shareDraft"],
+			gives: ["read", "listDrafts", "loadDraft", "saveDraft", "discardDraft"],
 		},
 		agentCompose: {
 			label: messages.message("agentCompose"),
@@ -308,15 +304,13 @@ export const Mailbox = mailPlugin.thing("mailbox", {
 			for: "people",
 			gives: [
 				"organize",
-				"setOrganizing",
+				"setFolders",
 				"configure",
 				"refresh",
 				"registrations",
 				"startSignIn",
 				"finishSignIn",
 				"compose",
-				"setDrafts",
-				"setAgentDrafts",
 				"testSending",
 				"setSending",
 			],

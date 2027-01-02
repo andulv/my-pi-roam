@@ -2,23 +2,10 @@ import type { ThingId } from "@earendil-works/pi-roam/v1";
 import { EditSquareIcon, LockIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useReducer, useState } from "react";
 import { useDrafts } from "./compose-pane.tsx";
-import type { DraftRow, Folder, Row, Status } from "./contract.ts";
+import type { DraftRow, Row, Status } from "./contract.ts";
 import s from "./mail.module.css";
 import { draftStamp } from "./mailbox-status.ts";
 import type { Held } from "./web.tsx";
-
-// Guess for display and the picker only. Publishing requires explicit approval. Prefer top-level
-// folders over nested namesakes; Maildir paths use / even for INBOX children.
-const draftName =
-	/^(drafts?|kladd(er|ar)?|utkast|entwürfe|brouillons|borradores|bozze|rascunhos|concepten|luonnokset|wersje robocze|черновики|下書き|草稿|임시보관함)$/iu;
-export function draftFolder(folders: Folder[], configured?: string) {
-	if (configured) return folders.some(({ name }) => name === configured) ? configured : null;
-	return (
-		folders.find(({ name }) => draftName.test(name))?.name ??
-		folders.find(({ name }) => draftName.test(name.slice(name.lastIndexOf("/") + 1)))?.name ??
-		null
-	);
-}
 
 type Listing = { access: Held["can"]["compose"]; account: string; drafts: DraftRow[]; error: string };
 export function useDraftListing(held: Held, thing: ThingId, status: Status) {
@@ -97,20 +84,8 @@ export function DraftList({
 				const subject = draft.subject.trim() || "(No subject)";
 				const to = `To: ${draft.to.join(", ") || "—"}`;
 				const date = new Date(draft.updated);
-				const access = [
-					draft.agentCreated && "Agent-created",
-					!draft.submission && draft.shared && (status.agentDrafts ? "Shared with agents" : "Sharing paused"),
-				]
-					.filter(Boolean)
-					.join(" · ");
-				const state = draft.submission
-					? frozen[draft.submission]
-					: draft.state
-						? labels[draft.state]
-						: access
-							? ""
-							: "Private";
-				const description = [state, access].filter(Boolean).join(" · ");
+				const state = draft.submission ? frozen[draft.submission] : draft.state ? labels[draft.state] : "";
+				const description = [state, draft.agentCreated && "Agent-created"].filter(Boolean).join(" · ");
 				return (
 					<div key={draft.id} className={s.entry}>
 						<button
@@ -118,7 +93,7 @@ export function DraftList({
 							className={s.row}
 							aria-label={`${draft.submission ? "View" : "Edit"} draft: ${subject} — ${to}`}
 							aria-description={description}
-							title={`${subject} — ${to} · ${description}`}
+							title={[`${subject} — ${to}`, description].filter(Boolean).join(" · ")}
 							onClick={() => open(draft.id)}
 						>
 							<span className={s.sender}>
@@ -133,9 +108,8 @@ export function DraftList({
 								</time>
 							)}
 							<span className={s.subject}>
-								{state && <span className={s.draftState}>{state}</span>}
-								{state && access && " · "}
-								{access && <span className={s.draftAccess}>{access}</span>} · {to}
+								{description && <span className={s.draftState}>{description} · </span>}
+								{to}
 							</span>
 						</button>
 					</div>

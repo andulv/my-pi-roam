@@ -69,22 +69,19 @@ export function MailboxSettings({ held, thing, status, folders, onDone, poll }: 
 					</>
 				) : (
 					<>
-						<div>
-							<Setting title="Connection" value={`${name} · ${interval}`}>
-								{connection}
-							</Setting>
-							{status.available && (
-								<Setting title="Sending" value={status.sending ? "On" : "Off"}>
-									<SendingSettings {...props} />
-								</Setting>
-							)}
-						</div>
-						{status.available && (
-							<>
-								<h2>Mailbox</h2>
-								<MailboxOptions {...props} />
-							</>
-						)}
+                        <div>
+                            <Setting title="Connection" value={`${name} · ${interval}`}>
+                                {connection}
+                            </Setting>
+                            {status.available && <>
+                                <Setting title="Sending" value={status.sending ? "On" : "Off"}>
+                                    <SendingSettings {...props} />
+                                </Setting>
+                                <Setting title="Mailbox" value={[status.draftFolder,status.trashFolder].filter(Boolean).join(" · ")}>
+                                    <MailboxOptions {...props} />
+                                </Setting>
+                            </>}
+                        </div>
 					</>
 				)}
 			</fieldset>
@@ -371,87 +368,14 @@ function FolderPicker({
 	);
 }
 
-function MailboxOptions({ status, manage, folders, save }: Settings) {
-	const [organize, setOrganize] = useState(status.organizing);
-	const [trash, setTrash] = useState(status.trashFolder);
-	const [drafts, setDrafts] = useState(status.draftFolder ?? "");
-	const [agents, setAgents] = useState(!!status.agentDrafts);
-	const pending = status.changes.length > 0;
-	return (
-		<div>
-			<Setting
-				title="Organizing"
-				value={!status.organizing ? "Off" : status.trashFolder ? `On · Trash: ${status.trashFolder}` : "On"}
-			>
-				<label className={s.confirm}>
-					<input
-						type="checkbox"
-						checked={organize}
-						disabled={pending}
-						onChange={(e) => setOrganize(e.target.checked)}
-					/>
-					Enable organizing
-				</label>
-				<small>
-					Editors, including agents, can move mail. Messages in view for three seconds are marked read.
-					{status.gmail && " Trash affects all Gmail labels."}
-				</small>
-				{pending && <small>Sync pending changes before disabling organizing.</small>}
-				{organize && (
-					<FolderPicker folders={folders} label="Trash folder" value={trash} select={setTrash} empty="Not set" />
-				)}
-				{(organize !== status.organizing || trash !== status.trashFolder) && (
-					<button
-						type="button"
-						className={s.primary}
-						disabled={!!status.phase || (pending && !organize)}
-						onClick={() => save((ctx) => manage.setOrganizing({ enabled: organize, trashFolder: trash }, ctx))}
-					>
-						Save
-					</button>
-				)}
-			</Setting>
-			{!status.gmail && (
-				<Setting title="Draft sync" value={status.draftFolder ?? "Off"}>
-					<FolderPicker
-						folders={folders}
-						label="Publish drafts on refresh"
-						value={drafts}
-						select={setDrafts}
-						empty="Off"
-					/>
-					<small>Everyone with Read access can see published drafts, including Bcc.</small>
-					{drafts !== (status.draftFolder ?? "") && (
-						<button
-							type="button"
-							className={s.primary}
-							disabled={!!status.phase}
-							onClick={() => save((ctx) => manage.setDrafts({ draftFolder: drafts }, ctx))}
-						>
-							Save
-						</button>
-					)}
-				</Setting>
-			)}
-			<Setting title="Agent drafting" value={status.agentDrafts ? "On" : "Off"}>
-				<label className={s.confirm}>
-					<input type="checkbox" checked={agents} onChange={(e) => setAgents(e.target.checked)} />
-					Enable agent drafting
-				</label>
-				<small>Editor and Admin agents can create and edit shared drafts, not send them.</small>
-				{agents !== !!status.agentDrafts && (
-					<button
-						type="button"
-						className={s.primary}
-						disabled={!!status.phase}
-						onClick={() => save((ctx) => manage.setAgentDrafts({ enabled: agents }, ctx))}
-					>
-						Save
-					</button>
-				)}
-			</Setting>
-		</div>
-	);
+function MailboxOptions({ status, manage, folders, save,poll }: Settings) {
+ const selected=status.folderOverrides??{drafts:'',trash:''};
+ const select=(field:'drafts'|'trash',value:string)=>save(ctx=>manage.setFolders({...selected,[field]:value},ctx),()=>void poll());
+ const automatic=(folder?:string)=>folder?`(auto) — ${folder}`:"(auto) — Not detected";
+ return <>
+    <FolderPicker folders={folders} label="Drafts folder" empty={automatic(status.autoDrafts)} value={selected.drafts} select={value=>select('drafts',value)} />
+    <FolderPicker folders={folders} label="Trash folder" empty={automatic(status.autoTrash)} value={selected.trash} select={value=>select('trash',value)} />
+ </>;
 }
 
 function SendingSettings(props: Settings) {

@@ -35,7 +35,7 @@ export function useFolderActions({
 	const [dialog, show] = useState<Dialog>();
 	const action = useAction(held);
 	const [error, fail] = useState("");
-	const editable = !!(held.can.organize && status.organizing);
+	const editable = !!held.can.organize;
 	const busy = action.pending || !!status.phase;
 	const blocked = busy || !!status.changes.length || !!status.error;
 	const trash = status.trashFolder;

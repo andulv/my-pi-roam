@@ -48,12 +48,10 @@ type ComposerProps = {
 	held: Held;
 	item: Copy;
 	status: Status | undefined;
-	pollError: string | undefined;
 	change: (patch: Partial<Draft>) => void;
 	save: () => void;
 	send: () => void;
 	retryFiling: () => void;
-	share: () => void;
 	reload: () => void;
 	discard: () => void;
 	copy: () => void;
@@ -80,12 +78,10 @@ export function Composer({
 	held,
 	item,
 	status,
-	pollError,
 	change,
 	save,
 	send,
 	retryFiling,
-	share,
 	reload,
 	discard,
 	copy,
@@ -117,7 +113,6 @@ export function Composer({
 		ask(undefined);
 		send();
 	}
-	const agents = status?.agentDrafts || item.shared || item.agentCreated;
 	const conflict = state === "conflict";
 	const copyButton = (
 		<button type="button" disabled={saving} onClick={copy}>
@@ -155,6 +150,7 @@ export function Composer({
 				)}
 				<strong>{titles[mode]}</strong>
 				<output>
+					{item.agentCreated && "Agent-created · "}
 					{!sending && item.updated && <span>Draft updated</span>} {sending ? "Sending…" : saveLabel(item, status)}
 				</output>
 				<button
@@ -215,57 +211,17 @@ export function Composer({
 						</button>
 					</div>
 				)}
-				{agents && (
-					<small className={c.agents}>
-						{item.agentCreated && <span>Agent-created · All mailbox editors can edit</span>}
-						{(status?.agentDrafts || item.shared) && (
-							<>
-								<span>
-									{status && !status.agentDrafts
-										? "Agent access paused"
-										: item.shared
-											? "All authorized mailbox agents can edit"
-											: "Allow all authorized mailbox agents to edit"}
-								</span>
-								<button
-									type="button"
-									title="Sharing lets all authorized mailbox agents read and edit recipients (including Bcc), subject and editable text, not locked forwards."
-									disabled={saving || (!dirty && !revision)}
-									onClick={share}
-								>
-									{item.shared ? "Stop sharing" : "Share with agents"}
-								</button>
-							</>
-						)}
-					</small>
-				)}
 				{conflict && (
 					<div role="alert" className={c.confirm}>
 						Conflict: the mailbox draft changed or was removed. Edits to this copy stay on Pi.
 						{copyButton}
 					</div>
 				)}
-				{!status || pollError ? (
-					<small className={c.sharing}>
-						Draft sync status unavailable. {conflict ? "New drafts" : "Saved edits"} may be shared with mailbox
-						readers.
-					</small>
-				) : status.draftFolder ? (
-					<small
-						className={c.sharing}
-						title="At the next mailbox refresh, synced drafts become visible to people and agents with Read access."
-					>
-						{!state && revision > 0 && !dirty && !item.shared && !item.agentCreated && "Private until edited. "}
-						{conflict ? "New copies sync" : state === "paused" ? "Sync paused" : "Edits sync"} ·{" "}
-						<bdi>{status.draftFolder}</bdi> · Visible to mailbox readers
-					</small>
-				) : null}
-				{(error || item.shareError) && (
+				{error && (
 					<div role="alert" className={c.confirm}>
-						{item.shareError && <span>Could not change sharing. {item.shareError}</span>}
-						{error && dirty ? "Save failed. " : ""}
+						{dirty && "Save failed. "}
 						{error}{" "}
-						{agents && revision > 0 && (
+						{revision > 0 && (
 							<button
 								type="button"
 								disabled={saving}
@@ -274,7 +230,7 @@ export function Composer({
 								Reload latest
 							</button>
 						)}
-						{dirty && error && (
+						{dirty && (
 							<>
 								<button type="button" onClick={save}>
 									Retry

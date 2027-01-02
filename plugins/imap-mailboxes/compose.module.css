@@ -48,23 +48,6 @@
 	color: var(--accent);
 	margin-inline-end: 4px;
 }
-.compose .agents {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 2px 8px;
-	padding: 3px 12px;
-	border-bottom: 1px solid var(--line);
-}
-.agents span {
-	flex: 1 1 155px;
-}
-.agents button {
-	margin-inline-start: auto;
-	color: var(--accent);
-	font-size: 12px;
-	padding: 1px 6px;
-}
 .forwarded > header button {
 	margin: 0;
 	padding: 3px 7px;
@@ -211,11 +194,6 @@
 }
 .editor u {
 	text-decoration: underline;
-}
-.compose .sharing {
-	padding: 5px 12px;
-	border-bottom: 1px solid var(--line);
-	color: var(--accent);
 }
 .omitted {
 	padding: 4px 12px;

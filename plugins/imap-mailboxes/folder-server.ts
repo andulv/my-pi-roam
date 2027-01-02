@@ -1,6 +1,7 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ImapFlow, type ListResponse } from "imapflow";
+import { listedFolders } from "./folder-mapping.ts";
 import { destination, inside, moveProblem } from "./folder-rules.ts";
 import { folderNames } from "./index.ts";
 import { movePaths, selection } from "./organize.ts";
@@ -50,7 +51,6 @@ async function onServer<T>(
 	signal: AbortSignal,
 	action: (client: ImapFlow) => Promise<T>,
 ) {
-	if (!config.organize) throw new MailError("Organizing is off for this mailbox.");
 	const password = new TextDecoder().decode(secret);
 	const client = new ImapFlow({
 		host: config.host,
@@ -81,6 +81,15 @@ async function onServer<T>(
 	}
 }
 
+export async function specialFolders(config: Account, secret: Uint8Array, signal: AbortSignal) {
+	try {
+		return await onServer(config, secret, signal, async (client) => listedFolders((await hierarchy(client)).entries));
+	} catch {
+		signal.throwIfAborted();
+		throw new MailError("Could not list special IMAP folders.");
+	}
+}
+
 export async function changeFolder(
 	root: string,
 	config: Account,
@@ -88,8 +97,7 @@ export async function changeFolder(
 	signal: AbortSignal,
 	request?: { from: string; parent: string },
 ) {
-	const organizing = config.organize;
-	if (!organizing) throw new MailError("Organizing is off for this mailbox.");
+	const trash = config.trashFolder ?? "";
 	const prior = await interruptedMove(root);
 	if (request && prior) throw new MailError(uncertain);
 	const intent = request ? { from: request.from, to: destination(request.from, request.parent) } : prior;
@@ -103,7 +111,7 @@ export async function changeFolder(
 		return to;
 	}
 	const parent = to.includes("/") ? to.slice(0, to.lastIndexOf("/")) : "";
-	const invalid = moveProblem(from, parent, organizing.trashFolder, names);
+	const invalid = moveProblem(from, parent, trash, names);
 	if (invalid || to !== destination(from, parent)) throw new MailError(invalid || "Invalid destination.");
 	const { source, target } = await movePaths(root, from, to);
 	const { validity } = await mirror(source, "Sync this folder before moving it.");
@@ -140,7 +148,7 @@ export async function changeFolder(
 				if ([...entries].some(([n, f]) => inside(n, from) && f.specialUse))
 					throw new MailError("Cannot move a system folder or its parent.");
 				if (parentBox?.flags.has("\\NoInferiors")) throw new MailError("This folder cannot have subfolders.");
-				const error = moveProblem(from, parent, organizing.trashFolder, [...entries.keys()]);
+				const error = moveProblem(from, parent, trash, [...entries.keys()]);
 				if (error) throw new MailError(error);
 				const targetPath = remote(to);
 				signal.throwIfAborted();
@@ -211,7 +219,6 @@ export async function moveOnServer(
 	{ from, to, ids }: { from: string; to: string; ids: string[] },
 	onSend: () => void,
 ) {
-	if (!config.organize) throw new MailError("Organizing is off for this mailbox.");
 	const { source, dest, files, failed } = await selection(root, from, to, ids);
 	if (!files.size) return { changed: 0, failed };
 	const origin = await mirror(source),

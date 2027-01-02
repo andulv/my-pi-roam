@@ -11,9 +11,7 @@ export type Copy = Pick<MailView, "workspace" | "thing"> & {
 	draft: Draft;
 	revision: number;
 	state?: DraftState;
-	shared?: boolean;
 	agentCreated?: boolean;
-	shareError?: string;
 	reset?: number;
 	updated?: boolean;
 	dirty?: boolean;
@@ -75,9 +73,9 @@ export function DraftEditor(props: Props) {
 		void overlap((ctx) => api.loadDraft({ id }, ctx)).then((r) => {
 			if (!active) return;
 			if (r.kind === "failed") return fail(r.error);
-			const { draft, error, revision, state, shared, agentCreated, submission } = r.value;
+			const { draft, error, revision, state, agentCreated, submission } = r.value;
 			if (error || !draft) return fail(error || "Draft not found.");
-			set((old) => old ?? { workspace, thing, draft, revision, state, shared, agentCreated, submission });
+			set((old) => old ?? { workspace, thing, draft, revision, state, agentCreated, submission });
 		});
 		return () => {
 			active = false;
@@ -105,7 +103,7 @@ export function DraftEditor(props: Props) {
 	return <Editing {...props} item={item} />;
 }
 
-function Editing({ id, held, item, workspace, thing, close, status, pollError }: Props & { item: Copy }) {
+function Editing({ id, held, item, workspace, thing, close, status }: Props & { item: Copy }) {
 	const host = useHost();
 	const { overlap } = useAction(held);
 	const api = held.can.compose!;
@@ -129,7 +127,7 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 			// Even an explicitly confirmed reload must not discard typing since the click.
 			if (!active() || cell.read() !== current) return;
 			if (r.kind === "failed") return cell.set({ ...current, error: r.error });
-			const { draft, error, revision, state, shared, agentCreated, submission } = r.value;
+			const { draft, error, revision, state, agentCreated, submission } = r.value;
 			if (error || !draft) return cell.set({ ...current, error: error || "Draft not found." });
 			cell.set({
 				workspace,
@@ -137,7 +135,6 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 				draft,
 				revision,
 				state,
-				shared,
 				agentCreated,
 				submission,
 				reset: (current.reset ?? 0) + 1,
@@ -148,28 +145,26 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 		[api, overlap, id, cell, workspace, thing, clearError],
 	);
 	const stamp = status && draftStamp(status);
-	const cooperative = status?.agentDrafts || item.shared || item.agentCreated;
-	const previous = useRef(cooperative ? undefined : stamp);
+	const previous = useRef<string | undefined>(undefined);
 	useEffect(() => {
 		if (!stamp || stamp === previous.current || !item.revision || item.dirty || item.saving || item.closing) return;
 		if (item.sending || item.submission) return;
-		if (!cooperative && !status?.sending && (!item.state || item.state === "conflict")) return;
 		let active = true;
 		void overlap((ctx) => api.listDrafts({}, ctx)).then((result) => {
 			if (!active || result.kind !== "done" || cell.read() !== item) return;
 			previous.current = stamp;
 			const row = result.value.drafts.find((row) => row.id === id);
 			if (!row) return;
-			if (row.revision > item.revision && cooperative) return reload(item, () => active);
+			if (row.revision > item.revision) return reload(item, () => active);
 			if (row.revision !== item.revision) return;
-			const { state, shared, agentCreated, submission } = row;
-			if (submission || state !== item.state || shared !== item.shared || agentCreated !== item.agentCreated)
-				cell.set({ ...item, state, shared, agentCreated, submission });
+			const { state, agentCreated, submission } = row;
+			if (submission || state !== item.state || agentCreated !== item.agentCreated)
+				cell.set({ ...item, state, agentCreated, submission });
 		});
 		return () => {
 			active = false;
 		};
-	}, [stamp, cooperative, status?.sending, item, api, overlap, cell, id, reload]);
+	}, [stamp, item, api, overlap, cell, id, reload]);
 	function change(patch: Partial<Draft>) {
 		cell.set((old) =>
 			old && !old.closing && !old.sending && !old.submission
@@ -184,29 +179,14 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 				: old,
 		);
 	}
-	async function write(sharing?: boolean) {
+	async function write() {
 		// Typing is never blocked by an outstanding save. Only acknowledge the
 		// snapshot we sent, and drain any newer edits before Back can leave.
 		while (true) {
 			const current = cell.read();
 			if (!current || current.closing || current.submission) return false;
 			const { draft, revision } = current;
-			if (!current.dirty) {
-				// Serialize sharing after the last edit and before any subsequent saves.
-				if (sharing === undefined || !revision) return true;
-				if (current.sending) return false;
-				const shared = sharing;
-				cell.set({ ...current, saving: true, shareError: undefined });
-				const r = await overlap((ctx) => api.shareDraft({ id, revision, shared }, ctx));
-				const latest = cell.read();
-				if (!latest) return false;
-				const shareError = r.kind === "failed" ? r.error : r.value.error;
-				cell.set({ ...latest, saving: false, shared: shareError ? latest.shared : shared, shareError });
-				if (!shareError) refresh();
-				if (!latest.dirty) return !shareError;
-				sharing = undefined;
-				continue;
-			}
+			if (!current.dirty) return true;
 			cell.set({ ...current, saving: true, error: undefined });
 			const r = await overlap((ctx) => api.saveDraft({ id, revision, draft }, ctx));
 			const latest = cell.read();
@@ -218,16 +198,16 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 				return false;
 			}
 			const dirty = latest.draft !== draft;
-			const { state, shared, agentCreated } = r.value;
-			cell.set({ ...latest, revision: r.value.revision, state, shared, agentCreated, dirty, saving: false });
+			const { state, agentCreated } = r.value;
+			cell.set({ ...latest, revision: r.value.revision, state, agentCreated, dirty, saving: false });
 			if (!dirty) clearError();
 			refresh();
 		}
 	}
-	function flush(sharing?: boolean) {
+	function flush() {
 		const active = writes.get(cell);
 		if (active) return active;
-		const task = write(sharing).finally(() => writes.delete(cell));
+		const task = write().finally(() => writes.delete(cell));
 		writes.set(cell, task);
 		return task;
 	}
@@ -359,12 +339,10 @@ function Editing({ id, held, item, workspace, thing, close, status, pollError }:
 			held={held}
 			item={item}
 			status={status}
-			pollError={pollError}
 			change={change}
 			save={() => void flush()}
 			send={() => void submit("send")}
 			retryFiling={() => void submit("retryFiling")}
-			share={() => void flush(!item.shared)}
 			reload={() => void reload(item)}
 			discard={() => void finish("discard")}
 			copy={() => void finish("copy")}

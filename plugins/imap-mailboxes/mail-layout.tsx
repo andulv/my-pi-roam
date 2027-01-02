@@ -61,7 +61,7 @@ export function MailLayout({
 	const scope = JSON.stringify([workspace, thing]);
 	const [{ tree, tabs, focused }, set] = usePageSlot(layout, scope);
 	// Inside PaneLayout, usePaneShown describes the inner tab, not the outer mailbox.
-	const autoRead = usePaneShown() && !!status?.organizing && !status.phase;
+	const autoRead = usePaneShown() && !!held.can.organize && !!status && !status.phase;
 	const narrow = useNarrowViewport();
 	const { t } = useMessages(messages);
 	function open(tab: Tab) {

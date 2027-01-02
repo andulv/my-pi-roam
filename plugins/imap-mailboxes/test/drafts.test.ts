@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
+import * as agent from "../agent-drafts.ts";
 import type { Draft } from "../contract.ts";
 import { retireSentDraft } from "../draft-sync.ts";
 import * as drafts from "../drafts.ts";
@@ -39,19 +40,27 @@ async function fixture(t: TestContext) {
 	return { root, ref, config };
 }
 
-it("hides a private draft from agents, even if they know its ID or previously had access", async (t) => {
-	const {
-		root,
-		ref: { dir, id },
-	} = await fixture(t);
-	assert.deepEqual((await drafts.forAgent(root)).drafts, []);
-	await assert.rejects(drafts.sharedDraft(root, id), /not found/);
-	await drafts.share(dir, id, 1, true);
-	const shared = await drafts.sharedDraft(root, id);
-	assert.equal(shared.draft.subject, draft.subject);
-	await drafts.share(dir, id, 1, false);
-	await assert.rejects(drafts.save(dir, id, shared.revision, draft, undefined, true), /not shared/);
-	await assert.rejects(drafts.sharedDraft(root, id), /not found/);
+it("lets people and agents edit mailbox drafts in place without changing who created them", async (t) => {
+	const { root, ref, config } = await fixture(t);
+	const { dir, id } = ref;
+	assert.equal(await drafts.resolveDir(root, id), dir);
+	await agent.update(root, config, id, 1, { subject: "Edited" });
+	assert.deepEqual(await drafts.load(dir, id), { draft: { ...draft, subject: "Edited" }, revision: 2 });
+	const created = await agent.create(root, config, { subject: "New" });
+	const target = await drafts.resolveDir(root, created.id);
+	assert.equal(target, drafts.draftDir(root));
+	assert.equal((await drafts.save(target, created.id, 1, draft)).agentCreated, true);
+	const mailbox = await drafts.forMailbox(root);
+	assert.equal(mailbox.drafts.length, 2);
+	assert.deepEqual(await drafts.forAgent(root), mailbox);
+});
+
+it("uses one directory for new drafts and rejects ambiguous IDs", async (t) => {
+	const { root, ref } = await fixture(t);
+	const dir = await drafts.resolveDir(root, randomUUID());
+	assert.equal(dir, drafts.draftDir(root));
+	await drafts.save(dir, ref.id, 0, draft);
+	await assert.rejects(drafts.resolveDir(root, ref.id), /Ambiguous/);
 });
 
 it("allows one writer per revision and never overwrites a damaged draft", async (t) => {
@@ -74,7 +83,6 @@ const never = async (): Promise<never> => {
 it("submits the reviewed revision only once, locking it against edits, discard and duplicate clicks", async (t) => {
 	const { root, ref, config } = await fixture(t);
 	const { dir, id } = ref;
-	await drafts.share(dir, id, 1, true);
 	let calls = 0;
 	const gate = Promise.withResolvers<void>();
 	const entered = Promise.withResolvers<void>();
@@ -93,7 +101,8 @@ it("submits the reviewed revision only once, locking it against edits, discard a
 	assert.equal((await drafts.load(dir, id)).submission, "submitting");
 	await assert.rejects(drafts.save(dir, id, 1, draft), /submitted/);
 	await assert.rejects(drafts.discard(dir, id, 1), /sending/);
-	await assert.rejects(drafts.sharedDraft(root, id), /not found/);
+	assert.deepEqual((await drafts.forAgent(root)).drafts, []);
+	await assert.rejects(agent.get(root, config, id), /submitted/);
 	assert.equal((await deliver(root, config, ref, 1, false, transport)).outcome, "unknown");
 	gate.resolve();
 	assert.equal((await task).outcome, "filed");
