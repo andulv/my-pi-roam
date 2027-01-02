@@ -1,14 +1,14 @@
 # iCloud
 
-One Apple Account per iCloud tab. Browse Photos and Drive; open other services from **More**. All operations are read-only on iCloud. Nothing is indexed or synchronized in the background. This plugin has no agent tools.
+One Apple Account per iCloud tab. Photos opens first. Select Drive, Notes, Reminders, Calendar or Account to switch sections. All operations are read-only on iCloud. Nothing is indexed or synchronized in the background. This plugin has no agent tools.
 
 ## Connect
 
 1. In a **private** workspace choose **Settings → + New → iCloud**. Check both permissions before connecting.
 2. Enter the primary Apple Account email and normal password in the tab, not chat. This unofficial web client does not use app-specific passwords. Approve the Apple prompt and enter the verification code. Hardware key challenges aren't supported.
-3. If Apple requests web access, approve it on a trusted device. Reconnect if the session expires. Disconnect removes the local account and session files; it doesn't revoke Apple's server-side session.
+3. If Apple requests web access, approve it on a trusted device. Reconnect if the session expires. **Account → Session → Disconnect…** removes the local account and session files; it doesn't revoke Apple's server-side session.
 
-**Connect and browse iCloud** permits sign-in, disconnect, browsing and downloading Photos and Drive. **Browse additional iCloud services** includes that access plus More, including private notes and last reported device locations. Both are for people, Admin by default. Keep the server and backups private: the password passes through Pi but isn't saved by the plugin. Account and Apple session files are stored under the server data directory with OS permissions, not plugin encryption. The session itself can grant more access than this UI exposes.
+**Connect and browse iCloud** permits sign-in, disconnect, browsing and downloading Photos and Drive. **Browse additional iCloud services** also permits Notes, Reminders, Calendar, Recently Deleted in Drive, Storage and account details including last reported device locations. Both are for people, Admin by default. Keep the server and backups private: the password passes through Pi but isn't saved by the plugin. Account and Apple session files are stored under the server data directory with OS permissions, not plugin encryption. The session itself can grant more access than this UI exposes.
 
 ## Photos
 
@@ -20,7 +20,7 @@ Open **Albums** to browse collections and album folders. **Browse shared…** re
 
 ## Drive and copies
 
-Navigate by folder and breadcrumb. Sorting and type filters are local to the current folder. **More → Recently Deleted · Drive** lists files only, without restoring or deleting them.
+Navigate by folder and breadcrumb. Sorting and type filters are local to the current folder. **Recently Deleted** lists Drive items without downloading, restoring or deleting them. **Storage** shows account-wide usage and categories from Apple, without scanning your files. Return to **Files** to resume browsing.
 
 | Action | Result |
 |---|---|
@@ -30,16 +30,19 @@ Navigate by folder and breadcrumb. Sorting and type filters are local to the cur
 
 **Project copies are accessible to people and agents with access to that folder.** Use Download instead if the file should stay off the project machine.
 
-## More
+## Notes, Reminders and Calendar
 
-No service here is fetched until selected. Available data depends on what Apple permits for the account.
+- **Notes** opens the 50 most recent summaries. Choose a private folder for up to 200 notes. Select a note to load its plain text and available attachments. Locked notes stay locked. On narrow screens, **‹ Notes** returns to the list.
+- **Reminders** opens lists. Select a list to see up to 300 reminders with due dates, flags, tags and descriptions. **Include completed** requests a new listing without downloading media. If Apple reports no Reminders database, check whether Reminders is enabled for this account.
+- **Calendar → Agenda** starts with the current month on your device. Use the arrows, month picker or **This month**. Only iCloud events are included, grouped by day and ordered locally. **Apple Invites** shows event details without guest records or RSVP actions.
 
-- **Notes**: private folders, 50 recent notes or up to 200 per folder. Plain text and available attachment downloads. Locked notes stay locked.
-- **Reminders**: open items by list, optionally including completed items. Dates, flags, tags, descriptions and recurrence indicators; up to 300 per request, no attachment downloads.
-- **Calendar**: one month at a time, ordered locally. **Apple Invites** shows event details without guest records or RSVP actions.
-- **Storage**: quota, usage and categories supplied by Apple, not a scan of files.
-- **Devices & Find My**: registered devices. Choose Find My separately for reported battery and last known coordinates. No requests for a fresh location, family tracking, device commands or polling. **Family Sharing** lists members and available roles. Membership and registered devices are cached for the connection.
-- **Hide My Email**: aliases, labels, notes and status where supplied.
+## Account
+
+Each service loads only when selected. Apple can deny one service while allowing others.
+
+- **Devices** lists registered hardware. **Find My** is independent: it shows reported battery and last known coordinates. No requests for a fresh location, family tracking, commands or polling.
+- **Family Sharing** lists members and available roles. Membership and registered devices are cached for the connection.
+- **Hide My Email** lists aliases, labels, notes and status where supplied.
 
 ## Install and check
 
