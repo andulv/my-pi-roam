@@ -1,6 +1,11 @@
 # Android changelog
 
 
+## [0.14.0]
+
+Search installed apps and see package details.
+
+
 ## [0.13.0]
 
 Browse RSS entries and open the original articles.

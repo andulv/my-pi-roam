@@ -24,8 +24,7 @@ const views = [
 	["Photos", ImageIcon],
 	["Messages", ChatBubbleIcon],
 ] as const;
-const extra = ["Feed entries", "Notes", "Contacts", "Calls", "Videos", "Audio", "Documents"] as const;
-export type View = (typeof views)[number][0] | (typeof extra)[number];
+export type View = (typeof views)[number][0] | (typeof categories)[number][0];
 export function Native(client: Client) {
 	const [view, show] = useState<View>("Home");
 	const [tick, refresh] = useState(0);
@@ -51,9 +50,11 @@ export function Native(client: Client) {
 			</div>
 			{view === "Home" && <Home {...client} show={show} key={tick} />}
 			{view === "Files" && <Files {...client} key={tick} />}
-			{(view === "Notes" || view === "Feed entries" || view === "Contacts" || view === "Calls") && (
-				<Collection {...client} kind={view} key={`${view}:${tick}`} />
-			)}
+			{(view === "Notes" ||
+				view === "Feed entries" ||
+				view === "Apps" ||
+				view === "Contacts" ||
+				view === "Calls") && <Collection {...client} kind={view} key={`${view}:${tick}`} />}
 			{view === "Messages" && <Messages {...client} key={tick} />}
 			{(view === "Videos" || view === "Audio" || view === "Documents") && (
 				<MediaList {...client} key={`${view}:${tick}`} kind={view} />
@@ -122,30 +123,17 @@ function Library({ held, manage, show }: Client & Navigate) {
 			<h3>Library</h3>
 			<ErrorLine text={error} />
 			{pending && <RowNote>Loading counts…</RowNote>}
-			{
-				<div className={s.grid}>
-					{categories.map(([label]) => {
-						const n = data?.find((v) => v.label === label)?.count;
-						const tile = (
-							<>
-								<span>{label}</span>
-								<b>{n?.toLocaleString() ?? "—"}</b>
-							</>
-						);
-						const target =
-							views.find(([name]) => name === String(label))?.[0] ?? extra.find((name) => name === label);
-						return target ? (
-							<button type="button" key={label} className={s.tile} onClick={() => show(target)}>
-								{tile}
-							</button>
-						) : (
-							<div className={s.tile} key={label}>
-								{tile}
-							</div>
-						);
-					})}
-				</div>
-			}
+			<div className={s.grid}>
+				{categories.map(([label]) => {
+					const n = data?.find((v) => v.label === label)?.count;
+					return (
+						<button type="button" key={label} className={s.tile} onClick={() => show(label)}>
+							<span>{label}</span>
+							<b>{n?.toLocaleString() ?? "—"}</b>
+						</button>
+					);
+				})}
+			</div>
 			{data && data.length < categories.length && <RowNote>— Not available or not allowed in PlainApp.</RowNote>}
 		</section>
 	);

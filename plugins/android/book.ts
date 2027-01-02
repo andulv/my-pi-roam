@@ -26,6 +26,21 @@ export async function cards(
 	}
 	const empty = { date: "", detail: "", numbers: [] };
 	switch (kind) {
+		case "Apps":
+			return (
+				await read(
+					obj({ id: str(), name: str(), type: str(), version: str(), updatedAt: str() }),
+					"packages",
+					"id name type version updatedAt",
+					",sortBy:NAME_ASC",
+				)
+			).map((v) => ({
+				...empty,
+				id: v.id,
+				title: v.name || v.id,
+				subtitle: [v.type, v.version, v.id].join(" · "),
+				date: v.updatedAt,
+			}));
 		case "Feed entries":
 			return (
 				await read(
