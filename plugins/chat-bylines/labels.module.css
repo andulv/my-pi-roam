@@ -9,10 +9,16 @@
 	unicode-bidi: plaintext;
 	user-select: none;
 }
+/* Keep both sides of the conversation at the same reading size, separate from the controls. */
+.scope article[data-transcript-answer],
+.scope [data-transcript-user] > div:first-child {
+	padding: 6px 10px 4px;
+	--semantic-typography-prose-primary-font-size: 0.9375rem;
+	--semantic-typography-prose-primary-line-height: 1.4;
+}
 .scope article[data-transcript-answer] {
 	box-sizing: border-box;
 	min-inline-size: 0;
-	padding: 8px 12px 5px;
 	border-radius: var(--semantic-dimension-radius-small, 12px);
 	background: color-mix(in srgb, #159c8c 9%, var(--semantic-color-background-canvas));
 }
@@ -63,14 +69,37 @@
 	padding-block: 4px;
 }
 .scope [data-transcript-user] > div:first-child {
-	padding: 7px 12px 5px;
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	line-height: var(--semantic-typography-prose-primary-line-height);
 	gap: 2px;
 }
 .scope [data-transcript-answer] [data-transcript-markdown] {
-	--semantic-dimension-space-flow-small: 6px;
-	--semantic-dimension-space-flow-medium: 9px;
-	--semantic-dimension-space-flow-large: 12px;
-	--semantic-dimension-space-flow-x-large: 16px;
+	--semantic-dimension-space-flow-small: 0.3125rem;
+	--semantic-dimension-space-flow-medium: 0.5rem;
+	--semantic-dimension-space-flow-large: 0.6875rem;
+	--semantic-dimension-space-flow-x-large: 0.875rem;
+
+	& :is(h2, h3, h4, h5, h6) {
+		font-size: 1.1em;
+		line-height: 1.3;
+	}
+	& h2 {
+		font-size: 1.35em;
+	}
+	& h3 {
+		font-size: 1.2em;
+	}
+	& :is(li + li, li > ul, li > ol) {
+		margin-block-start: 0.125rem;
+	}
+	& :is(th, td) {
+		padding-block: 0.1875rem;
+		--semantic-dimension-space-padding-large: 0.5rem;
+	}
+	/* Elanor uses a spacer for minimum column width. Let text wrap earlier in narrow panes. */
+	& :is(th, td)[data-measure]::before {
+		max-inline-size: 15ch;
+	}
 }
 .scope article[data-transcript-answer][data-transcript-alone] [data-transcript-markdown] > :first-child {
 	padding-block-start: 0;
