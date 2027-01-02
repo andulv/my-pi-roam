@@ -1,5 +1,18 @@
 # CatHerder plugins
 
+## Development principles
+
+If in doubt, simplify. If in doubt about keeping or deleting, delete.
+
+Every additional mechanism should justify itself against the cost of understanding, maintaining, testing and eventually changing it. Being technically correct or handling a conceivable edge case is not sufficient justification for its existence.
+
+Until we have external users, maintain only the current data model, contract and implementation. Git is our historical archive. Introduce migrations when there is actual data or a customer installation that warrants them.
+
+- Define the current contract and create new databases directly at the current schema. Remove obsolete code, tests and documentation together. Do not silently reset existing data.
+- Keep fast tests that protect important behaviour or explain a non-obvious rule. Keep development probes out of the suite. Default tests must not start Pi or a browser.
+
+## Naming and maintenance
+
 Use a short, lowercase kebab-case name for the feature. For example:
 
 | Where | Example |
