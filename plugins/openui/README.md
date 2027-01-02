@@ -82,7 +82,6 @@ Based on [Pi Livecraft's OpenUI integration](https://github.com/andulv/pi-livecr
 npm ci --ignore-scripts
 npm run check
 npm test
-npm run test:page  # Chrome/Chromium; set CHROMIUM_BIN if needed
 ```
 
-Tests use temporary Pis and a scripted model. `PI_ROAM_SHOTS` can name an existing directory for page screenshots. To assess tool choice with a real model, start fresh sessions without mentioning OpenUI: compare measured results with drill-downs, plan a rollout needing percentage/date/alerts, and ask one plain factual question. Look for a display card, a mixed form and plain text respectively.
+Tests check form validation and examples offline. After changing request handling, verify cancellation and that answering after a reload resumes the original call only once. To assess tool choice with a real model, start fresh sessions without mentioning OpenUI: compare measured results with drill-downs, plan a rollout needing percentage/date/alerts, and ask one plain factual question. Look for a display card, a mixed form and plain text respectively.
