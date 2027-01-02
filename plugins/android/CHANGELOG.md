@@ -1,15 +1,12 @@
 # Android changelog
 
-
 ## [0.18.0]
 
-Browse photos by date or folder, search, sort, switch grid/list and scroll through more images as in Plain Desktop.
-
+Browse photos by date or folder, search, sort, switch grid/list and scroll through more images as in Plain Desktop. Open the lightbox to zoom, inspect details and navigate without losing your place.
 
 ## [0.17.0]
 
 Follow PlainApp’s app rail, grouped Home cards, file storage label and phone tools with Pi Roam controls.
-
 
 ## [0.16.1]
 

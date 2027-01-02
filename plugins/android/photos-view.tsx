@@ -3,11 +3,14 @@ import { Button, IconButton, Input } from "@earendil-works/elanor-react";
 import { formatBytes } from "@earendil-works/pi-roam/v1";
 import {
 	AppsIcon,
-	ArrowBackIcon,
 	CheckIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	CloseIcon,
 	ErrorLine,
 	ExpandMoreIcon,
 	ImageIcon,
+	InfoIcon,
 	Menu,
 	RowNote,
 	SearchIcon,
@@ -159,29 +162,23 @@ function Gallery({ held, manage, filter, list }: Client & { filter: PhotoFilter;
 		return () => observer.disconnect();
 	}, [items.length, read, more, pending, error, index]);
 	const selected = items[index];
-	if (selected)
-		return (
-			<>
-				<div className={s.line}>
-					<Button hierarchy="tertiary" onClick={() => select(-1)}>
-						<ArrowBackIcon />
-						Photos
-					</Button>
-					<div className={s.nav}>
-						<Button hierarchy="secondary" disabled={!index} onClick={() => select(index - 1)}>
-							Previous
-						</Button>
-						<Button hierarchy="secondary" disabled={index + 1 >= items.length} onClick={() => select(index + 1)}>
-							Next
-						</Button>
-					</div>
-				</div>
-				<Picture held={held} manage={manage} key={selected.id} item={selected} />
-			</>
-		);
+	useEffect(() => {
+		if (selected && more && !pending && !error && index === items.length - 1) void read(items.length);
+	}, [selected, more, pending, error, index, items.length, read]);
 	return (
 		<>
 			<div>
+				{selected && (
+					<Lightbox
+						held={held}
+						manage={manage}
+						item={selected}
+						select={select}
+						index={index}
+						length={items.length}
+						total={total}
+					/>
+				)}
 				<strong>Photos {total !== undefined && `(${total.toLocaleString()})`}</strong>
 				{!total && total !== undefined && (
 					<RowNote>No matching photos. Check the filters and image access in PlainApp.</RowNote>
@@ -233,23 +230,109 @@ function Gallery({ held, manage, filter, list }: Client & { filter: PhotoFilter;
 		</>
 	);
 }
+// Keep the grid mounted, like Plain Desktop’s lightbox. Use the same dialog pattern as the iCloud viewer.
+function Lightbox({
+	held,
+	manage,
+	item,
+	index,
+	select,
+	total,
+	length,
+}: Client & { item: Item; index: number; select: (i: number) => void; total?: number; length: number }) {
+	const ref = useRef<HTMLDialogElement>(null);
+	const [info, details] = useState(false);
+	useEffect(() => {
+		const el = ref.current;
+		el?.showModal();
+		return () => el?.close();
+	}, []);
+	const move = (n: number) => {
+		if (n >= 0 && n < length) select(n);
+	};
+	return (
+		<dialog
+			ref={ref}
+			aria-label="Photo viewer"
+			className={s.lightbox}
+			onCancel={() => select(-1)}
+			onKeyDown={(e) => {
+				if (e.key === "ArrowLeft") move(index - 1);
+				if (e.key === "ArrowRight") move(index + 1);
+				if (e.key === "i") details(!info);
+			}}
+		>
+			<header className={s.line}>
+				<div className={s.nav}>
+					<IconButton hierarchy="tertiary" aria-label="Close photo" onClick={() => select(-1)}>
+						<CloseIcon />
+					</IconButton>
+					<strong>
+						{index + 1} / {total ?? length}
+					</strong>
+				</div>
+				<div className={s.nav}>
+					<IconButton
+						hierarchy="tertiary"
+						aria-label="Photo information"
+						aria-pressed={info}
+						onClick={() => details(!info)}
+					>
+						<InfoIcon />
+					</IconButton>
+					<Download held={held} manage={manage} key={item.id} path={item.path} size={Number(item.size)} />
+				</div>
+			</header>
+			<div className={s.stage}>
+				<IconButton
+					hierarchy="secondary"
+					aria-label="Previous photo"
+					disabled={!index}
+					onClick={() => move(index - 1)}
+				>
+					<ChevronLeftIcon />
+				</IconButton>
+				<Picture held={held} manage={manage} item={item} key={item.id} />
+				<IconButton
+					hierarchy="secondary"
+					aria-label="Next photo"
+					disabled={index + 1 >= length}
+					onClick={() => move(index + 1)}
+				>
+					<ChevronRightIcon />
+				</IconButton>
+			</div>
+			<footer>
+				<strong>{item.title}</strong>
+				{info && (
+					<div>
+						{new Date(item.takenAt || item.createdAt).toLocaleString()} · {formatBytes(Number(item.size))}
+						<br />
+						{item.path}
+					</div>
+				)}
+			</footer>
+		</dialog>
+	);
+}
 function Picture({ held, manage, item }: Client & { item: Item }) {
 	const { data, pending, error } = useLoad(held, (ctx) => manage.preview({ id: item.id }, ctx));
+	const [zoom, toggle] = useState(false);
 	return (
-		<>
-			<div className={s.line}>
-				<span>
-					{item.title}
-					<RowNote>
-						{new Date(item.takenAt || item.createdAt).toLocaleString()} · {formatBytes(Number(item.size))}
-					</RowNote>
-				</span>
-				<Download held={held} manage={manage} size={Number(item.size)} path={item.path} />
-			</div>
+		<div className={s.canvas}>
 			<ErrorLine text={error} />
 			{pending && <RowNote>Loading preview…</RowNote>}
-			{(data || item.thumb) && <img className={s.preview} src={data || item.thumb} alt={item.title} />}
-			<RowNote>{item.path}</RowNote>
-		</>
+			{(data || item.thumb) && (
+				<button
+					className={s.preview}
+					type="button"
+					aria-label={zoom ? "Fit photo" : "Zoom in"}
+					aria-pressed={zoom}
+					onClick={() => toggle(!zoom)}
+				>
+					<img draggable={false} src={data || item.thumb} alt={item.title} />
+				</button>
+			)}
+		</div>
 	);
 }
