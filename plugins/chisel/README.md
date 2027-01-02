@@ -22,4 +22,4 @@ For development, the same executable can live in `~/.local/bin/chisel` if absent
 
 ## Development
 
-`npm ci --ignore-scripts`, `npm run check`, `npm test`. The integration test requires the client binary above and starts an ephemeral loopback-only server. No real account is required.
+`npm ci --ignore-scripts`, `npm run check`, `npm test`. Use `CHISEL_INTEGRATION=1 npm test` to run the optional Pi and loopback integration test with the binary above. No real account is required.

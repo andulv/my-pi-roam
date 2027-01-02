@@ -42,7 +42,8 @@ async function poll(check: () => boolean | Promise<boolean>) {
 	assert.fail("condition timed out");
 }
 
-test("real loopback forward, admin, restart, disconnect and removal", async (t) => {
+const integration = process.env.CHISEL_INTEGRATION === "1" ? test : test.skip;
+integration("real loopback forward, admin, restart, disconnect and removal", async (t) => {
 	const bin = await executable();
 	if (!bin) return t.skip("Install pinned Chisel and setpriv for integration test");
 	const dir = mkdtempSync(join(tmpdir(), "chisel-test-"));
