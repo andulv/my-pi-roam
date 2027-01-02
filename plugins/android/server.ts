@@ -15,7 +15,7 @@ import { cards } from "./book.ts";
 import { fingerprint, type Login, webUrl } from "./connection.ts";
 import { Device, framePath, messages } from "./contract.ts";
 import { download, entries, media, storage } from "./files.ts";
-import { photos, preview } from "./photos.ts";
+import { albums, photos, preview } from "./photos.ts";
 import { clipboard, counts, dialer, type Phone, PhoneError, phone, probe } from "./plainapp.ts";
 import { android } from "./plugin.ts";
 import { conversations, sendSms, sims, texts } from "./sms.ts";
@@ -126,7 +126,7 @@ export default defineFacet((host) => {
 				volumes: (_args, ctx) => connected(ctx, (p) => storage(p)),
 				files: (args, ctx) => connected(ctx, (p) => entries(p, args)),
 				download: (args, ctx) => connected(ctx, (p) => download(p, args.path)),
-				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset)),
+				photos: (args, ctx) => connected(ctx, (p) => photos(p, args.offset, args.filter)),
 				preview: (args, ctx) => connected(ctx, (p) => preview(p, args.id)),
 				threads: (args, ctx) => connected(ctx, (p) => conversations(p, args.offset)),
 				texts: (args, ctx) => connected(ctx, (p) => texts(p, args.id, args.offset)),
@@ -136,6 +136,7 @@ export default defineFacet((host) => {
 				cards: (args, ctx) => connected(ctx, (p) => cards(p, args)),
 				clipboard: (args, ctx) => connected(ctx, (p) => clipboard(p, args.text)),
 				dialer: (args, ctx) => connected(ctx, (p) => dialer(p, args.number)),
+				albums: (_args, ctx) => connected(ctx, albums),
 				switchToTunnel: (_args, ctx) => check(ctx, true),
 				disconnect: (ctx) =>
 					run(async () => {

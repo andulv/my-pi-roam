@@ -107,7 +107,24 @@ export const Path = str({ min: 1, max: 4096 });
 export const Volumes = arr(obj({ path: str(), name: str(), isAvailable: bool(), driveType: str() }));
 export const Entries = arr(obj({ path: str(), name: str(), isDir: bool(), size: Long, updatedAt: str() }));
 export const maxDownload = 12 * 1024 * 1024;
+export const Albums = arr(obj({ id: str(), name: str(), itemCount: int() }));
+export const PhotoFilter = obj({
+	query: str({ max: 160 }),
+	album: str({ max: 256 }),
+	sort: union([
+		lit("TAKEN_AT_DESC"),
+		lit("UPDATED_AT_DESC"),
+		lit("UPDATED_AT_ASC"),
+		lit("NAME_ASC"),
+		lit("NAME_DESC"),
+		lit("SIZE_ASC"),
+		lit("SIZE_DESC"),
+	]),
+});
+export type PhotoFilter = Static<typeof PhotoFilter>;
 export const Photo = obj({
+	createdAt: str(),
+	bucketId: str(),
 	id: str(),
 	title: str(),
 	path: str(),
@@ -146,7 +163,7 @@ export type Book = Static<typeof Book>;
 export const Card = obj({ id: str(), title: str(), subtitle: str(), detail: str(), date: str(), numbers: arr(str()) });
 export type Card = Static<typeof Card>;
 export const Device = android.thing("device", {
-	version: 14,
+	version: 15,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },
@@ -165,7 +182,10 @@ export const Device = android.thing("device", {
 		volumes: method(obj({}), Volumes),
 		files: method(obj({ root: Path, offset: Offset, recent: bool() }), Entries),
 		download: method(obj({ path: Path }), bytes({ max: maxDownload })),
-		photos: method(obj({ offset: Offset }), obj({ items: arr(Photo), more: bool(), thumbs: arr(str()) })),
+		photos: method(
+			obj({ offset: Offset, filter: PhotoFilter }),
+			obj({ items: arr(Photo), total: int(), thumbs: arr(str()) }),
+		),
 		preview: method(obj({ id: str({ min: 1, max: 256 }) }), str()),
 		threads: method(obj({ offset: Offset }), Conversations),
 		texts: method(obj({ id: str({ max: 22 }), offset: Offset }), Texts),
@@ -175,6 +195,7 @@ export const Device = android.thing("device", {
 		cards: method(obj({ kind: Book, offset: Offset, query: str({ max: 100 }) }), arr(Card)),
 		clipboard: method(obj({ text: str({ min: 1, max: 8192 }) }), bool()),
 		dialer: method(obj({ number: str({ min: 1, max: 24 }) }), bool()),
+		albums: method(obj({}), Albums),
 		switchToTunnel: method(obj({}), Status),
 		disconnect: method(),
 	},
@@ -201,6 +222,7 @@ export const Device = android.thing("device", {
 				"cards",
 				"clipboard",
 				"dialer",
+				"albums",
 				"switchToTunnel",
 				"disconnect",
 			],

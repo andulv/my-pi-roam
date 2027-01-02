@@ -251,10 +251,11 @@ button.tile:hover,
 }
 .gallery {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
 	gap: 0.45rem;
 }
 .photo {
+	position: relative;
 	padding: 0;
 	aspect-ratio: 1;
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -313,4 +314,36 @@ button.tile:hover,
 	white-space: pre-wrap;
 	line-height: 1.5;
 	margin-top: 0.45rem;
+}
+.group {
+	margin: 8px 0;
+}
+.native .group h3 {
+	display: flex;
+	align-items: center;
+	min-height: 40px;
+	margin: 0;
+	padding-inline-start: 16px;
+	font-size: 0.9rem;
+	font-weight: 600;
+}
+.photo small {
+	position: absolute;
+	bottom: 0;
+	right: 0;
+	font-size: 12px;
+	background: rgb(0 0 0 / 45%);
+	color: white;
+	border-radius: 8px 0;
+	padding: 4px 8px;
+}
+.photoList img {
+	width: 50px;
+	height: 50px;
+	object-fit: cover;
+	border-radius: 6px;
+}
+.options {
+	max-height: min(55vh, 400px);
+	overflow: auto;
 }
