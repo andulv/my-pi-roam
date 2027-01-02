@@ -1,4 +1,4 @@
-import { AddIcon } from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, plugin, slotOf, useHost } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useRef } from "react";
 import s from "./calendar.module.css";
 import { keyOf, label, lanes, minutes, when } from "./layout.ts";
@@ -144,11 +144,23 @@ export function Agenda({ day, items, open, showDay, today }: Display) {
 	);
 }
 const hours = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`);
-export function Timetable({ day, today, days, items, showDay, open, create, now }: Display & { now: string }) {
+const timeScroll = plugin("catherder.calendar").pageSlot("time-scroll", { initial: 7 * 54 });
+export function Timetable({
+	day,
+	today,
+	days,
+	items,
+	showDay,
+	open,
+	create,
+	now,
+	scope,
+}: Display & { now: string; scope: string }) {
+	const position = slotOf(useHost(), timeScroll, scope);
 	const scroller = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
-		if (scroller.current) scroller.current.scrollTop = 7 * 54;
-	}, []);
+		if (scroller.current) scroller.current.scrollTop = position.read();
+	}, [position]);
 	useLayoutEffect(() => {
 		const box = scroller.current;
 		if (box && days.length === 7) {
@@ -163,7 +175,7 @@ export function Timetable({ day, today, days, items, showDay, open, create, now 
 	const byDay = days.map((d) => ({ d, events: items.filter((item) => inDay(item, d)) }));
 	const allDay = items.some((i) => i.fields.allDay);
 	return (
-		<div className={s.timetable} ref={scroller}>
+		<div className={s.timetable} ref={scroller} onScroll={(e) => position.set(e.currentTarget.scrollTop)}>
 			<div className={s.table} style={columns}>
 				<div className={s.timehead} style={columns}>
 					<small>{allDay ? "All day" : ""}</small>

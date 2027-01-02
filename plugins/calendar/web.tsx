@@ -6,13 +6,16 @@ import {
 	ChevronRightIcon,
 	CloseIcon,
 	KeyboardIcon,
+	plugin,
 	RefreshIcon,
 	SearchIcon,
 	SettingsIcon,
 	type ThingViewProps,
 	thingPage,
 	useAction,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import s from "./calendar.module.css";
 import { Calendar, maxFile, type Page, Planner } from "./contract.ts";
@@ -45,10 +48,19 @@ export default defineFacet((_host, self) => {
 });
 export type Props = ThingViewProps<typeof Calendar, ["revision", "name"]>;
 function CalendarView(props: Props) {
-	return <Client key={props.thing} {...props} />;
+	const scope = JSON.stringify([props.workspace, props.thing]);
+	return <Client key={scope} {...props} scope={scope} />;
 }
 type Change = (ctx: Context) => Promise<{ error: string; id: string; count: number }>;
-type Draft = { id: string; revision: string; fields: Fields; source: string; cloud: string };
+// Keep navigation in this page, not in browser storage. Resolve the occurrence from the current list.
+const calendar = plugin("catherder.calendar");
+const daySlot = calendar.pageSlot<string>("day", { initial: "" });
+const zoneSlot = calendar.pageSlot("zone", { initial: clock.Now.timeZoneId() });
+const viewSlot = calendar.pageSlot<View>("view", { initial: "Month" });
+const searchSlot = calendar.pageSlot<string | undefined>("search", { initial: undefined });
+const occurrence = calendar.pageSlot<string>("occurrence", { initial: "" });
+type Draft = { id: string; revision: string; initial: Fields; fields: Fields; saving?: boolean };
+const draftSlot = calendar.pageSlot<Draft | undefined>("draft", { initial: undefined });
 const shortcuts = [
 	["T", "Today"],
 	["← →", "Day"],
@@ -61,24 +73,31 @@ const shortcuts = [
 	["Esc", "Back"],
 	["?", "Help"],
 ];
-function Client({ held, thing }: Props) {
+function Client({ held, thing, scope }: Props & { scope: string }) {
 	const { read, edit, manage } = held.can;
-	const [zone, setZone] = useState(() => clock.Now.timeZoneId());
+	const [zone, setZone] = usePageSlot(zoneSlot, scope);
+	const shown = usePaneShown();
 	const [tick, time] = useState(() => Date.now());
 	useEffect(() => {
+		if (!shown) return;
+		time(Date.now());
 		const interval = setInterval(() => time(Date.now()), 30000);
 		return () => clearInterval(interval);
-	}, []);
+	}, [shown]);
 	const now = stamp(clock.Instant.fromEpochMilliseconds(tick).toZonedDateTimeISO(zone));
 	const today = dayOf(now);
-	const [day, pick] = useState(today);
-	const [view, switchTo] = useState<View>("Month");
-	const [query, search] = useState("");
-	const [searching, find] = useState(false);
+	const [selectedDay, pick] = usePageSlot(daySlot, scope);
+	const day = selectedDay || today;
+	const [view, switchTo] = usePageSlot(viewSlot, scope);
+	const [term, search] = usePageSlot(searchSlot, scope);
+	const searching = term !== undefined;
+	const query = term ?? "";
 	const [result, show] = useState<{ page: Page; key: string }>();
 	const page = result?.page;
-	const [item, select] = useState<Item>();
-	const [draft, write] = useState<Draft>();
+	const account = `${scope}:${page?.source}`;
+	const [selected, select] = usePageSlot(occurrence, account);
+	const [copy, write] = usePageSlot(draftSlot, account);
+	const draft = edit ? copy : undefined;
 	const [settings, configure] = useState(false);
 	const [help, toggle] = useState(false);
 	const [error, fail] = useState("");
@@ -88,12 +107,15 @@ function Client({ held, thing }: Props) {
 	const shell = useRef<HTMLElement>(null);
 	const searchField = useRef<HTMLInputElement>(null);
 	const { overlap } = useAction(held);
-	const { run, pending } = useAction(held);
+	const { run, pending: working } = useAction(held);
+	const pending = working || !!draft?.saving;
 	const revision = held.data.revision;
 	const [retry, reload] = useState(0);
 	const [loadError, unavailable] = useState("");
 	const { from, to } = searching ? yearAround(day) : rangeOf(day, view);
 	const key = JSON.stringify([from, to, zone, query]);
+	const events = result?.key === key ? result.page.events : [];
+	const item = selected ? events.find((event) => keyOf(event) === selected) : undefined;
 	const days = useMemo(
 		() => (searching ? [] : Array.from({ length: date(from).until(to).days }, (_, i) => add(from, i))),
 		[searching, from, to],
@@ -118,8 +140,15 @@ function Client({ held, thing }: Props) {
 		};
 	}, [read, from, to, zone, query, revision, retry, overlap, key]);
 	useEffect(() => {
-		if (searching && !item && !draft) searchField.current?.focus();
-	}, [searching, item, draft]);
+		if (
+			searching &&
+			!item &&
+			!draft &&
+			shown &&
+			(document.activeElement === document.body || shell.current?.contains(document.activeElement))
+		)
+			searchField.current?.focus();
+	}, [searching, item, draft, shown]);
 	useEffect(() => {
 		if (
 			page &&
@@ -149,15 +178,19 @@ function Client({ held, thing }: Props) {
 			</div>
 		);
 	const { source, provider } = page;
-	const events = result.key === key ? page.events : [];
 	const cloud = provider === "google" ? "Google Calendar" : provider === "outlook" ? "Outlook" : "";
 	const blocked = pending || !!draft || !!file;
 	const outside = !!cloud && (from < page.from || to > page.to);
 	const change = async (call: Change, done?: (id: string, count: number) => void) => {
 		fail("");
 		note("");
-		const r = await run(call);
+		const r = await run((ctx) => {
+			// A remount gets a fresh useAction, but must not submit this draft twice.
+			if (draft) write({ ...draft, saving: true });
+			return call(ctx);
+		});
 		if (r.kind === "busy") return;
+		if (draft && (r.kind === "failed" || r.value.error)) write(draft);
 		if (r.kind === "failed") return fail(r.error);
 		if (r.value.error) return fail(r.value.error);
 		done?.(r.value.id, r.value.count);
@@ -167,12 +200,8 @@ function Client({ held, thing }: Props) {
 		note("");
 		toggle(false);
 	}
-	function stopSearch() {
-		search("");
-		find(false);
-	}
 	function close() {
-		select(undefined);
+		select("");
 		configure(false);
 		stage(undefined);
 		clear();
@@ -184,7 +213,7 @@ function Client({ held, thing }: Props) {
 		pick(next);
 	}
 	function viewAs(v: View) {
-		stopSearch();
+		search(undefined);
 		switchTo(v);
 		clear();
 	}
@@ -196,22 +225,17 @@ function Client({ held, thing }: Props) {
 		clear();
 		const hour = d === today ? Number(now.slice(11, 13)) + 1 : 9;
 		if (!at && hour >= 23) at = "09:00";
-		write({
-			fields: blank(d, zone, at ?? `${String(hour).padStart(2, "0")}:00`),
-			id: "",
-			revision: "",
-			source,
-			cloud,
-		});
+		const fields = blank(d, zone, at ?? `${String(hour).padStart(2, "0")}:00`);
+		write({ fields, initial: fields, id: "", revision: "" });
 	}
 	function open(event: Item) {
 		clear();
-		select(event);
+		select(keyOf(event));
 	}
 	function startEdit() {
 		if (!edit || !item || item.readonlyReason || blocked) return;
 		clear();
-		write({ source, cloud, id: item.id, revision: item.revision, fields: item.fields });
+		write({ id: item.id, revision: item.revision, initial: item.fields, fields: item.fields });
 	}
 	async function download(id: string) {
 		const result = await overlap((ctx) => read!.exportEvents({ id }, ctx));
@@ -231,7 +255,7 @@ function Client({ held, thing }: Props) {
 			if (help) toggle(false);
 			else if (file) stage(undefined);
 			else if (item || settings) close();
-			else if (searching) stopSearch();
+			else if (searching) search(undefined);
 			else return;
 		} else if (
 			e.target instanceof HTMLSelectElement ||
@@ -256,7 +280,7 @@ function Client({ held, thing }: Props) {
 			if (k === "e") startEdit();
 			else return;
 		} else if (k === "/") {
-			find(true);
+			if (!searching) search("");
 			searchField.current?.select();
 		} else if (k === "?") toggle(!help);
 		else if (k === "n") create(day);
@@ -379,7 +403,7 @@ function Client({ held, thing }: Props) {
 							aria-pressed={searching}
 							title="Search (/)"
 							aria-label="Search appointments"
-							onClick={() => (searching ? stopSearch() : find(true))}
+							onClick={() => search(searching ? undefined : "")}
 						>
 							<SearchIcon />
 						</button>
@@ -456,7 +480,7 @@ function Client({ held, thing }: Props) {
 								value={query}
 								onChange={(e) => search(e.target.value)}
 							/>
-							<button type="button" aria-label="Close search" onClick={stopSearch}>
+							<button type="button" aria-label="Close search" onClick={() => search(undefined)}>
 								<CloseIcon />
 							</button>
 						</div>
@@ -537,21 +561,23 @@ function Client({ held, thing }: Props) {
 				/>
 			) : draft && edit ? (
 				<Editor
-					initial={draft.fields}
+					initial={draft.initial}
+					fields={draft.fields}
+					set={(fields) => write({ ...draft, fields })}
 					editing={!!draft.id}
 					close={() => {
 						clear();
 						write(undefined);
 					}}
 					busy={pending}
-					cloud={draft.cloud}
+					cloud={cloud}
 					save={(fields) =>
 						change(
-							(ctx) => edit.save({ source: draft.source, id: draft.id, revision: draft.revision, fields }, ctx),
+							(ctx) => edit.save({ source, id: draft.id, revision: draft.revision, fields }, ctx),
 							() => {
 								write(undefined);
 								close();
-								stopSearch();
+								search(undefined);
 								go(
 									fields.allDay
 										? fields.start
@@ -563,7 +589,7 @@ function Client({ held, thing }: Props) {
 				/>
 			) : item ? (
 				<Detail
-					key={keyOf(item)}
+					key={`${keyOf(item)}:${item.revision}`}
 					{...{ item, zone, close, cloud }}
 					download={() => download(item.id)}
 					busy={pending}
@@ -579,7 +605,7 @@ function Client({ held, thing }: Props) {
 			) : view === "Month" ? (
 				<Month {...display} />
 			) : (
-				<Timetable {...display} now={now} key={view} />
+				<Timetable {...display} now={now} key={view} scope={scope} />
 			)}
 			{showPlanner && !page.total && !cloud && (
 				<footer className={s.footer}>

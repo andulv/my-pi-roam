@@ -15,6 +15,8 @@ In a trusted workspace where you're an admin, choose **Settings → + New → Ca
 
 Each calendar has its own database. A personal calendar and a team calendar can have completely different access settings.
 
+Reopen a calendar in the same browser page to resume the date, view, time zone, search, open occurrence and unsaved edits. The page keeps these in memory, not browser storage. Save before reloading or closing the browser tab. An appointment draft stays with its original account and revision.
+
 - **Month:** select a date to see its appointments, or open an appointment directly. The selected day's list moves below the calendar on small screens. On phones, dots indicate days with events. Click the selected date's heading to open Day.
 - **Week / Day:** click an empty hour to create an appointment. Overlapping appointments appear side by side; all-day events stay at the top. Scroll horizontally on a phone in Week.
 - **Agenda** lists the next 31 days from the selected day. **Search** covers 12 months around the selected month. Use previous/next to move the search by a year. Spaces separate terms; search ignores case and combining accents and includes titles, notes, locations and available guests. Large results are capped at 1,500 occurrences or about two million stored characters per view; a notice tells you when to narrow the window.

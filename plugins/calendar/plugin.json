@@ -4,5 +4,5 @@
 	"version": "0.2.0",
 	"title": "Calendar",
 	"description": "Independent local calendars and appointments with optional Google Calendar or Outlook connections.",
-	"requires": ["pi.auth", "pi.secrets"]
+	"requires": ["pi.auth", "pi.layout", "pi.secrets"]
 }

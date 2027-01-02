@@ -153,6 +153,8 @@ function moved(f: Fields, start: string) {
 }
 export function Editor({
 	initial,
+	fields: f,
+	set,
 	editing,
 	cloud,
 	save,
@@ -160,13 +162,14 @@ export function Editor({
 	busy,
 }: {
 	initial: Fields;
+	fields: Fields;
+	set: (fields: Fields) => void;
 	editing: boolean;
 	cloud: string;
 	save: (f: Fields) => void;
 	close: () => void;
 	busy: boolean;
 }) {
-	const [f, set] = useState(initial);
 	const [problem, fail] = useState("");
 	const [confirm, ask] = useState(false);
 	const title = useRef<HTMLInputElement>(null);
