@@ -1,7 +1,9 @@
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { DraftIcon, FolderIcon, ImageIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import s from "./cloud.module.css";
 import type { Request } from "./contract.ts";
+import { Save } from "./save.tsx";
 import { type Extra, Services } from "./services.tsx";
 import { Viewer } from "./viewer.tsx";
 export type Item = {
@@ -227,16 +229,19 @@ function Albums({
 type Listing = { rows: Item[]; more?: string; total?: number };
 const blank = { rows: empty };
 export function Library({
+	workspace,
 	ask,
 	disconnect,
 	expired,
 	extra,
 }: {
+	workspace: WorkspaceId;
 	extra?: Extra | undefined;
 	ask: Ask;
 	disconnect: () => void;
 	expired: () => void;
 }) {
+	const [saving, save] = useState<Item[]>();
 	const onExpired = useRef(expired);
 	onExpired.current = expired;
 	const [photos, tab] = useState(true),
@@ -683,6 +688,9 @@ export function Library({
 							>
 								Download{chosen.length > 1 ? " ZIP" : ""}
 							</button>
+							<button type="button" disabled={!chosen.length} onClick={() => save(chosen)}>
+								Save to project…
+							</button>
 						</div>
 					)}
 					<div className={s.stats}>
@@ -748,8 +756,21 @@ export function Library({
 					</div>
 				</div>
 			</div>
+			{saving && (
+				<Save
+					workspace={workspace}
+					items={saving}
+					ask={ask}
+					close={() => save(undefined)}
+					opened={() => {
+						save(undefined);
+						open(undefined);
+					}}
+				/>
+			)}
 			{view && (
 				<Viewer
+					save={save}
 					item={view}
 					rows={visible.filter((i) => !i.folder)}
 					partial={!!more}

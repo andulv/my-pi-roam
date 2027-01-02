@@ -4,6 +4,7 @@ import { type Ask, bytes, type Item, kind, type Thumbs } from "./library.tsx";
 
 type Props = {
 	item: Item;
+	save: (items: Item[]) => void;
 	rows: Item[];
 	partial: boolean;
 	open: (i?: Item) => void;
@@ -11,7 +12,7 @@ type Props = {
 	download: (items: Item[], variant?: string) => Promise<void>;
 	thumbs: Thumbs;
 };
-export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Props) {
+export function Viewer({ save, item, rows, partial, open, ask, download, thumbs }: Props) {
 	const [details, info] = useState(false);
 	const index = rows.indexOf(item);
 	const dialog = useRef<HTMLDialogElement>(null);
@@ -46,6 +47,9 @@ export function Viewer({ item, rows, partial, open, ask, download, thumbs }: Pro
 				<span className={s.space} />
 				<button type="button" aria-pressed={details} onClick={() => info(!details)}>
 					Info
+				</button>
+				<button type="button" onClick={() => save([item])}>
+					Save to project…
 				</button>
 				<button type="button" onClick={() => download([item])}>
 					Download

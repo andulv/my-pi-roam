@@ -21,10 +21,10 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 type Props = ThingViewProps<typeof Account, ["ready"]>;
-function Page({ held, thing }: Props) {
-	return <Client key={thing} held={held} />;
+function Page({ held, thing, workspace }: Props) {
+	return <Client workspace={workspace} key={thing} held={held} />;
 }
-function Client({ held }: Pick<Props, "held">) {
+function Client({ held, workspace }: Pick<Props, "held" | "workspace">) {
 	const access = held.can.access;
 	const services = held.can.services;
 	const { overlap } = useAction(held);
@@ -64,6 +64,7 @@ function Client({ held }: Pick<Props, "held">) {
 	if (state === "ready")
 		return (
 			<Library
+				workspace={workspace}
 				extra={
 					services
 						? async (q) => {
