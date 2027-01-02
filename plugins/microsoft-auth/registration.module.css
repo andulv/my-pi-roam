@@ -1,0 +1,6 @@
+.code {
+	font-family: var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+	-webkit-user-select: all;
+	user-select: all;
+}

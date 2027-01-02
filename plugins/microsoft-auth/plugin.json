@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "catherder.microsoft-auth",
+	"version": "0.1.0",
+	"title": "Microsoft App Registrations",
+	"description": "Named Microsoft Entra Web clients for Mail, Calendar and Contacts.",
+	"requires": ["pi.auth", "pi.secrets"]
+}
