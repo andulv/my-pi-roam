@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 from pyicloud.exceptions import PyiCloudFailedLoginException
+from pyicloud.services.calendar import CalendarService
 from pyicloud.services.notes.models.dto import NoteSummary
 from pyicloud.services.reminders.exceptions import RemindersZoneNotFoundError
 
@@ -69,6 +70,29 @@ with tempfile.TemporaryDirectory() as folder:
         family=[],
     )
     assert c.request({"op": "storage"})["used"] == 60
+
+    # Exercise pyicloud's date range and actual Apple array conversion without the network.
+    def events(url, params):
+        assert (params["startDate"], params["endDate"]) == ("2028-02-01", "2028-02-29")
+        event = {
+            "title": "Leap day",
+            "pGuid": "test",
+            "tz": "Europe/Oslo",
+            "startDate": [20280229, 2028, 2, 29, 8, 15, 495],
+            "endDate": [20280229, 2028, 2, 29, 9, 30, 870],
+        }
+        return NS(json=lambda: {"Event": [event]})
+
+    session = NS(get=events, service=NS(data={"dsInfo": {"dsid": "mock"}}))
+    mock.calendar = CalendarService("https://example.invalid", session, {})
+    agenda = c.request({"op": "calendar", "key": "2028-02"})
+    assert agenda["entries"] == [
+        {
+            "day": "2028-02-29",
+            "name": "Leap day",
+            "detail": "08:15 – 09:30 · Europe/Oslo",
+        }
+    ]
 
     summary = NoteSummary(
         id="private",

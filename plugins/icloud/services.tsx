@@ -1,5 +1,5 @@
 import { RefreshIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import s from "./cloud.module.css";
 import type { ExtraRequest } from "./contract.ts";
 import { bytes, type Item } from "./library.tsx";
@@ -83,9 +83,8 @@ export function Session({ disconnect }: { disconnect: () => void }) {
 		</div>
 	);
 }
-type Entry = { file?: string; name: string; detail?: string; size?: number; body?: string; key?: string };
+type Entry = { day?: string; file?: string; name: string; detail?: string; size?: number; body?: string; key?: string };
 type Answer = {
-	month?: string;
 	text?: string;
 	entries?: Entry[];
 	used?: number;
@@ -133,20 +132,31 @@ function Rows({ result, download }: { result: Answer | undefined; download?: Pro
 			)}
 			{result.notice && <p>{result.notice}</p>}
 			{result.text && <pre dir="auto">{result.text}</pre>}
-			{result.entries?.map(({ name, detail, size, body, file }, index) => (
-				<article key={file || `${name}-${index}`}>
-					<span>
-						{name}
-						{detail && <small>{detail}</small>}
-					</span>
-					{size != null && <b>{bytes(size)}</b>}
-					{body && <pre>{body}</pre>}
-					{file && download && (
-						<button type="button" onClick={() => void download([{ name, key: file }])}>
-							Download attachment
-						</button>
+			{result.entries?.map(({ name, detail, size, body, file, day }, index) => (
+				<Fragment key={file || `${name}-${index}`}>
+					{day && day !== result.entries?.[index - 1]?.day && (
+						<h3>
+							{new Date(`${day}T12:00`).toLocaleDateString(undefined, {
+								weekday: "long",
+								month: "long",
+								day: "numeric",
+							})}
+						</h3>
 					)}
-				</article>
+					<article>
+						<span>
+							{name}
+							{detail && <small>{detail}</small>}
+						</span>
+						{size != null && <b>{bytes(size)}</b>}
+						{body && <pre>{body}</pre>}
+						{file && download && (
+							<button type="button" onClick={() => void download([{ name, key: file }])}>
+								Download attachment
+							</button>
+						)}
+					</article>
+				</Fragment>
 			))}
 			{!result.entries?.length && !result.text && result.capacity == null && <p>No items to show.</p>}
 		</>
@@ -282,28 +292,66 @@ export function Services({ page, ask, download }: Props & { page: Extract<Page, 
 		return <Lists notes={page === "notes"} ask={ask} download={download} />;
 	return <Overview ask={ask} page={page} />;
 }
+function monthOf(d: Date) {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
 function Overview({ page, ask }: { page: Extract<Page, Op>; ask: Extra }) {
-	const [month, select] = useState("");
-	const read = useRead(ask, page, page === "calendar" ? month : undefined);
+	const calendar = page === "calendar";
+	const [month, select] = useState(() => monthOf(new Date()));
+	const read = useRead(ask, page, calendar ? month : undefined);
 	const { result } = read;
+	function move(offset: number) {
+		const d = new Date(`${month}-01T12:00`);
+		d.setMonth(d.getMonth() + offset);
+		select(monthOf(d));
+	}
 	return (
 		<div className={s.main}>
 			<nav>
-				<strong>{titles[page]}</strong>
-				{result?.month && (
-					<input
-						aria-label="Calendar month"
-						type="month"
-						value={result.month}
-						onChange={(e) => select(e.target.value)}
-					/>
+				{calendar ? (
+					<>
+						<button type="button" aria-label="Previous month" onClick={() => move(-1)}>
+							‹
+						</button>
+						<input
+							aria-label="Calendar month"
+							type="month"
+							value={month}
+							onChange={(e) => {
+								if (/^\d{4}-(0[1-9]|1[012])$/.test(e.target.value)) select(e.target.value);
+							}}
+						/>
+						<button type="button" aria-label="Next month" onClick={() => move(1)}>
+							›
+						</button>
+						<button type="button" onClick={() => select(monthOf(new Date()))}>
+							This month
+						</button>
+					</>
+				) : (
+					<strong>{titles[page]}</strong>
 				)}
 				<span className={s.space} />
 				{(result?.error || !["devices", "family"].includes(page)) && <Refresh {...read} />}
 			</nav>
 			<div className={s.scroll} key={month}>
 				<section className={s.content}>
-					<Rows result={result} />
+					{calendar && result?.entries?.length === 0 ? (
+						<>
+							<h2>
+								No events in{" "}
+								{new Date(`${month}-01T12:00`).toLocaleDateString(undefined, {
+									month: "long",
+									year: "numeric",
+								})}
+							</h2>
+							<p>
+								iCloud returned no events. Try another month or check that your calendars are stored in iCloud.
+							</p>
+						</>
+					) : (
+						<Rows result={result} />
+					)}
 				</section>
 			</div>
 		</div>

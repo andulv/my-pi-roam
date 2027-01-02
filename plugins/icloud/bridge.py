@@ -438,34 +438,35 @@ class Cloud:
         return {"entries": entries}
 
     def calendar(self, key):
+        # A single bound asks pyicloud for the whole month, inclusive of its last day.
         start = (
             datetime.fromisoformat(key + "-01T00:00:00+00:00")
             if key
-            else datetime.now(UTC).replace(
-                day=1, hour=0, minute=0, second=0, microsecond=0
-            )
+            else datetime.now(UTC)
         )
-        end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-        events = self.api.calendar.get_events(start, end, as_objs=True)
+        events = self.api.calendar.get_events(from_dt=start, as_objs=True)
         entries = []
         for event in sorted(events, key=lambda e: str(e.start_date)):
-            time = (
-                str(event.start_date)[:10] + " · All day"
+            first, last = str(event.start_date)[:16], str(event.end_date)[:16]
+            when = (
+                "All day"
                 if event.all_day
-                else str(event.start_date)[:16] + " – " + str(event.end_date)[:16]
+                else first[11:]
+                + " – "
+                + (last[11:] if first[:10] == last[:10] else last)
             )
             entries.append(
                 {
+                    "day": first[:10],
                     "name": event.title or "Untitled event",
                     "detail": " · ".join(
-                        filter(None, [time, event.tz, event.location])
+                        filter(None, [when, event.tz, event.location])
                     ),
                 }
             )
         return {
             "entries": entries,
-            "notice": f"{len(entries)} events · ordered locally by start time",
-            "month": start.strftime("%Y-%m"),
+            "notice": "Ordered locally by start time" if entries else None,
         }
 
     def storage(self, q):
