@@ -38,9 +38,11 @@ export const messages = android.messages({
 		offlineLabel: "offline",
 		chiselMissing: "Chisel is not installed. Use LAN or ask a Pi administrator to install Chisel.",
 		chiselUnavailable: "Chisel is disabled or unavailable. Check the plugin in Pi settings.",
-		noForwards: "No Chisel connections available. Configure Chisel in Global → Settings → Things.",
-		forwardMissing: "The selected Chisel connection no longer exists. Choose another in Device settings.",
-		forwardOffline: "The selected Chisel connection is offline. Check Global → Settings → Things → Chisel.",
+		noForwards:
+			"No Chisel connections available here. Create and pair a Chisel connection in Global or this project.",
+		forwardMissing:
+			"The selected Chisel connection was removed or is not available to you here. Choose another in Device settings.",
+		forwardOffline: "The selected Chisel connection is offline. Check its settings.",
 		noRoute: "Choose a connection in Device settings to use the saved phone credentials.",
 		lanOnly: "The LAN address must resolve to a private IPv4 address on Pi.",
 		pin: "Phone certificate · SHA-256",
@@ -177,11 +179,11 @@ export type Card = Static<typeof Card>;
 const Address = str({ min: 1, max: 300 });
 export const Choices = obj({
 	provider: union([lit("missing"), lit("unavailable"), lit("ready")]),
-	items: arr(obj({ name: str(), online: bool() })),
+	items: arr(obj({ id: str(), name: str(), port: int(), online: bool() })),
 });
 export type Choices = Static<typeof Choices>;
 export const Device = android.thing("device", {
-	version: 16,
+	version: 17,
 	make: { atLeast: admin, for: "people" },
 	input: obj({}),
 	state: { connection: Summary },

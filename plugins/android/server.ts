@@ -1,5 +1,6 @@
 import {
 	type Ctx,
+	callerKeyOf,
 	contribute,
 	defineFacet,
 	invalid,
@@ -76,15 +77,15 @@ export default defineFacet((host) => {
 	}
 	thingServer(host, Device, {
 		values: [saved],
-		implement: ({ thing, self }) => {
+		implement: ({ thing, self, workspace, caller }) => {
 			const connection = saved.at(self, thing);
 			const vault = self.get(Secrets, {});
-			const routes = transport(self);
+			const routes = transport(self, { workspace, callerKey: callerKeyOf(caller) });
 			function connected<T>(ctx: Ctx<PiRoamPrincipal>, fn: (p: Phone) => Promise<T>, changeTo?: string) {
 				return run(async () => {
 					const c = connection.value.value;
 					if (!c) throw new PhoneError("missing");
-					const target = await routes.target(changeTo ?? c.host);
+					const target = await routes.target(changeTo ?? c.host, ctx);
 					const result = await withSecret(
 						vault,
 						{ thing, token: c.handle },
@@ -100,7 +101,7 @@ export default defineFacet((host) => {
 				});
 			}
 			return {
-				tunnels: async () => routes.list(),
+				tunnels: (_args, ctx) => routes.list(ctx),
 				browser: () =>
 					run(async () => {
 						const { host, port } = await local(connection.value.value?.host ?? "");
@@ -110,7 +111,7 @@ export default defineFacet((host) => {
 				save: ({ host, pin, clientId, token }, ctx) =>
 					run(async () => {
 						const login = { clientId, token };
-						const status = await probe(phone(await routes.target(host), pin, login));
+						const status = await probe(phone(await routes.target(host, ctx), pin, login));
 						const value = new TextEncoder().encode(JSON.stringify(login));
 						try {
 							const handle = await vault.put({ thing, value }, ctx);

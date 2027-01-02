@@ -55,34 +55,40 @@ test("LAN inputs, HTTPS origins and private DNS answers only", async (t) => {
 	for (ip of ["127.0.0.1", "169.254.169.254", "8.8.8.8"])
 		await assert.rejects(local("https://phone:8644/"), /lanOnly/);
 });
-test("optional Chisel, no fallback for a removed name and fresh resolution on every use", async () => {
+test("Chisel is optional, follows a rename and never substitutes a same-named Thing", async () => {
 	let installed = false,
 		enabled = false,
 		port = 17532,
 		online = false;
+	const by = { workspace: "project", callerKey: "viewer" } as Parameters<typeof transport>[1];
+	const ctx = {} as Parameters<ReturnType<typeof transport>["list"]>[0];
+	let name = "desk";
 	const provider = {
-		list: () => [{ name: "desk", online }],
-		resolve: (name: string) => (name === "desk" ? { port, online } : undefined),
+		list: async (access: unknown, _ctx: unknown, only?: string) => {
+			assert.deepEqual(access, by);
+			return !only || only === "one" ? [{ id: "one", name, online, port }] : [];
+		},
 	};
 	const runtime = {
 		plugins: { rows: () => ({ byName: () => (installed ? { plugin: "source" } : undefined) }) },
 		host: { usableRegistry: () => (enabled ? { value: new Map([["source", provider]]) } : undefined) },
 	};
-	const routes = transport({ registry: () => ({ value: runtime }) } as unknown as Parameters<typeof transport>[0]);
-	assert.deepEqual(await routes.target("https://192.168.3.5:8443/"), { host: "192.168.3.5", port: 8443 });
-	assert.equal(routes.list().provider, "missing");
-	await assert.rejects(routes.target("chisel:desk"), /chiselMissing/);
+	const routes = transport({ registry: () => ({ value: runtime }) } as unknown as Parameters<typeof transport>[0], by);
+	assert.deepEqual(await routes.target("https://192.168.3.5:8443/", ctx), { host: "192.168.3.5", port: 8443 });
+	assert.equal((await routes.list(ctx)).provider, "missing");
+	await assert.rejects(routes.target("chisel:one", ctx), /chiselMissing/);
 	installed = true;
-	assert.equal(routes.list().provider, "unavailable");
-	await assert.rejects(routes.target("chisel:desk"), /chiselUnavailable/);
+	assert.equal((await routes.list(ctx)).provider, "unavailable");
+	await assert.rejects(routes.target("chisel:one", ctx), /chiselUnavailable/);
 	enabled = true;
-	assert.deepEqual(routes.list().items, [{ name: "desk", online: false }]);
-	await assert.rejects(routes.target("chisel:desk"), /forwardOffline/);
+	assert.deepEqual((await routes.list(ctx)).items, [{ id: "one", name: "desk", online: false, port }]);
+	await assert.rejects(routes.target("chisel:one", ctx), /forwardOffline/);
 	online = true;
-	await assert.rejects(routes.target("chisel:other"), /forwardMissing/);
-	assert.deepEqual(await routes.target("chisel:desk"), { host: "127.0.0.1", port });
+	await assert.rejects(routes.target("chisel:desk", ctx), /forwardMissing/);
+	assert.deepEqual(await routes.target("chisel:one", ctx), { host: "127.0.0.1", port });
+	name = "renamed";
 	port++;
-	assert.equal((await routes.target("chisel:desk")).port, port);
+	assert.equal((await routes.target("chisel:one", ctx)).port, port);
 });
 test("copied examples cannot select a destination or query", () => {
 	const curl = `curl -X POST "https://not-a-phone/graphql" -H "c-id: fixture-id" -H "Authorization: Bearer ${login.token}" --data '{"query":"mutation { logout }"}'`;

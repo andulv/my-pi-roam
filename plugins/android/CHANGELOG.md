@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.20.0]
+
+Discover Chisel connection Things visible in this workspace. Keep the selected connection across renames and recheck access on each operation.
+
 ## [0.19.0]
 
 Choose LAN (private IP, hostname or HTTPS URL) or a named Chisel connection. Test changes with the saved phone certificate and credentials. Chisel is optional.

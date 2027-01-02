@@ -126,13 +126,13 @@ function DevicePage({ held }: Pick<Props, "held">) {
 	);
 }
 
-function problem(choices: Choices | undefined, name: string) {
+function problem(choices: Choices | undefined, connection: string) {
 	if (!choices) return;
 	if (choices.provider === "missing") return "chiselMissing";
 	if (choices.provider === "unavailable") return "chiselUnavailable";
 	if (!choices.items.length) return "noForwards";
-	if (!name) return;
-	const selected = choices.items.find((r) => r.name === name);
+	if (!connection) return;
+	const selected = choices.items.find((r) => r.id === connection);
 	if (!selected) return "forwardMissing";
 	if (!selected.online) return "forwardOffline";
 }
@@ -143,7 +143,8 @@ function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly
 	const manage = readOnly ? undefined : held.can.manage;
 	const [mode, choose] = useState(current?.host.startsWith("chisel:") ? "chisel" : "lan");
 	const [address, setAddress] = useState(current?.host.startsWith("https://") ? current.host : "");
-	const [name, pick] = useState(current?.host.startsWith("chisel:") ? current.host.slice("chisel:".length) : "");
+	const savedId = current?.host.startsWith("chisel:") ? current.host.slice("chisel:".length) : "";
+	const [connection, pick] = useState(savedId);
 	const [choices, setChoices] = useState<Choices>();
 	const { overlap, pending, error } = useAction(held);
 	const refresh = useCallback(() => {
@@ -151,8 +152,9 @@ function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly
 		void overlap((ctx) => manage.tunnels({}, ctx)).then((r) => setChoices(r.kind === "done" ? r.value : undefined));
 	}, [manage, mode, overlap]);
 	useEffect(() => refresh(), [refresh]);
-	const selected = choices?.items.find((r) => r.name === name);
-	const warning = problem(choices, name);
+	const selected = choices?.items.find((r) => r.id === connection);
+	const warning = problem(choices, connection);
+	const linked = savedId ? (choices?.items.find((r) => r.id === savedId)?.name ?? t("chisel")) : current?.host;
 	const [pin, certificate] = useState(current?.pin ?? "");
 	const [id, client] = useState("");
 	const [token, secret] = useState("");
@@ -161,7 +163,7 @@ function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly
 	const reuse = current && !id && !token && fingerprint(pin) === current.pin;
 	const target = lan(address);
 	const host =
-		mode === "lan" ? target && origin(target) : !pending && selected?.online ? `chisel:${selected.name}` : undefined;
+		mode === "lan" ? target && origin(target) : !pending && selected?.online ? `chisel:${selected.id}` : undefined;
 	const ready = host && fingerprint(pin) && (reuse ? host !== current.host : login);
 	const save = async () => {
 		if (!manage || !ready || !host) return;
@@ -176,7 +178,7 @@ function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly
 	};
 	return (
 		<Stack align="stretch" gap="small">
-			<RowNote>{current ? t("linked", current.host) : t("empty")}</RowNote>
+			<RowNote>{linked ? t("linked", linked) : t("empty")}</RowNote>
 			{manage && (
 				<>
 					<SegmentedControl.Root
@@ -211,13 +213,16 @@ function Connection({ held, readOnly, onSaved }: { held: Props["held"]; readOnly
 									{t("forward")}
 									<select
 										disabled={pending || action.pending || !choices?.items.length}
-										value={selected?.name ?? ""}
+										value={selected?.id ?? ""}
 										onChange={(e) => pick(e.target.value)}
 									>
 										<option value="">{t("chooseForward")}</option>
 										{choices?.items.map((item) => (
-											<option key={item.name} value={item.name}>
+											<option key={item.id} value={item.id}>
 												{item.name}
+												{choices.items.some((row) => row.id !== item.id && row.name === item.name)
+													? ` · :${item.port}`
+													: ""}
 												{item.online ? "" : ` · ${t("offlineLabel")}`}
 											</option>
 										))}
