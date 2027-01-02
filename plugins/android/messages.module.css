@@ -362,6 +362,16 @@
 	border-radius: 14px 14px 4px;
 	background: color-mix(in srgb, var(--ink) 13%, transparent);
 }
+.exchange time {
+	display: block;
+	margin-top: 3px;
+	color: var(--muted);
+	font-size: 12px;
+	white-space: normal;
+}
+.sent time {
+	text-align: end;
+}
 .exchange b {
 	font-size: 12px;
 	font-weight: 600;

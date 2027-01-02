@@ -4,7 +4,7 @@ import { Search } from "@earendil-works/elanor-react";
 import { ErrorLine, PersonIcon, RowNote } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./android.module.css";
-import { Pager } from "./browse.tsx";
+import { Pager, Time } from "./browse.tsx";
 import { useLoad } from "./client.ts";
 import { phoneNumber } from "./connection.ts";
 import { chatPageSize, type Thread } from "./contract.ts";
@@ -65,8 +65,7 @@ function Cards({
 		return (data ?? [])
 			.filter((item) => chats.some((t) => t.id === item.threadId))
 			.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt))
-			.slice(0, 3)
-			.reverse();
+			.slice(0, 3);
 	}
 	const query = filter.trim().toLowerCase();
 	const shown = groups.filter((g) =>
@@ -135,7 +134,7 @@ function Cards({
 										{detail && <span className={`${m.meta} ${s.snippet}`}>{detail}</span>}
 									</span>
 									<Count value={count} />
-									<Stamp date={new Date(t.lastMessageAt)} />
+									{active && <Stamp date={new Date(t.lastMessageAt)} />}
 								</span>
 								{last.length > 0 && (
 									<span className={m.exchange}>
@@ -152,6 +151,7 @@ function Cards({
 												<span key={item.id} className={incoming ? m.received : m.sent}>
 													{who && <b>{who} · </b>}
 													<span dir="auto">{item.body || (item.isMms ? "MMS attachment" : "—")}</span>
+													<Time value={item.sentAt} />
 												</span>
 											);
 										})}

@@ -1,5 +1,9 @@
 # Android changelog
 
+## [0.26.1]
+
+Show messages newest first in each conversation card, with the local date and time on every message. Keep the last activity timestamp in the compact sidebar.
+
 ## [0.26.0]
 
 List conversations by participant with a message count and the latest three messages in chat bubbles. Open a card to see the rest. Match saved contacts when available and keep each reply tied to its actual number.
