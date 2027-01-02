@@ -45,7 +45,15 @@ const money = (currency: string): Intl.NumberFormatOptions => ({
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
 
 /** A provider's card at `now`, holding its quota while it shows. */
-export function QuotaCard({ now, provider }: { readonly now: number; readonly provider: ProviderRow }) {
+export function QuotaCard({
+	inUse = false,
+	now,
+	provider,
+}: {
+	readonly inUse?: boolean;
+	readonly now: number;
+	readonly provider: ProviderRow;
+}) {
 	const links = useLinks();
 	const t = useSay();
 	const hold = useProviderQuota(provider.thing);
@@ -56,6 +64,11 @@ export function QuotaCard({ now, provider }: { readonly now: number; readonly pr
 			<div className={styles.head}>
 				<ProviderMark kind={provider.kind} name={provider.name} />
 				<span className={styles.title}>{provider.name}</span>
+				{inUse ? (
+					<Chip.Root density="compact" variant="soft">
+						<Chip.Label>{t("inUseShort")}</Chip.Label>
+					</Chip.Root>
+				) : null}
 				{plan === null ? null : (
 					<Chip.Root density="compact" title={t("planDetail", plan.id, plan.detail)} variant="soft">
 						<Chip.Label>{planWords(plan.id)}</Chip.Label>

@@ -1,6 +1,6 @@
-/* Quotas: a provider's card (its windows as rows with a meter, its credits, resets and spend as fact lines), the
- * compact line a rail row and the composer's footer show, and the rail group. Elanor's tokens only: no fixed colour or
- * size. The meter is Elanor's (`Meter`), its indicator coloured by the window's pace. */
+/* Provider Quotas: a provider's card (its windows as rows with a meter, its credits, resets and spend as fact lines), one
+ * under another in the pane. Elanor's tokens only: no fixed colour or size. The meter is Elanor's (`Meter`), its
+ * indicator coloured by the window's pace. */
 
 .card {
 	display: flex;
@@ -166,114 +166,27 @@
 	font: var(--semantic-typography-ui-label);
 }
 
-/* A compact line: a provider's binding window as "5h 1% · 7d 1%" with a tiny meter. */
-.line {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-
-.lineMeter {
-	flex: none;
-	display: inline-flex;
-}
-
-.lineTrack {
-	display: block;
-	inline-size: var(--semantic-dimension-size-x-large);
-	block-size: var(--semantic-dimension-border-width-default);
-}
-
-.lineTrack > span {
-	display: block;
-	block-size: 100%;
-}
-
-.lineCaution {
-	color: var(--semantic-color-text-warning);
-}
-
-.lineHigh {
-	color: var(--semantic-color-text-negative);
-}
-
-/* The rail group: a provider per row, its mark, its name and its line; the whole row opens the quotas. */
-.section {
+/* The pane: its title, the line naming the provider in use, then every provider's card. */
+.pane {
 	display: flex;
 	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
 }
 
-.row {
+.paneHead {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	inline-size: 100%;
+}
+
+.paneTitle {
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-}
-
-.row:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-
-.row:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
-}
-
-.rowHead {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-}
-
-.rowName {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-/* Indented under its row's name, past the mark. */
-.rowLine {
-	margin-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
-}
-
-/* The sheet: every provider's card, a refresh at its foot. */
-.sheet {
+.list {
 	display: flex;
 	flex-direction: column;
-}
-
-.actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block-start: var(--semantic-dimension-space-padding-medium);
-}
-
-/* The composer's footer part: the same compact line as a button, opening the quotas. */
-.footer {
-	display: inline-flex;
-	align-items: center;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
 }

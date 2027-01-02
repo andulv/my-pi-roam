@@ -31,8 +31,12 @@ function service(...answers: readonly [number, unknown][]): {
 /** A read context as the core hands one: a key through `authorize`, nothing else. */
 function read(key = "test-key", baseUrl?: string): QuotaReadContext {
 	return {
-		// The id is no thing's: the sources never name it.
-		account: { provider: "p" as QuotaReadContext["account"]["provider"], providerType: undefined, method: "oauth" },
+		// The ids are the test's own, cast here where they are made: the sources read the type and method only.
+		account: {
+			provider: "p" as QuotaReadContext["account"]["provider"],
+			providerType: "faux" as ProviderTypeId,
+			method: "oauth",
+		},
 		ctx: {} as QuotaReadContext["ctx"],
 		context,
 		authorize: async () => ({ auth: { apiKey: key, ...(baseUrl === undefined ? {} : { baseUrl }) } }),

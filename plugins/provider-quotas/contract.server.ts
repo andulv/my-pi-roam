@@ -21,13 +21,12 @@ import { quotasPlugin } from "./plugin.ts";
 
 /**
  * A model provider as a source tells whether it knows its account: the provider (its thing's id), its pi-ai provider
- * (`providerType`: "openai-codex", "anthropic", "openrouter"; `undefined` while its login can't be read) and how it
- * signed in (`method`; `undefined` alike).
+ * (`providerType`: "openai-codex", "anthropic", "openrouter") and how it signed in (`method`), as its login says.
  */
 export type QuotaAccount = {
 	readonly provider: ProviderId;
-	readonly providerType: ProviderTypeId | undefined;
-	readonly method: SignInMethod | undefined;
+	readonly providerType: ProviderTypeId;
+	readonly method: SignInMethod;
 };
 
 /** What a source read of an account: its windows, credits, banked resets, spend, plan and peak pricing, each absent (`null`) when the account has none. The core checks it against the contract's bounds before a page sees it. */

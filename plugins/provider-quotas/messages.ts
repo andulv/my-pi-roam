@@ -1,5 +1,5 @@
-// The plugin's texts people read: the rail group's title, the command, a card's words and the lines a window, a credit
-// and a reset are shown in. Dates and numbers go through `/v1`'s `formatTime` and `formatNumber`, so Chord keeps one
+// The plugin's texts people read: the pane's title, a card's words and the lines a window, a credit and a reset are
+// shown in. Dates and numbers go through `/v1`'s `formatTime` and `formatNumber`, so Chord keeps one
 // formatter per options object and per reader's language. Prompts, logs and codes stay English and live elsewhere.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
@@ -32,13 +32,13 @@ const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 /** The plugin's texts, by key. */
 export const messages = quotasPlugin.messages({
 	en: {
-		sectionTitle: "Provider Quotas",
-		command: "Provider Quotas",
-		commandHint: "How much of each provider's allowance is left, and when it resets",
-		sheetTitle: "Provider Quotas",
 		refresh: "Refresh",
 		settings: "Settings",
-		close: "Close",
+		paneTitle: "Provider Quotas",
+		/** The pane's line over the cards: the provider the conversation's model uses. */
+		inUse: (provider: string) => `In use: ${provider}`,
+		/** The chip on that provider's card. */
+		inUseShort: "In use",
 		stale: "Stale reading",
 		noData: "No quota data available.",
 		noSource: "No quota source for this provider.",
@@ -90,24 +90,17 @@ export const messages = quotasPlugin.messages({
 		resetExpires: (at: number) => `expires ${formatTime(at, RESET_FULL)}`,
 		planDetail: (id: string, detail: string | undefined) => (detail === undefined ? id : `${id} · ${detail}`),
 		/** The footer line under a session's composer: "Codex 5h 1% · 7d 1%". */
-		footerWindow: (short: string, percent: number) => `${short} ${formatNumber(percent, PERCENT)}%`,
-		periodFiveHours: "5h",
-		periodWeek: "7d",
-		periodMonth: "30d",
 		/** Z.AI's peak-priced hours, in the reader's local time. */
 		glmPeakNote: (window: string) => `Peak pricing ×3: Mon–Fri, ${window}.`,
 		glmPeakNow: "now in peak hours",
-		quotaOf: (provider: string) => `${provider} quota`,
 		nothingHere: "No model providers here yet.",
 	},
 	de: {
-		sectionTitle: "Kontingente",
-		command: "Kontingente",
-		commandHint: "Wie viel vom Kontingent jedes Anbieters übrig ist und wann es zurückgesetzt wird",
-		sheetTitle: "Kontingente",
 		refresh: "Aktualisieren",
 		settings: "Einstellungen",
-		close: "Schließen",
+		paneTitle: "Anbieter-Kontingente",
+		inUse: (provider: string) => `In Verwendung: ${provider}`,
+		inUseShort: "In Verwendung",
 		stale: "Veraltete Messung",
 		noData: "Keine Kontingentdaten verfügbar.",
 		noSource: "Keine Kontingentquelle für diesen Anbieter.",
@@ -154,13 +147,8 @@ export const messages = quotasPlugin.messages({
 			count === 1 ? "1 Limit-Rücksetzung verfügbar" : `${formatNumber(count, WHOLE)} Limit-Rücksetzungen verfügbar`,
 		resetExpires: (at: number) => `läuft ab ${formatTime(at, RESET_FULL)}`,
 		planDetail: (id: string, detail: string | undefined) => (detail === undefined ? id : `${id} · ${detail}`),
-		footerWindow: (short: string, percent: number) => `${short} ${formatNumber(percent, PERCENT)} %`,
-		periodFiveHours: "5h",
-		periodWeek: "7t",
-		periodMonth: "30t",
 		glmPeakNote: (window: string) => `Spitzenpreis ×3: Mo–Fr, ${window}.`,
 		glmPeakNow: "jetzt in Spitzenzeiten",
-		quotaOf: (provider: string) => `${provider}-Kontingent`,
 		nothingHere: "Hier gibt es noch keine Modellanbieter.",
 	},
 });

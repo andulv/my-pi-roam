@@ -3,7 +3,7 @@
 // provider made anywhere above shows, hidden and disabled ones aside, and a reader sees only what they may read.
 
 import { idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { useThings } from "@earendil-works/pi-roam/v1/web";
 import { useMinuteClock } from "./clock.ts";
 import { type ProviderRow, QuotaCard } from "./quota-card.tsx";
@@ -38,24 +38,21 @@ export function useProviderRows(
 	return { kind: "ready", rows: nearestLast(rows) };
 }
 
-/** Every provider of `workspace` as a card, or the one line that says there are none. */
-export function QuotaList({
-	focus,
-	workspace,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly focus?: readonly ProviderRow[];
-}) {
+/** Every provider of `workspace` as a card, `first` (the one the session's model uses) at the top; or the one line that says there are none. */
+export function QuotaList({ first, workspace }: { readonly workspace: WorkspaceId; readonly first?: ProviderId }) {
 	const t = useSay();
 	const now = useMinuteClock();
 	const listed = useProviderRows(workspace);
 	if (listed.kind === "loading") return null;
-	const rows = focus ?? (listed.kind === "ready" ? listed.rows : []);
-	if (rows.length === 0) return <p className={styles.quiet}>{t("nothingHere")}</p>;
+	if (listed.kind === "none") return <p className={styles.quiet}>{t("nothingHere")}</p>;
+	const rows =
+		first === undefined
+			? listed.rows
+			: [...listed.rows].sort((a, b) => Number(b.thing === first) - Number(a.thing === first));
 	return (
-		<div className={styles.sheet} data-quotas-list="">
+		<div className={styles.list} data-quotas-list="">
 			{rows.map((row) => (
-				<QuotaCard key={row.thing} now={now} provider={row} />
+				<QuotaCard inUse={row.thing === first} key={row.thing} now={now} provider={row} />
 			))}
 		</div>
 	);

@@ -25,7 +25,7 @@ import { ModelProvider, type ProviderId, type ProviderTypeId } from "@earendil-w
 import { type InterfaceHolder, ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
 import { type ModelProviderType, ModelProviderTypes } from "@earendil-works/pi-roam/v1/server/providers";
 import { type QuotaAccount, type QuotaSource, QuotaSources } from "./contract.server.ts";
-import { ProviderQuota, type Quota, type QuotaUnavailable } from "./contract.ts";
+import { type ProviderAccount, ProviderQuota, type Quota, type QuotaUnavailable } from "./contract.ts";
 import { admitReader, serveQuotaReader } from "./reader.ts";
 import { RETRY_MS, Readings, Unavailable } from "./readings.ts";
 import { sources } from "./sources/index.ts";
@@ -51,17 +51,17 @@ export function serveProviderQuota(host: FacetHost<PiRoamPrincipal>, readings: R
 			const sources = self.registry(QuotaSources);
 			const asProvider = thingAs(self, ModelProvider);
 			/** Pushes a new value to the holders: set while the follow is attached, with the last value it pushed. */
-			let push: ((quota: Quota) => void) | undefined;
+			let push: ((now: Answer) => void) | undefined;
 			const quotaNow = (list: readonly TableItem<QuotaSource>[], refresh: boolean) =>
 				quotaOf(provider, list, readings, runtime.value.host, asProvider, types, refresh);
 			self.retryOn(sources);
-			const quota = self.follow(sources, async (list, observer, context) => {
+			const read = self.follow(sources, async (list, observer, context) => {
 				const first = await quotaNow(list, false);
 				let last = first;
-				push = (quota) => {
-					if (JSON.stringify(quota) === JSON.stringify(last)) return;
-					last = quota;
-					observer.advance({ kind: "value", value: quota, ops: [["r", quota]], retired: false }, context);
+				push = (next) => {
+					if (JSON.stringify(next) === JSON.stringify(last)) return;
+					last = next;
+					observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, context);
 				};
 				// Asked every minute while held: the kept reading answers until it is stale (five minutes; a failure's,
 				// one), and an unchanged answer sends nothing.
@@ -77,7 +77,8 @@ export function serveProviderQuota(host: FacetHost<PiRoamPrincipal>, readings: R
 				};
 			});
 			return {
-				quota,
+				quota: self.derive([read], ([now]) => now.quota),
+				account: self.derive([read], ([now]) => now.account),
 				refresh: async () => {
 					// Asks the service again whatever was kept; the holders see the answer as any read's.
 					if (push === undefined) return null;
@@ -89,6 +90,9 @@ export function serveProviderQuota(host: FacetHost<PiRoamPrincipal>, readings: R
 		{ admit: admitReader },
 	);
 }
+
+/** A provider's quota with what its login is, as the follow answers and the members are derived from. */
+type Answer = { readonly quota: Quota; readonly account: ProviderAccount | null };
 
 /** The pi-ai providers the built-in kinds use, as this object reads the registry: by provider id. */
 type ProviderTypes = RegistryValue<ReadonlyMap<ProviderTypeId, TableItem<ModelProviderType>>>;
@@ -107,37 +111,41 @@ async function quotaOf(
 	asProvider: InterfaceHolder<typeof ModelProvider>,
 	types: ProviderTypes,
 	refresh: boolean,
-): Promise<Quota> {
-	const none: Quota = null;
+): Promise<Answer> {
+	const none: Answer = { quota: null, account: null };
 	const { context: read, cancel } = withCancel(BACKGROUND_CONTEXT);
 	const deadline = setTimeout(() => cancel(new Error("the provider took too long to answer")), READ_MS);
 	try {
 		return await host.root(async (ctx) => {
 			const account = await accountOf(provider, asProvider, ctx);
 			if (account === null) return none;
+			const login = { providerType: account.providerType, method: account.method };
 			const source = list.find(({ value }) => matches(value, account))?.value;
-			if (source === undefined) return none;
+			if (source === undefined) return { quota: null, account: login };
 			try {
-				return await readings.reading(
-					`${provider} ${source.id}`,
-					() =>
-						source.read({
-							account,
-							ctx,
-							context: read,
-							authorize: async () => {
-								const ref = await asProvider({ workspace: PI_WORKSPACE, thing: provider }, ctx);
-								// The server is granted every member: `authorize` is there.
-								return ref.authorize!({}, ctx);
-							},
-							defaultBaseUrl: () => defaultBaseUrl(types, account),
-						}),
-					refresh,
-				);
+				return {
+					quota: await readings.reading(
+						`${provider} ${source.id}`,
+						() =>
+							source.read({
+								account,
+								ctx,
+								context: read,
+								authorize: async () => {
+									const ref = await asProvider({ workspace: PI_WORKSPACE, thing: provider }, ctx);
+									// The server is granted every member: `authorize` is there.
+									return ref.authorize!({}, ctx);
+								},
+								defaultBaseUrl: () => defaultBaseUrl(types, account),
+							}),
+						refresh,
+					),
+					account: login,
+				};
 			} catch (error) {
 				// A source that found the account unreadable (an API key's, a configured provider's): known, not failed.
-				if (error instanceof Unavailable) return error.why as QuotaUnavailable;
-				if (isNeedsModel(error)) return { why: "configured" } satisfies QuotaUnavailable;
+				if (error instanceof Unavailable) return { quota: error.why as QuotaUnavailable, account: login };
+				if (isNeedsModel(error)) return { quota: { why: "configured" } satisfies QuotaUnavailable, account: login };
 				throw error;
 			}
 		}, read);

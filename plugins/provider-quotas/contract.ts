@@ -23,7 +23,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { ProviderId, SignInMethod } from "@earendil-works/pi-roam/v1/providers";
 import { quotasPlugin } from "./plugin.ts";
 
 /** How long a window runs before it starts again. */
@@ -177,18 +177,25 @@ export const Quota = union([QuotaReading, QuotaUnavailable, nul()]);
 /** What a provider's quota is (see `Quota`). */
 export type Quota = Static<typeof Quota>;
 
+/** What everyone let in on a model provider sees of its login, as the card's subtitle says it: its pi-ai provider (`providerType`) and how it signed in (`method`). */
+export const ProviderAccount = obj({ providerType: str({ max: 100 }), method: SignInMethod });
+
+/** A model provider's login as the card shows it (see `ProviderAccount`). */
+export type ProviderAccount = Static<typeof ProviderAccount>;
+
 /**
  * Model provider `provider`'s quota (Pi's model provider thing, as `ProviderRows.provider` names it), for whoever may
- * read that provider. `quota` is `null` while no source knows its kind of account. It is read from the provider's
- * service only while someone holds this object, and at most every few minutes per provider however many hold it; with
- * this plugin off the hold waits `not_served`. `refresh` asks the service now, whatever the last read's time.
+ * read that provider. `quota` is `null` while no source knows its kind of account, and `account` (its pi-ai provider and
+ * how it signed in) `null` until its login was read. The quota is read from the provider's service only while someone
+ * holds this object, and at most every few minutes per provider however many hold it; with this plugin off the hold
+ * waits `not_served`. `refresh` asks the service now, whatever the last read's time.
  */
 export const ProviderQuota = quotasPlugin.remote("provider-quota", {
 	version: 1,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { quota: Quota },
+	state: { quota: Quota, account: union([ProviderAccount, nul()]) },
 	methods: { refresh: method(obj({}), nul()) },
 });
 
