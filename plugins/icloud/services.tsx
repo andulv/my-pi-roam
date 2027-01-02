@@ -25,6 +25,7 @@ const groups: Partial<Record<Page, Page[]>> = {
 	calendar: ["calendar", "invites"],
 	account: ["account", "devices", "find", "family", "aliases"],
 };
+const basic: Page[] = ["photos", "drive", "account"];
 const tabs: Page[] = ["photos", "drive", "notes", "reminders", "calendar", "account"];
 export function Navigation({ page, change, services }: { page: Page; change: (p: Page) => void; services: boolean }) {
 	const section = tabs.find((t) => groups[t]?.includes(page)) ?? page;
@@ -34,13 +35,11 @@ export function Navigation({ page, change, services }: { page: Page; change: (p:
 			<header>
 				<strong>iCloud</strong>
 				<div className={s.tabs}>
-					{tabs.map((t) =>
-						!services && t !== "photos" && t !== "drive" && t !== "account" ? null : (
-							<button key={t} type="button" aria-pressed={t === section} onClick={() => change(t)}>
-								{titles[t]}
-							</button>
-						),
-					)}
+					{(services ? tabs : basic).map((t) => (
+						<button key={t} type="button" aria-pressed={t === section} onClick={() => change(t)}>
+							{titles[t]}
+						</button>
+					))}
 				</div>
 			</header>
 			{links && (
@@ -97,10 +96,11 @@ export type Extra = (q: ExtraRequest) => Promise<Answer>;
 type Op = ExtraRequest["op"];
 type Props = { ask: Extra; download: (items: Item[]) => Promise<void> };
 // Unmounting a page or changing the request ignores any late response.
-function useRead(ask: Extra, op: Op, key?: string) {
+function useRead(ask: Extra, op: Op | undefined, key?: string) {
 	const [result, set] = useState<Answer>();
 	const [revision, refresh] = useState(0);
 	useEffect(() => {
+		if (!op) return;
 		let active = true;
 		set(undefined);
 		void ask({ op, key, refresh: revision > 0 })
@@ -162,9 +162,17 @@ function Rows({ result, download }: { result: Answer | undefined; download?: Pro
 		</>
 	);
 }
-function Refresh({ refresh, result }: { refresh: () => void; result: Answer | undefined }) {
+function Refresh({
+	refresh,
+	result,
+	label = "Refresh",
+}: {
+	refresh: () => void;
+	result: Answer | undefined;
+	label?: string;
+}) {
 	return (
-		<button type="button" title="Refresh" aria-label="Refresh" onClick={refresh} disabled={!result}>
+		<button type="button" title={label} aria-label={label} onClick={refresh} disabled={!result}>
 			<RefreshIcon />
 		</button>
 	);
@@ -185,7 +193,7 @@ function Reader({ ask, download, entry, close, notes }: Props & { entry: Entry; 
 						completed
 					</label>
 				)}
-				<Refresh {...read} />
+				<Refresh {...read} label={notes ? "Refresh note" : "Refresh reminders"} />
 			</nav>
 			<div className={s.scroll}>
 				<section className={s.content}>
@@ -196,45 +204,42 @@ function Reader({ ask, download, entry, close, notes }: Props & { entry: Entry; 
 		</div>
 	);
 }
-function Folders({ ask, folder, choose }: { ask: Extra; folder: string; choose: (key: string) => void }) {
-	const { result, refresh } = useRead(ask, "notes");
-	return (
-		<>
-			<select value={folder} aria-label="Notes folder" onChange={(e) => choose(e.target.value)}>
-				<option value="">Recent notes · up to 50</option>
-				{result?.entries?.map((f) => (
-					<option key={f.key} value={f.key}>
-						{f.detail && `${f.detail} › `}
-						{f.name}
-					</option>
-				))}
-			</select>
-			{result?.error && (
-				<button type="button" title={result.error} onClick={refresh}>
-					Retry folders
-				</button>
-			)}
-		</>
-	);
-}
 function Lists({ ask, download, notes }: Props & { notes: boolean }) {
 	const [folder, pick] = useState("");
 	const [selected, select] = useState<Entry>();
 	const read = useRead(ask, notes ? "folder" : "reminders", folder);
+	// Queue the recent summaries before folder discovery on the serial worker.
+	const folders = useRead(ask, notes ? "notes" : undefined);
 	const result = read.result;
 	return (
 		<div className={s.body}>
 			<div className={s.summaries} data-reading={!!selected}>
 				<nav>
 					{notes ? (
-						<Folders
-							ask={ask}
-							folder={folder}
-							choose={(key) => {
-								pick(key);
-								select(undefined);
-							}}
-						/>
+						<>
+							<select
+								value={folder}
+								aria-label="Notes folder"
+								disabled={!folders.result}
+								onChange={(e) => {
+									pick(e.target.value);
+									select(undefined);
+								}}
+							>
+								<option value="">Recent notes · up to 50</option>
+								{folders.result?.entries?.map((f) => (
+									<option key={f.key} value={f.key}>
+										{f.detail && `${f.detail} › `}
+										{f.name}
+									</option>
+								))}
+							</select>
+							{folders.result?.error && (
+								<button type="button" title={folders.result.error} onClick={folders.refresh}>
+									Retry folders
+								</button>
+							)}
+						</>
 					) : (
 						<strong>Reminder lists</strong>
 					)}
@@ -244,13 +249,17 @@ function Lists({ ask, download, notes }: Props & { notes: boolean }) {
 						refresh={() => {
 							select(undefined);
 							read.refresh();
+							if (!folder && notes) folders.refresh();
 						}}
 					/>
 				</nav>
 				<div className={s.scroll} key={folder}>
 					{result?.entries?.length ? (
 						<>
-							<small>{result.notice ?? `${result.entries.length} ${notes ? "notes" : "lists"}`}</small>
+							<small>
+								{result.notice ??
+									`${result.entries.length} ${notes ? "note" : "list"}${result.entries.length === 1 ? "" : "s"}`}
+							</small>
 							{result.entries.map((entry, index) => (
 								<button
 									key={entry.key || `locked-${index}`}

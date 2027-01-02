@@ -118,7 +118,6 @@
 .shell small,
 .shell p,
 .shell output,
-.quiet,
 .stats {
 	font-size: 12px;
 	color: var(--muted);
@@ -453,10 +452,6 @@
 	.shell header strong {
 		margin-right: 3px;
 	}
-	.shell .quiet {
-		font-size: 11px;
-		padding-inline: 4px;
-	}
 	.shell nav strong {
 		max-width: 36%;
 	}
@@ -511,8 +506,7 @@
 	margin-top: 10px;
 	accent-color: var(--blue);
 }
-.content article,
-.content button {
+.content article {
 	display: flex;
 	width: 100%;
 	justify-content: space-between;
@@ -525,8 +519,7 @@
 	border-bottom: 1px solid var(--line);
 	border-radius: 0;
 }
-.content article:last-child,
-.content button:last-child {
+.content article:last-child {
 	border: 0;
 }
 .content span {
@@ -575,12 +568,6 @@
 	overflow-wrap: anywhere;
 }
 @container (max-width: 480px) {
-	.shell > header > strong {
-		display: none;
-	}
-	.shell > header button {
-		padding-inline: 5px;
-	}
 	.viewer header strong {
 		flex-basis: 100%;
 		max-width: 100%;
@@ -595,6 +582,18 @@
 	margin: 0 auto;
 	padding: 10px 6px;
 	line-height: 1.55;
+}
+.content button:not(.primary) {
+	background: var(--soft);
+	font-weight: 500;
+}
+.content button:not(.primary):enabled:hover {
+	background: var(--active);
+}
+.content h3 {
+	margin: 22px 0 0;
+	color: var(--muted);
+	font-size: 13px;
 }
 .shell .links {
 	padding-block: 5px;

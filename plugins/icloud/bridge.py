@@ -497,9 +497,7 @@ class Cloud:
             }
             for n in nodes
         ]
-        return {
-            "rows": sorted(rows, key=lambda r: (not r["folder"], r["name"].casefold()))
-        }
+        return {"rows": rows}
 
     def shared(self, q):
         photos = self.api.photos

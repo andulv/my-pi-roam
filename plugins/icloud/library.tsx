@@ -245,6 +245,7 @@ export function Library({
 }) {
 	const [page, show] = useState<Page>("photos");
 	const media = page === "drive" || page === "photos";
+	const [downloadError, reportDownload] = useState("");
 	const [saving, save] = useState<Item[]>();
 	const onExpired = useRef(expired);
 	onExpired.current = expired;
@@ -365,7 +366,20 @@ export function Library({
 	);
 	const chosen = useMemo(() => rows.filter((i) => selected.has(i.key)), [rows, selected]);
 	const summary = chosen.length ? chosen : visible;
-	const amount = summary.reduce((sum, i) => sum + (i.size || 0), 0);
+	const sizeSummary = useMemo(() => {
+		let known = 0,
+			total = 0,
+			missing = false;
+		for (const item of summary) {
+			if (item.folder) continue;
+			if (item.size == null) missing = true;
+			else {
+				known++;
+				total += item.size;
+			}
+		}
+		return known ? ` · ${bytes(total)}${missing ? " known" : ""}` : "";
+	}, [summary]);
 	function reset(photo: boolean) {
 		tab(photo);
 		layout(photo);
@@ -422,9 +436,10 @@ export function Library({
 		mode(true);
 	}
 	async function download(items: Item[], variant = "original") {
+		reportDownload("");
 		const r = await ask({ op: "link", keys: items.map((i) => i.key), variant });
 		if (!r.url) {
-			fail(r.error || "Could not start download.");
+			reportDownload(r.error || "Could not start download.");
 			return;
 		}
 		const a = document.createElement("a");
@@ -448,9 +463,11 @@ export function Library({
 				change={(p) => {
 					if (p === "drive" && photos) drive(path);
 					if (p === "photos" && !photos) choose(album);
+					reportDownload("");
 					show(p);
 				}}
 			/>
+			{downloadError && <p role="alert">{downloadError}</p>}
 			{page === "account" ? (
 				<Session disconnect={disconnect} />
 			) : !media && extra ? (
@@ -687,9 +704,8 @@ export function Library({
 						<span>
 							{chosen.length
 								? `${chosen.length} selected`
-								: `${filtered ? `${visible.length} matching · ` : ""}${rows.length.toLocaleString()}${total ? ` of ${total.toLocaleString()}` : ""} ${more ? "loaded" : "items"}`}{" "}
-							· {bytes(amount)}
-							{summary.some((i) => !i.folder && i.size == null) ? " known" : ""}
+								: `${filtered ? `${visible.length} matching · ` : ""}${rows.length.toLocaleString()}${total ? ` of ${total.toLocaleString()}` : ""} ${more ? "loaded" : rows.length === 1 ? "item" : "items"}`}
+							{sizeSummary}
 							{dates.some(Boolean) && ` · ${dates[0] || "…"} – ${dates[1] || "…"}`}
 							{cachedPage && " · Cached view"}
 							{filtered && " · Local folder filter"}
