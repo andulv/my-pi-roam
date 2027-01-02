@@ -4,7 +4,7 @@ The bar stays above the conversation as you scroll. It shows the session name an
 
 Tokens and cost use the current conversation’s usage ledger, including tool and summarization usage, not spend in other subagent conversations. Usage updates when reported, not on every streamed character. Turns count agent prompts, unlike sent messages which also include person-to-person chat.
 
-Use the list icon in the top-right corner of the chat pane to open its table of contents. Select a numbered prompt or chat message to jump there using Pi Roam's transcript link. Escape or an outside click dismisses the list. Context changes are dividers, not link targets.
+Use the list icon in the top-right corner of the chat pane to open its table of contents. Select a numbered prompt or chat message to jump there using Pi Roam's transcript link. Only messages from people get numbered cards and determine their size. Messages from other sessions, agents and plugins use single-line links with the sender and a preview. Escape or an outside click dismisses the list. Context changes are dividers, not link targets.
 
 The bar and outline share one live index. It reads older history in pages when needed and retains only compact summaries in the chat pane. Usage and elapsed time reflect recorded model responses and tools, not a live clock. There is no separate server, persistent index or model request.
 

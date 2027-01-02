@@ -1,4 +1,4 @@
-import { INPUT_ENTRY, inputMentions, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { INPUT_ENTRY, inputAuthor, inputMentions, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 
@@ -10,6 +10,7 @@ export type Turn = {
 	start: number;
 	end: number;
 	answer: string;
+	complete?: boolean;
 	rounds: number;
 	calls: number;
 	failed: number;
@@ -19,10 +20,10 @@ export type Turn = {
 	cost: number;
 };
 
-type Row = Turn | { id: Id; marker: string };
-export type Outline = { stats: typeof counts; rows: Row[]; count: number; active?: Turn; last?: Id };
+type Row = Turn | { id: Id; sender: string; title: string } | { id: Id; marker: string };
+export type Outline = { stats: typeof counts; rows: Row[]; count: number; userCount: number; active?: Turn; last?: Id };
 const counts = { turns: 0, replies: 0, tools: 0, failures: 0, attachments: 0, compactions: 0 };
-export const empty: Outline = { rows: [], count: 0, stats: counts };
+export const empty: Outline = { rows: [], count: 0, userCount: 0, stats: counts };
 
 function preview(text: string) {
 	const line = text.trim().replace(/\s+/g, " ");
@@ -32,7 +33,7 @@ function preview(text: string) {
 // History pages and the live window can split a turn. Copy only the unfinished
 // turn so appending a new snapshot never double-counts an earlier response.
 export function append(base: Outline, entries: readonly EntryRecord[]): Outline {
-	let { count, last, active } = base;
+	let { count, userCount, last, active } = base;
 	const rows = base.rows.slice();
 	const stats = { ...base.stats };
 	if (active) {
@@ -62,10 +63,29 @@ export function append(base: Outline, entries: readonly EntryRecord[]): Outline 
 			stats.attachments +=
 				parts.filter((part) => part.type === "image").length +
 				(chat?.mentions?.length ?? inputMentions(entry).length);
+			count++;
+			const title = preview(chat?.said ?? text) || "Attachment";
+			const author = inputAuthor(entry);
+			if (author && author.kind !== "person") {
+				const role =
+					author.kind === "agent"
+						? "Session"
+						: author.kind === "plugin"
+							? "Plugin"
+							: author.kind === "conversation" && author.main
+								? "Main agent"
+								: "Subagent";
+				const sender = author.name ? `${role} · ${author.name}` : role;
+				rows.push({ id, sender, title });
+				// Reports during tool use belong to the ongoing prompt, but a new
+				// agent exchange must not overwrite an already completed answer.
+				if (active?.complete) active = undefined;
+				continue;
+			}
 			const turn: Turn = {
 				id,
-				number: ++count,
-				title: preview(chat?.said ?? text) || "Attachment",
+				number: ++userCount,
+				title,
 				start: chat?.sentAt ?? message?.timestamp ?? 0,
 				end: 0,
 				answer: "",
@@ -88,6 +108,7 @@ export function append(base: Outline, entries: readonly EntryRecord[]): Outline 
 			stats.tools += calls;
 			if (!active) continue;
 			active.rounds++;
+			if (message.stopReason) active.complete = message.stopReason !== "toolUse" && !calls;
 			active.end = message.timestamp + (message.durationMs ?? 0);
 			const part = message.content.find((p) => p.type === "text" && p.text.trim());
 			if (part?.type === "text") {
@@ -113,5 +134,5 @@ export function append(base: Outline, entries: readonly EntryRecord[]): Outline 
 			active.end = Math.max(active.end, message.timestamp);
 		}
 	}
-	return { rows, count, active, last, stats };
+	return { rows, count, userCount, active, last, stats };
 }

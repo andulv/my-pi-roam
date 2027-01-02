@@ -92,3 +92,29 @@ it("counts prompts separately from chat, tools, attachments and compactions", ()
 		compactions: 1,
 	});
 });
+
+it("keeps agent exchanges compact and out of user numbering across pages", () => {
+	const input = (id: number, kind: string, main = false) =>
+		({
+			id,
+			kind: INPUT_ENTRY,
+			data: { author: { kind, name: "Reviewer", main } },
+			model: [{ role: "user", content: [text("sender block"), text("Check\nthese changes")] }],
+		}) as unknown as EntryRecord;
+	const prefix = append(empty, [
+		input(1, "person"),
+		input(2, "agent"),
+		input(3, "conversation", true),
+		input(4, "conversation"),
+		input(5, "subagent"),
+	]);
+	const result = append(prefix, [records[5], records[6]]);
+	assert.equal(result.count, 6);
+	assert.equal(result.userCount, 2);
+	assert.deepEqual(
+		result.rows.map((row) => ("sender" in row ? row.sender : "number" in row ? row.number : null)),
+		[1, "Session · Reviewer", "Main agent · Reviewer", "Subagent · Reviewer", "Subagent · Reviewer", 2],
+	);
+	assert.deepEqual(result.rows[1], { id: 2, sender: "Session · Reviewer", title: "Check these changes" });
+	assert.equal("answer" in result.rows[0] && result.rows[0].answer, "Finished");
+});

@@ -158,12 +158,12 @@ function Index({ target, history, close }: { target: SessionPartProps; history: 
 			<header className={styles.header}>
 				<strong>Table of contents</strong>
 				<span>
-					{outline.count} {outline.count === 1 ? "message" : "messages"}
+					{outline.userCount} {outline.userCount === 1 ? "user message" : "user messages"}
 				</span>
 			</header>
 			<ol
 				className={styles.list}
-				data-density={outline.count >= 20 ? "dense" : outline.count >= 8 ? "compact" : "normal"}
+				data-density={outline.userCount >= 20 ? "dense" : outline.userCount >= 8 ? "compact" : "normal"}
 			>
 				{error ? (
 					<li role="alert">
@@ -185,22 +185,34 @@ function Index({ target, history, close }: { target: SessionPartProps; history: 
 							<div className={styles.marker}>{row.marker}</div>
 						) : (
 							<TranscriptEntryLink {...target} entry={row.id}>
-								{(href) => (
-									<a className={styles.row} href={href} onClick={close}>
-										<span className={styles.number}>{row.number}</span>
-										<span className={styles.body}>
-											<strong title={row.title}>{row.title}</strong>
-											{row.answer && <em title={row.answer}>{row.answer}</em>}
-											{row.rounds > 0 && <span>{metrics(row)}</span>}
-											{row.start > 0 && (
-												<span>
-													{date.format(row.start)}
-													{duration(row)}
-												</span>
-											)}
-										</span>
-									</a>
-								)}
+								{(href) =>
+									"sender" in row ? (
+										<a
+											className={styles.exchange}
+											href={href}
+											onClick={close}
+											title={`${row.sender}: ${row.title}`}
+										>
+											<span>{row.sender}</span>
+											<span>{row.title}</span>
+										</a>
+									) : (
+										<a className={styles.row} href={href} onClick={close}>
+											<span className={styles.number}>{row.number}</span>
+											<span className={styles.body}>
+												<strong title={row.title}>{row.title}</strong>
+												{row.answer && <em title={row.answer}>{row.answer}</em>}
+												{row.rounds > 0 && <span>{metrics(row)}</span>}
+												{row.start > 0 && (
+													<span>
+														{date.format(row.start)}
+														{duration(row)}
+													</span>
+												)}
+											</span>
+										</a>
+									)
+								}
 							</TranscriptEntryLink>
 						)}
 					</li>

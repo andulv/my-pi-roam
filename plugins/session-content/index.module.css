@@ -36,6 +36,33 @@
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;
 }
+.exchange {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	font-size: 0.89em;
+	line-height: 1.4;
+	color: inherit;
+	text-decoration: none;
+	border-radius: 6px;
+}
+.exchange span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.exchange span:first-child {
+	flex: none;
+	max-width: 45%;
+	font-weight: 500;
+}
+.exchange span + span {
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+	padding-inline-start: 6px;
+}
+.exchange:hover,
+.exchange:focus-visible,
 .row:hover,
 .row:focus-visible,
 .number {
