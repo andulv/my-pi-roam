@@ -235,8 +235,11 @@ function Repeated({
 		</div>
 	);
 }
+export type Edits = { fields: Fields; groups: string; favorite: boolean };
 export function Editor({
 	initial,
+	edits,
+	update,
 	conflict,
 	discardAndSync,
 	cancel,
@@ -245,6 +248,8 @@ export function Editor({
 	onSave,
 }: {
 	initial: Card;
+	edits: Edits;
+	update: (edits: Edits) => void;
 	conflict: boolean;
 	discardAndSync?: () => void;
 	cancel: () => void;
@@ -252,9 +257,8 @@ export function Editor({
 	cloud: string;
 	onSave: (card: Card) => void;
 }) {
-	const [f, set] = useState(initial.fields);
-	const [groups, group] = useState(initial.groups.join(", "));
-	const [favorite, star] = useState(initial.favorite);
+	const { fields: f, groups, favorite } = edits;
+	const set = (fields: Fields) => update({ ...edits, fields });
 	const first = useRef<HTMLInputElement>(null);
 	const [discard, ask] = useState(false);
 	function submit(copy: boolean) {
@@ -380,10 +384,19 @@ export function Editor({
 				</label>
 				<label>
 					Groups
-					<input value={groups} placeholder="Family, Work" onChange={(e) => group(e.target.value)} />
+					<input
+						value={groups}
+						placeholder="Family, Work"
+						onChange={(e) => update({ ...edits, groups: e.target.value })}
+					/>
 				</label>
 				<label className={s.check}>
-					<input type="checkbox" checked={favorite} onChange={(e) => star(e.target.checked)} /> Favorite
+					<input
+						type="checkbox"
+						checked={favorite}
+						onChange={(e) => update({ ...edits, favorite: e.target.checked })}
+					/>{" "}
+					Favorite
 				</label>
 				<label>
 					Notes

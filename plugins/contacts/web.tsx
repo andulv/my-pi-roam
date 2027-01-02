@@ -4,17 +4,19 @@ import {
 	CloseIcon,
 	GroupIcon,
 	KeyboardIcon,
+	plugin,
 	RefreshIcon,
 	SearchIcon,
 	SettingsIcon,
 	type ThingViewProps,
 	thingPage,
 	useAction,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import s from "./contacts.module.css";
 import { Book, Contacts, maxFile, type Page, pageSize, type Query } from "./contract.ts";
-import { Avatar, Detail, Editor } from "./details.tsx";
+import { Avatar, Detail, Editor, type Edits } from "./details.tsx";
 import { Make } from "./make.tsx";
 import { messages } from "./messages.ts";
 import { blank, type Card, display } from "./model.ts";
@@ -41,9 +43,17 @@ export default defineFacet((_host, self) => {
 });
 export type Props = ThingViewProps<typeof Book, ["revision", "name"]>;
 function AddressBook(props: Props) {
-	return <Client key={props.thing} {...props} />;
+	const scope = JSON.stringify([props.workspace, props.thing]);
+	return <Client key={scope} {...props} scope={scope} />;
 }
 const all: Query = { filter: "all", group: "", sort: "given", query: "", offset: 0 };
+// Keep the query and selection in page memory. Only unfinished edits keep a copy of the card.
+const contacts = plugin("catherder.contacts");
+const querySlot = contacts.pageSlot<Query>("query", { initial: all });
+const selectedSlot = contacts.pageSlot<string>("selected", { initial: "" });
+const openSlot = contacts.pageSlot<boolean>("open", { initial: false });
+type Draft = { card: Card; edits: Edits; conflict?: boolean; saving?: boolean };
+const draftSlot = contacts.pageSlot<Draft | undefined>("draft", { initial: undefined });
 type Change = (ctx: Context) => Promise<{ error: string; id: string; count: number; conflict?: boolean }>;
 function editable({ readOnly: _readOnly, ...card }: Card) {
 	return card;
@@ -59,13 +69,15 @@ const shortcuts = [
 	["Esc", "Back / cancel"],
 	["?", "Shortcuts"],
 ];
-function Client({ held, thing }: Props) {
+function Client({ held, thing, scope }: Props & { scope: string }) {
 	const { read, manage } = held.can;
-	const [query, setQuery] = useState(all);
+	const [query, setQuery] = usePageSlot(querySlot, scope);
 	const [page, show] = useState<Page>();
-	const [id, select] = useState("");
-	const [open, detail] = useState(false);
-	const [draft, write] = useState<{ card: Card; source: string; cloud: string; conflict?: boolean }>();
+	const account = `${scope}:${page?.source}`;
+	const [id, select] = usePageSlot(selectedSlot, account);
+	const [open, detail] = usePageSlot(openSlot, account);
+	const [copy, write] = usePageSlot(draftSlot, account);
+	const draft = held.can.edit ? copy : undefined;
 	const [settings, configure] = useState(false);
 	const [help, toggle] = useState(false);
 	const [error, fail] = useState("");
@@ -77,7 +89,8 @@ function Client({ held, thing }: Props) {
 	const search = useRef<HTMLInputElement>(null);
 	const selected = useRef<HTMLButtonElement>(null);
 	const { overlap } = useAction(held);
-	const { run, pending } = useAction(held);
+	const { run, pending: working } = useAction(held);
+	const pending = working || !!draft?.saving;
 	const revision = held.data.revision;
 	const [retry, reload] = useState(0);
 	const [loadError, unavailable] = useState("");
@@ -150,12 +163,18 @@ function Client({ held, thing }: Props) {
 	const change = async (call: Change, done?: (id: string, count: number) => void) => {
 		fail("");
 		note("");
-		const result = await run(call);
+		const result = await run((ctx) => {
+			// A remount gets a fresh useAction, but must not submit this draft twice.
+			if (draft) write({ ...draft, saving: true });
+			return call(ctx);
+		});
 		if (result.kind === "busy") return;
-		if (result.kind === "failed") return fail(result.error);
-		if (result.value.error) {
-			if (result.value.conflict && draft?.card.id && provider === "carddav") write({ ...draft, conflict: true });
-			return fail(result.value.error);
+		if (result.kind === "failed" || result.value.error) {
+			if (draft) {
+				const conflict = result.kind === "done" && result.value.conflict && draft.card.id && provider === "carddav";
+				write(conflict ? { ...draft, conflict: true } : draft);
+			}
+			return fail(result.kind === "failed" ? result.error : result.value.error);
 		}
 		done?.(result.value.id, result.value.count);
 	};
@@ -181,7 +200,7 @@ function Client({ held, thing }: Props) {
 		const next = c ?? blank();
 		if (!c && query.filter === "group") next.groups = [query.group];
 		if (!c && query.filter === "favorites") next.favorite = true;
-		write({ card: next, source, cloud });
+		write({ card: next, edits: { fields: next.fields, groups: next.groups.join(", "), favorite: next.favorite } });
 	}
 	function back() {
 		detail(false);
@@ -233,6 +252,7 @@ function Client({ held, thing }: Props) {
 		else if (k === "e" && card) begin(card);
 		else if (k === "f") star();
 		else if (k === "Enter" && searching && card) {
+			select(card.id);
 			detail(true);
 			selected.current?.focus();
 		} else if (["j", "k", "ArrowDown", "ArrowUp", "Home", "End"].includes(k)) {
@@ -420,7 +440,7 @@ function Client({ held, thing }: Props) {
 					finish={(attempt) => manage && change((ctx) => manage.finishSignIn({ source, attempt }, ctx), reset)}
 				/>
 			) : (
-				<div className={s.split} data-open={!!draft || (open && !!card)}>
+				<div className={s.split} data-open={!!draft || (open && activeId === id)}>
 					<div className={s.left} inert={!!draft}>
 						<div className={s.filters}>
 							<select
@@ -535,23 +555,24 @@ function Client({ held, thing }: Props) {
 						</div>
 					</div>
 					<div className={s.right} key={draft ? "editor" : activeId}>
-						{draft && held.can.edit ? (
+						{draft ? (
 							<Editor
 								initial={draft.card}
+								edits={draft.edits}
+								update={(edits) => write({ ...draft, edits })}
 								cancel={cancel}
 								busy={pending}
-								cloud={draft.cloud}
+								cloud={cloud}
 								conflict={!!draft.conflict}
 								{...(manage &&
 									draft.conflict && {
-										discardAndSync: () =>
-											void change((ctx) => manage.refresh({ source: draft.source }, ctx), cancel),
+										discardAndSync: () => void change((ctx) => manage.refresh({ source }, ctx), cancel),
 									})}
 								onSave={(c) => {
 									if (!edit || cards.some((item) => item.id === c.id && item.readOnly))
 										return fail("This contact is now read-only.");
 									void change(
-										(ctx) => edit.save({ source: draft.source, card: editable(c) }, ctx),
+										(ctx) => edit.save({ source, card: editable(c) }, ctx),
 										(saved) => {
 											write(undefined);
 											setQuery({ ...(c.id ? query : all), sort: query.sort, anchor: saved });

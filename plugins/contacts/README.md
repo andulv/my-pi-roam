@@ -24,6 +24,8 @@ The source is fixed. Use the gear → **Update credentials** to replace the pass
 
 ## Using Contacts
 
+Reopen a book in the same browser page to resume the search, filter, sort, list page, selection and unsaved edits. The page keeps these in memory, not browser storage. Save before reloading or closing the browser tab. A contact draft stays with its original source and revision.
+
 - Search names, organizations, emails, phones, addresses, groups and notes together. Spaces separate terms. Search ignores case and combining accents and also indexes phone digits. Sort by first name, last name or company.
 - Enter group names separated by commas. Filter by a group, favorites or **Shared email** (possible duplicates, not a merge). Groups and stars are local to this book, shared with its readers, even for connected books.
 - Click an email, number or website to open the device's handler, or use **Copy**. Email links use `mailto:`; they don't send mail or give the mailbox plugin access to the book.
