@@ -68,10 +68,6 @@ Pi Secrets stores refresh tokens under each Google account and the client secret
 
 Use Node 26.15.1 or newer. Keep [Google App Registrations](../google-auth/) beside Drive. Run `npm ci --ignore-scripts` in both directories. Repeat the Drive install after changing the shared contracts: `.npmrc` installs a physical copy.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run check` | TypeScript, Biome and Pi Roam plugin checks. |
-| `npm test` | Offline examples: granted scopes, shortcut vs target IDs, ambiguous and overlapping Docs edits, UTF-16 offsets and paragraph boundaries. No Pi, Chromium or network. |
-| `npm run test:page` | Optional, after changing layout or account binding. One temporary Pi and Chromium (`CHROMIUM_BIN`), local Google responses. Verifies native split/tab behaviour, rejection of cached access after registration deletion and closing editors on disconnect. |
+Run `npm run check` and `npm test`. Offline tests cover granted scopes, shortcut identity and Docs edits. After layout or account changes, check with a disposable account: split and regroup file tabs, remove its registration and confirm Refresh fails even with cached access, then disconnect and confirm editors close.
 
 `drive.tsx` owns primary navigation, `drive-layout.tsx` the account’s `PaneLayout`, and `browse-state.ts` scroll and sizing. `files.ts` maps both the Drive API (`rest.ts`) and Google’s agent tools (`mcp.ts`) to the same file operations. `docs.ts` plans document edits.
