@@ -1,0 +1,98 @@
+import base64
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+from bridge import CHUNK, Cloud
+
+
+class Mock:
+    requires_2fa = True
+    requires_2sa = False
+    security_key_names = None
+    _apple_id = "test@example.invalid"
+
+    def request_2fa_code(self):
+        return True
+
+    def validate_2fa_code(self, value):
+        self.requires_2fa = value != "123456"
+        return not self.requires_2fa
+
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder) / "example"
+    c = Cloud(root)
+    mock = Mock()
+    c.client = lambda *a: mock
+    assert c.request({"op": "status"})["state"] == "login"
+    assert (
+        c.request({"op": "login", "email": mock._apple_id, "secret": "fake"})["state"]
+        == "code"
+    )
+    assert c.request({"op": "verify", "secret": "123456"})["state"] == "ready"
+    assert mock._password_raw is None
+    file = NS(type="file", name="abc", size=0, date_modified=None)
+    mock.drive = NS(root=NS(get_children=lambda force: [file]))
+    assert c.request({"op": "drive"})["rows"][0]["name"] == "abc"
+    photo = NS(
+        id=1,
+        filename="sample",
+        recorded_asset_date=None,
+        recorded_added_date=None,
+        asset_record={"fields": {"isFavorite": {"value": 1}}},
+        item_type="image",
+        is_live_photo=False,
+        resources={"original": NS(size=CHUNK + 1), "thumb": NS(size=1)},
+        dimensions=(1, 2),
+        size=CHUNK + 1,
+        download_url=lambda v: v in ("original", "thumb"),
+        download=lambda v: b"t" if v == "thumb" else b"x" * (CHUNK + 1),
+    )
+    mock.photos = NS(all=[photo] * 49)
+    result = c.request({"op": "photos"})
+    assert (
+        len(result["rows"]) == 48
+        and result["total"] == 49
+        and result["rows"][0]["favorite"]
+    )
+    assert len(c.request({"op": "next", "key": result["more"]})["rows"]) == 1
+    k = result["rows"][0]["key"]
+    first = c.request({"op": "download", "key": k})
+    assert first["chunk"]
+    assert base64.b64decode(c.request({"op": "thumb", "key": k})["data"]) == b"t"
+    assert (
+        base64.b64decode(c.request({"op": "chunk", "key": first["key"]})["data"])
+        == b"x"
+    )
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    mock.photos.private_client = NS(
+        _client=NS(download_asset_stream=lambda url, chunk_size: iter([b"abc", b"123"]))
+    )
+
+    def stream(keys):
+        t = c.request({"op": "stream", "keys": keys})
+        out = bytearray()
+        while True:
+            data = c.request({"op": "pull", "key": t["key"]})["data"]
+            if not data:
+                return bytes(out)
+            out.extend(base64.b64decode(data))
+
+    assert stream([k]) == b"abc123"
+    with ZipFile(BytesIO(stream([k, k]))) as z:
+        assert (
+            len(z.namelist()) == 2
+            and z.read(z.namelist()[1]) == b"abc123"
+            and not z.testzip()
+        )
+    c = Cloud(root)
+    api = c.client(mock._apple_id)
+    api._validate_token = lambda: {"hsaTrustedBrowser": True, "webservices": {}}
+    api.session.data["session_token"] = "mock"
+    c.client = lambda *args: api
+    assert c.request({"op": "status"})["state"] == "ready"
+    assert c.request({"op": "disconnect"})["state"] == "login" and not root.exists()
+    print("Mock session, Drive, Photos, downloads and disconnect OK")

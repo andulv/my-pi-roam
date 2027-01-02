@@ -1,0 +1,7 @@
+{
+	"name": "catherder.icloud",
+	"version": "0.2.0",
+	"title": "iCloud",
+	"requires": ["pi.auth"],
+	"description": "Browse iCloud Drive and Photos, read-only."
+}

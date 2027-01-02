@@ -1,0 +1,22 @@
+{
+	"name": "catherder-icloud",
+	"version": "0.2.0",
+	"type": "module",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.2"
+	},
+	"license": "MIT",
+	"description": "Browse iCloud Drive and Photos, read-only.",
+	"exports": {
+		"./contract": "./contract.ts"
+	}
+}

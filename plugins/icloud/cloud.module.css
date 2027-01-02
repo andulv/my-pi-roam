@@ -1,0 +1,485 @@
+.shell {
+	--line: var(--semantic-color-border-secondary);
+	--muted: var(--semantic-color-text-secondary);
+	--surface: var(--semantic-color-background-canvas);
+	--soft: color-mix(in srgb, currentColor 6%, transparent);
+	--blue: #1674df;
+	--active: color-mix(in srgb, #328eff 16%, transparent);
+	background: var(--surface);
+	color: var(--semantic-color-text-primary);
+	box-sizing: border-box;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	container-type: inline-size;
+	font-size: 13px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+.shell * {
+	box-sizing: border-box;
+}
+.shell :is(button, input, select) {
+	color: inherit;
+	background: transparent;
+	font: inherit;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	min-width: 0;
+	max-width: 100%;
+	padding: 6px 9px;
+	line-height: 1.3;
+}
+.shell button,
+.shell select {
+	cursor: pointer;
+}
+.shell :is(input, select) {
+	border-color: var(--line);
+}
+.shell select option,
+.shell optgroup {
+	background: var(--surface);
+	color: inherit;
+}
+.shell button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.shell button:enabled:hover {
+	background: var(--soft);
+}
+.shell button[aria-pressed="true"] {
+	background: var(--active);
+}
+.shell button.primary,
+.shell form:not(.dates) button[type="submit"] {
+	background: var(--blue);
+	color: white;
+}
+.shell :focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: -2px;
+}
+.shell input[type="range"] {
+	width: 104px;
+	padding: 0;
+	accent-color: var(--blue);
+}
+.shell :is(header, nav, footer),
+.tools,
+.actions,
+.stats,
+.dates {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+.shell :is(header, nav, footer),
+.tools,
+.stats {
+	padding: 6px 12px;
+}
+.shell header {
+	border-bottom: 1px solid var(--line);
+	min-height: 48px;
+	gap: 8px;
+}
+.shell header strong {
+	font-size: 16px;
+	font-weight: 600;
+	letter-spacing: -0.4px;
+	margin-right: 8px;
+}
+:where(.shell header button) svg {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
+.tabs {
+	padding: 2px;
+	display: flex;
+	gap: 2px;
+	background: var(--soft);
+	border-radius: 9px;
+}
+.tabs button {
+	padding: 5px 14px;
+}
+.tabs button[aria-pressed="true"] {
+	background: var(--surface);
+	box-shadow: 0 1px 4px #0002;
+	font-weight: 550;
+}
+.space {
+	flex: 1;
+}
+.shell small,
+.shell p,
+.shell output,
+.quiet,
+.stats {
+	font-size: 12px;
+	color: var(--muted);
+}
+.shell [role="alert"] {
+	color: #cc5941;
+	margin: 6px 12px;
+}
+.shell form:not(.dates) {
+	display: grid;
+	gap: 12px;
+	max-width: 370px;
+	padding: 16px;
+	margin: 6vh auto;
+	line-height: 1.6;
+}
+:where(.shell form:not(.dates)) input {
+	padding: 10px;
+}
+.shell form p {
+	margin: 0;
+}
+.shell h2 {
+	letter-spacing: -0.5px;
+	margin: 0;
+}
+.body,
+.stage {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	position: relative;
+}
+.main,
+.media {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+.albums {
+	width: clamp(155px, 22%, 236px);
+	padding: 12px 8px;
+	overflow: auto;
+	border-right: 1px solid var(--line);
+	background: var(--surface);
+}
+.albums input {
+	width: 100%;
+}
+.albums small {
+	display: block;
+	margin: 19px 7px 5px;
+	font-weight: 600;
+}
+.albums button,
+.shell nav strong,
+.name,
+.viewer header strong {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.albums button {
+	display: block;
+	text-align: left;
+	width: 100%;
+}
+.shell nav strong {
+	font-size: 15px;
+	max-width: 65%;
+}
+.shell nav {
+	padding-top: 10px;
+}
+.tools {
+	padding-block: 3px;
+}
+.tools label {
+	max-width: 100%;
+}
+.stats {
+	min-height: 33px;
+	justify-content: space-between;
+	font-variant-numeric: tabular-nums;
+	border-bottom: 1px solid var(--line);
+}
+.stats output {
+	color: var(--blue);
+}
+.scroll {
+	overflow: auto;
+	flex: 1;
+	padding: 10px 12px 20px;
+	overscroll-behavior: contain;
+	overflow-anchor: none;
+}
+.grid {
+	display: grid;
+	gap: 4px;
+}
+.grid button,
+.rows button {
+	position: relative;
+	overflow: hidden;
+}
+.grid button {
+	padding: 0;
+	display: grid;
+	place-items: center;
+	gap: 6px;
+	align-content: center;
+	border: 0;
+	aspect-ratio: 1;
+	background: var(--soft);
+}
+.name {
+	max-width: 95%;
+}
+.grid :where(button) > svg {
+	width: 38px;
+	height: 38px;
+	color: #3d9dfc;
+}
+.tile {
+	width: 100%;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	overflow: hidden;
+}
+.tile img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	min-height: 0;
+}
+.tile svg {
+	opacity: 0.35;
+}
+.grid button:hover img {
+	filter: brightness(0.9);
+}
+.badge,
+.check {
+	position: absolute;
+	background: #0009;
+	color: white;
+	border-radius: 5px;
+	left: 6px;
+	bottom: 6px;
+	padding: 2px 5px;
+	font-size: 11px;
+}
+.check {
+	top: 6px;
+	bottom: auto;
+	left: auto;
+	right: 6px;
+	border: 1px solid white;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	width: 19px;
+	height: 19px;
+	padding: 0;
+}
+.rows .check {
+	position: static;
+}
+.grid button[aria-pressed="true"] {
+	outline: 3px solid var(--blue);
+	outline-offset: -3px;
+}
+.shell button[aria-pressed="true"] .check {
+	background: var(--blue);
+}
+.rows button {
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	width: 100%;
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	min-height: 40px;
+	text-align: left;
+}
+.rows .name {
+	flex: 1;
+}
+.rows .tile {
+	width: 36px;
+	border-radius: 4px;
+}
+.rows svg {
+	color: #3d9dfc;
+}
+.rows small:last-of-type {
+	width: 75px;
+	text-align: right;
+}
+.more {
+	display: block;
+	margin: 16px auto;
+	background: var(--soft);
+}
+.viewer {
+	width: min(96vw, 1450px);
+	max-width: 96vw;
+	height: 92dvh;
+	max-height: 92dvh;
+	color: inherit;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	overflow: hidden;
+	padding: 0;
+	container-type: inline-size;
+	margin: auto;
+}
+.viewer[open] {
+	display: flex;
+	flex-direction: column;
+}
+.viewer::backdrop {
+	background: #04060b99;
+}
+.viewer header strong {
+	max-width: 50%;
+	font-size: 14px;
+}
+.viewer footer {
+	justify-content: center;
+	gap: 14px;
+}
+.stage aside {
+	width: 235px;
+	padding: 16px;
+	overflow: auto;
+	border-left: 1px solid var(--line);
+	background: var(--surface);
+	overflow-wrap: anywhere;
+}
+.stage h3 {
+	margin: 0;
+	font-size: 15px;
+}
+.stage dt {
+	font-size: 12px;
+	color: var(--muted);
+	margin-top: 12px;
+}
+.stage dd {
+	margin: 3px 0;
+}
+.canvas {
+	flex: 1;
+	overflow: auto;
+	min-height: 0;
+}
+.media {
+	background: #101114;
+	color: white;
+	position: relative;
+}
+.media pre {
+	padding: 16px;
+	white-space: pre-wrap;
+}
+.media button.fit,
+.media button.zoom {
+	display: block;
+	cursor: zoom-in;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: none;
+}
+.fit img,
+.canvas video {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+	display: block;
+}
+.media button.zoom {
+	height: auto;
+	width: max-content;
+	max-width: none;
+	cursor: zoom-out;
+}
+.zoom img {
+	display: block;
+	width: auto;
+	height: auto;
+	max-width: none;
+}
+.actions {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	background: #16191cbb;
+	border-radius: 8px;
+}
+.actions output {
+	color: white;
+	padding: 7px;
+}
+.media:has(video) .actions {
+	bottom: auto;
+	top: 8px;
+}
+@container (max-width: 650px) {
+	.albums {
+		position: absolute;
+		z-index: 2;
+		top: 45px;
+		bottom: 0;
+		left: 0;
+		width: min(72%, 255px);
+		box-shadow: 8px 10px 22px #0002;
+	}
+	.shell :is(header, nav),
+	.tools,
+	.stats {
+		padding-inline: 7px;
+	}
+	.shell header {
+		gap: 2px;
+	}
+	.shell header strong {
+		margin-right: 3px;
+	}
+	.shell .quiet {
+		font-size: 11px;
+		padding-inline: 4px;
+	}
+	.shell nav strong {
+		max-width: 36%;
+	}
+	.scroll {
+		padding: 6px;
+	}
+	.shell .tabs button {
+		padding-inline: 8px;
+	}
+	.stage aside {
+		position: absolute;
+		bottom: 0;
+		max-height: 52%;
+		width: 100%;
+		border-top: 1px solid var(--line);
+	}
+	.viewer header strong {
+		max-width: 32%;
+	}
+	.viewer footer {
+		gap: 3px;
+	}
+	.rows small:first-of-type {
+		display: none;
+	}
+}

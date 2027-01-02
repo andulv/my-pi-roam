@@ -1,0 +1,377 @@
+"""One sequential stdin/stdout worker per iCloud thing. Never log requests."""
+
+import base64
+import hashlib
+import json
+import logging
+import os
+import secrets
+import shutil
+import sys
+from collections import OrderedDict
+from copy import copy
+from datetime import date, timedelta
+from io import BytesIO
+from itertools import islice
+from pathlib import Path
+from time import monotonic
+from zipfile import ZipFile
+
+from pyicloud import PyiCloudService
+from pyicloud.services.photos.service import (
+    _ASSET_DATE_LIST_TYPES,
+    DirectionEnum,
+    PhotoAlbumFolder,
+    SmartPhotoAlbum,
+    record_field_value,
+)
+
+logging.disable(logging.CRITICAL)
+os.umask(0o077)
+CHUNK = 384 * 1024
+LIMIT = 64 * 1024 * 1024
+
+
+class Cloud:
+    def __init__(self, root):
+        self.root = root
+        self.account = root / "account"
+        self.objects = OrderedDict()
+        self.thumbs = OrderedDict()
+        self.api = self.challenge = None
+        self.transfers = OrderedDict()
+        self.streams = {}
+        self.albums = {}
+
+    def remember(self, obj):
+        key = secrets.token_hex(12)
+        self.objects[key] = obj
+        if len(self.objects) > 6000:
+            self.objects.popitem(last=False)
+        return key
+
+    def client(self, email, password=None):
+        return PyiCloudService(
+            email,
+            password,
+            cookie_directory=str(self.root / "session"),
+            authenticate=password is not None,
+            refresh_interval=None,
+            with_family=False,
+        )
+
+    def connect(self, api):
+        if api.requires_2sa or api.requires_2fa:
+            return {
+                "state": "login",
+                "error": "Additional verification required. Sign in again.",
+            }
+        self.api = api
+        self.account.write_text(api._apple_id)
+        return {"state": "ready"}
+
+    def request(self, q):
+        op = q["op"]
+        if op in ("login", "disconnect"):
+            self.__init__(self.root)
+            if self.root.exists():
+                shutil.rmtree(self.root)
+            if op == "disconnect":
+                return {"state": "login"}
+            self.root.mkdir(parents=True, mode=0o700)
+            api = self.client(q["email"].strip(), q["secret"])
+            api._password_raw = None
+            if api.requires_2fa:
+                if api.security_key_names or not api.request_2fa_code():
+                    return {
+                        "state": "login",
+                        "error": "Unable to request a verification code.",
+                    }
+                self.challenge = api
+                return {"state": "code"}
+            return self.connect(api)
+        if op == "verify":
+            api, self.challenge = self.challenge, None
+            if not api or not api.validate_2fa_code(q["secret"].strip()):
+                return {
+                    "state": "login",
+                    "error": "Verification failed. Sign in again.",
+                }
+            return self.connect(api)
+        if not self.api:
+            if self.challenge:
+                return {"state": "code"}
+            if not self.account.exists():
+                return {"state": "login"}
+            api = self.client(self.account.read_text())
+            if not api._try_reuse_cached_session(False, False):
+                return {"state": "login", "error": "Session expired. Sign in again."}
+            api._update_state()
+            self.api = api
+        if op == "status":
+            return {"state": "ready"}
+        key = q.get("key", "")
+        if op == "drive":
+            folder = self.objects[key] if key else self.api.drive.root
+            nodes = folder.get_children(force=bool(q.get("refresh")))
+            rows = [
+                {
+                    "key": self.remember(n),
+                    "name": n.name,
+                    "folder": n.type in ("folder", "app_library", "app-library"),
+                    "size": n.size,
+                    "date": str(n.date_modified or "")[:16],
+                }
+                for n in nodes
+            ]
+            return {
+                "rows": sorted(
+                    rows, key=lambda r: (not r["folder"], r["name"].casefold())
+                )
+            }
+        if op == "albums":
+            photos = self.api.photos
+            albums = (
+                photos._get_root_library().refresh_albums()
+                if q.get("refresh")
+                else photos.albums
+            )
+            updated = {}
+            rows = []
+            for album in albums:
+                if isinstance(album, PhotoAlbumFolder) or album is photos.all:
+                    continue
+                token = "album-" + hashlib.sha256(album.id.encode()).hexdigest()[:24]
+                updated[token] = album
+                rows.append(
+                    {
+                        "key": token,
+                        "name": album.fullname or album.name,
+                        "smart": isinstance(album, SmartPhotoAlbum),
+                        "dated": album._list_type in _ASSET_DATE_LIST_TYPES,
+                    }
+                )
+            self.albums = updated
+            return {"rows": rows}
+        if op in ("photos", "next", "browse"):
+            total = None
+            if op == "next":
+                it = self.objects[key]
+            else:
+                album = copy(self.albums[key] if key else self.api.photos.all)
+                order = q.get("order")
+                if order in ("asc", "desc"):
+                    album._direction = (
+                        DirectionEnum.ASCENDING
+                        if order == "asc"
+                        else DirectionEnum.DESCENDING
+                    )
+                if q.get("start") or q.get("end"):
+                    start = date.fromisoformat(q["start"]) if q.get("start") else None
+                    end = (
+                        date.fromisoformat(q["end"]) + timedelta(days=1)
+                        if q.get("end")
+                        else None
+                    )
+                    if album._list_type not in _ASSET_DATE_LIST_TYPES:
+                        return {"error": "Date ranges are unavailable for this album."}
+                    it = album.photos_between(start, end)
+                else:
+                    it = iter(album)
+            rows = [self.photo(a) for a in islice(it, 48)]
+            if op != "next" and not (q.get("start") or q.get("end")):
+                try:
+                    total = len(album) or None
+                except Exception:  # noqa: BLE001 - counts are optional
+                    total = None
+            more = len(rows) == 48 and total != 48
+            return {
+                "rows": rows,
+                "total": total,
+                "more": self.remember(it) if more else "",
+            }
+        if op == "stream":
+            for token, (stamp, gen) in list(self.streams.items()):
+                if monotonic() - stamp > 90:
+                    gen.close()
+                    del self.streams[token]
+            if len(self.streams) >= 6:
+                return {"error": "Too many downloads in progress."}
+            items = [self.objects[k] for k in q["keys"]]
+            token = secrets.token_hex(16)
+            single = len(items) == 1
+            video = q.get("video", False)
+            filename = self.filename(items[0]) if single else "iCloud.zip"
+            if video:
+                filename = Path(filename).stem + ".mov"
+            gen = self.original(items[0], video) if single else self.archive(items)
+            self.streams[token] = (monotonic(), gen)
+            return {"key": token, "name": filename}
+        if op == "pull":
+            _, gen = self.streams.pop(key)
+            data = next(gen, b"")
+            if data:
+                self.streams[key] = (monotonic(), gen)
+            return {"data": base64.b64encode(data).decode()}
+        if op == "chunk":
+            data = self.transfers.pop(key)
+        elif op in ("thumb", "preview", "download", "poster", "play", "full"):
+            item = self.objects[key]
+            if op in ("poster", "thumb") and not hasattr(item, "download"):
+                return {"error": "No thumbnail"}
+            if hasattr(item, "download"):
+                movie = item.item_type == "movie"
+                thumb = ["thumb_image", "medium_image"] if movie else ["thumb"]
+                variants = {
+                    "thumb": thumb,
+                    "poster": thumb,
+                    "preview": (["medium_image"] if movie else ["medium"]) + thumb,
+                    "download": ["original"],
+                    "full": ["original"],
+                    "play": ["medium", "thumb", "original"]
+                    if movie
+                    else ["medium_video", "thumb_video", "original_video"],
+                }[op]
+                version = next((v for v in variants if item.download_url(v)), None)
+                if not version:
+                    return {
+                        "error": "Preview unavailable. Download the original instead."
+                    }
+                if op == "poster":
+                    return {"url": item.download_url(version)}
+                if (getattr(item.resources[version], "size", None) or 0) > LIMIT:
+                    return {
+                        "error": "Preview exceeds 64 MiB. Download the original instead."
+                    }
+                cache = str(item.id)
+                if op == "thumb" and cache in self.thumbs:
+                    data = self.thumbs[cache]
+                else:
+                    if op in ("play", "full"):
+                        buf = BytesIO()
+                        for block in self.api.photos.private_client._client.download_asset_stream(
+                            item.download_url(version), chunk_size=CHUNK
+                        ):
+                            if buf.tell() + len(block) > LIMIT:
+                                return {
+                                    "error": "Preview exceeds 64 MiB. Download the original instead."
+                                }
+                            buf.write(block)
+                        data = buf.getvalue()
+                    else:
+                        data = item.download(version)
+                if data is None:
+                    return {"error": "Media unavailable."}
+                if op == "thumb" and len(data) < CHUNK:
+                    self.thumbs[cache] = data
+                    if len(self.thumbs) > 180:
+                        self.thumbs.popitem(last=False)
+            else:
+                if (item.size or 0) > LIMIT:
+                    return {
+                        "error": "Preview exceeds 64 MiB. Download the original instead."
+                    }
+                with item.open(stream=True) as response:
+                    response.raise_for_status()
+                    data = response.raw.read(LIMIT + 1)
+            if len(data) > LIMIT:
+                return {"error": "Preview exceeds 64 MiB."}
+            key = secrets.token_hex(12)
+        else:
+            return {"error": "Unknown operation."}
+        part = data[:CHUNK]
+        if len(data) > CHUNK:
+            self.transfers[key] = memoryview(data)[CHUNK:]
+            while len(self.transfers) > 4:
+                self.transfers.popitem(last=False)
+        return {
+            "data": base64.b64encode(part).decode(),
+            "chunk": len(data) > CHUNK,
+            "key": key,
+        }
+
+    def photo(self, a):
+        def field(k):
+            return record_field_value(a.asset_record, k)
+
+        w, h = a.dimensions
+        return {
+            "key": self.remember(a),
+            "name": a.filename or "Photo",
+            "photo": True,
+            "size": a.size,
+            "date": str(a.recorded_asset_date or "")[:19],
+            "added": str(a.recorded_added_date or "")[:19],
+            "dimensions": f"{w} × {h}" if w and h else "",
+            "movie": a.item_type == "movie",
+            "live": a.is_live_photo,
+            "favorite": bool(field("isFavorite")),
+            "latitude": field("locationLatitude"),
+            "longitude": field("locationLongitude"),
+        }
+
+    @staticmethod
+    def filename(item):
+        name = item.filename if hasattr(item, "download") else item.name
+        return (
+            Path((name or "Original").replace(chr(92), "/")).name.strip(". ")
+            or "Original"
+        )
+
+    def original(self, item, video=False):
+        if hasattr(item, "download"):
+            url = item.download_url("original_video" if video else "original")
+            if not url:
+                raise ValueError("No original")
+            yield from self.api.photos.private_client._client.download_asset_stream(
+                url, chunk_size=CHUNK
+            )
+        else:
+            with item.open(stream=True) as response:
+                response.raise_for_status()
+                yield from response.iter_content(CHUNK)
+
+    def archive(self, items):
+        # Non-seekable ZIP output: only one block of each original lives in memory.
+        buf = BytesIO()
+
+        class Sink:
+            write = buf.write
+
+            def flush(self):
+                pass
+
+        def drain():
+            data = buf.getvalue()
+            buf.seek(0)
+            buf.truncate()
+            return data
+
+        with ZipFile(Sink(), "w") as z:
+            for n, item in enumerate(items, 1):
+                with z.open(
+                    f"{n:03} - {self.filename(item)}", "w", force_zip64=True
+                ) as f:
+                    for block in self.original(item):
+                        f.write(block)
+                        yield drain()
+        yield drain()
+
+
+if __name__ == "__main__":
+    cloud = Cloud(Path(sys.argv[1]))
+    for line in sys.stdin:
+        try:
+            result = cloud.request(json.loads(line))
+        except KeyError:
+            result = {
+                "error": "Item no longer available. Refresh the listing and retry."
+            }
+        except Exception as e:  # noqa: BLE001 - return only safe exception names over IPC
+            result = {
+                "error": "iCloud: " + type(e).__name__ + ". Try again or reconnect."
+            }
+            if not cloud.api:
+                result["state"] = "login"
+        line = None
+        print(json.dumps(result, default=str), flush=True)
