@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import s from "./cloud.module.css";
-import { type Ask, bytes, type Item, kind, type Thumbs } from "./library.tsx";
+import { type Ask, bytes, type Item, kind } from "./items.ts";
+import type { Thumbs } from "./photos.tsx";
 
 type Props = {
 	item: Item;

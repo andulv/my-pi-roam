@@ -2,7 +2,7 @@ import { ArrowBackIcon, RefreshIcon, SettingsIcon } from "@earendil-works/pi-roa
 import { Fragment, useEffect, useState } from "react";
 import s from "./cloud.module.css";
 import type { ExtraRequest } from "./contract.ts";
-import { bytes, type Item } from "./library.tsx";
+import { bytes, type Item } from "./items.ts";
 
 const titles = {
 	photos: "Photos",

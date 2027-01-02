@@ -7,7 +7,7 @@ import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import s from "./cloud.module.css";
-import type { Ask, Item } from "./library.tsx";
+import type { Ask, Item } from "./items.ts";
 
 type Props = { workspace: WorkspaceId; ask: Ask; items: Item[]; close: () => void; opened: () => void };
 export function Save(props: Props) {

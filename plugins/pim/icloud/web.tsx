@@ -3,7 +3,8 @@ import { type ThingViewProps, thingPage, useAction } from "@earendil-works/pi-ro
 import { useCallback, useEffect, useState } from "react";
 import s from "./cloud.module.css";
 import { Account, Browser, messages, type Request } from "./contract.ts";
-import { type Ask, Library, type Query, type Result } from "./library.tsx";
+import type { Ask, Query, Result } from "./items.ts";
+import { Library } from "./library.tsx";
 
 import type { Extra } from "./services.tsx";
 
