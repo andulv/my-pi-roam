@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 export class MailError extends Error {}
@@ -83,8 +82,6 @@ export function imapFailure(stderr: string, { provider, mode }: ImapContext = { 
 }
 export type Options = {
 	imap?: ImapContext;
-	stream?: (chunk: Buffer) => void;
-	terminal?: boolean;
 	input?: string;
 	secret?: Uint8Array;
 	signal?: AbortSignal;
@@ -103,32 +100,11 @@ export function execute(root: string, tool: "notmuch" | "mbsync", args: string[]
 		MANWIDTH: "120",
 		PAGER: "cat",
 	};
-	// mbsync only prints live counters to a terminal. util-linux script discards the
-	// transcript and returns the real exit status. Keep credentials on fd 3 and
-	// diagnostics on a separate pipe (fd 4), never mixed with the counters.
-	const tty =
-		sync &&
-		options.terminal &&
-		process.platform === "linux" &&
-		existsSync("/usr/bin/script") &&
-		existsSync("/dev/ptmx");
-	if (tty) {
-		env.SHELL = "/bin/sh";
-		env.COLUMNS = "200";
-		// No executable path or argument is interpolated into shell source.
-		const command = [exe, ...args]
-			.map((arg, i) => {
-				env[`COMMAND_${i}`] = arg;
-				return `"$COMMAND_${i}"`;
-			})
-			.join(" ");
-		args = ["-qefc", `exec ${command} 2>&4`, "/dev/null"];
-	}
 	return new Promise<Buffer>((resolve, reject) => {
-		const proc = spawn(tty ? "/usr/bin/script" : exe, args, {
+		const proc = spawn(exe, args, {
 			cwd: root,
 			env,
-			stdio: ["pipe", "pipe", "pipe", options.secret ? "pipe" : "ignore", tty ? "pipe" : "ignore"],
+			stdio: ["pipe", sync ? "ignore" : "pipe", "pipe", options.secret ? "pipe" : "ignore"],
 			signal: options.signal,
 			timeout: options.timeout ?? 30000,
 			killSignal: "SIGKILL",
@@ -137,22 +113,16 @@ export function execute(root: string, tool: "notmuch" | "mbsync", args: string[]
 			stderr = "",
 			tooLarge = false;
 		const chunks: Buffer[] = [];
-		proc.stdout!.on("data", (chunk: Buffer) => {
-			if (options.stream) {
-				options.stream(chunk);
-				return;
-			}
+		proc.stdout?.on("data", (chunk: Buffer) => {
 			size += chunk.length;
 			if (size > (options.limit ?? 1048576)) {
 				tooLarge = true;
 				proc.kill("SIGKILL");
 			} else chunks.push(chunk);
 		});
-		const diagnostic = (chunk: Buffer) => {
+		proc.stderr!.on("data", (chunk: Buffer) => {
 			if (stderr.length < 4096) stderr += chunk.toString();
-		};
-		proc.stderr!.on("data", diagnostic);
-		if (tty) proc.stdio[4]!.on("data", diagnostic);
+		});
 		proc.on("error", (e) =>
 			reject(
 				new MailError(

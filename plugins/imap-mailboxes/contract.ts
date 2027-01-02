@@ -38,7 +38,6 @@ const Transfer = obj({
 	boxes: int(),
 	stage: oneOf("Checking folders", "Updating flags", "Uploading", "Downloading", "Finishing sync"),
 });
-export type Transfer = Static<typeof Transfer>;
 const Progress = obj({
 	transfer: opt(Transfer),
 	seconds: int(),
@@ -49,7 +48,6 @@ const Progress = obj({
 	processed: int(),
 	total: int(),
 });
-export type Progress = Static<typeof Progress>;
 export const Change = obj({
 	action: oneOf("move", "trash", "create_folder", "read"),
 	from: str(),
@@ -70,7 +68,6 @@ export const EditResult = obj({
 export type EditResult = Static<typeof EditResult>;
 export const Summary = obj({
 	agentDrafts: opt(bool()),
-	progress: opt(Progress),
 	organizing: bool(),
 	trashFolder: str(),
 	pending: int(),

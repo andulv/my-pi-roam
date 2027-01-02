@@ -28,7 +28,6 @@ import { clientId, renew, serveMicrosoft } from "./microsoft-server.ts";
 import { createFolder, moveMessages, requireFolder } from "./organize.ts";
 import { mailPlugin } from "./plugin.ts";
 import { gmailRetryMinutes, MailError, problem } from "./process.ts";
-import { ImportProgress } from "./progress.ts";
 import { readerStyle } from "./reader-style.ts";
 import * as smtp from "./smtp.ts";
 import { checkSending, deliver } from "./submission.ts";
@@ -112,10 +111,7 @@ export default defineFacet((host) => {
 			bytes.fill(0);
 		}
 	}
-	const jobs = new Map<
-		string,
-		{ phase: string; progress: ImportProgress; abort: AbortController; done: Promise<void> }
-	>();
+	const jobs = new Map<string, { phase: string; started: string; abort: AbortController; done: Promise<void> }>();
 	const editing = new Set<string>();
 	const draftVersions = new Map<ThingId, number>();
 	let base = "";
@@ -180,7 +176,7 @@ export default defineFacet((host) => {
 				const root = rootOf(id);
 				const job = {
 					phase: "Connecting",
-					progress: new ImportProgress(),
+					started: new Date().toISOString(),
 					abort: new AbortController(),
 					done: Promise.resolve(),
 				};
@@ -188,7 +184,7 @@ export default defineFacet((host) => {
 				const signal = AbortSignal.any([job.abort.signal, ...(ctx.abortSignal ? [ctx.abortSignal] : [])]);
 				job.done = (async () => {
 					const previous = await history(root);
-					const next: History = { ...previous, attempt: new Date().toISOString(), error: "" };
+					const next: History = { ...previous, attempt: job.started, error: "" };
 					let gmailAccount = false;
 					try {
 						// Read after taking the job lock; a reconnect may have replaced the vault reference since scheduling.
@@ -197,9 +193,7 @@ export default defineFacet((host) => {
 						gmailAccount = isGmail(config);
 						await prepare(root, !!config.organize || !!config.draftFolder);
 						let publicationError = "";
-						const phase = config.organize ? "Syncing" : "Downloading";
-						job.phase = phase;
-						const counters = previous.changes?.length ? job.progress.counters : undefined;
+						job.phase = config.organize ? "Syncing" : "Downloading";
 						await authenticated(
 							id,
 							config,
@@ -208,7 +202,7 @@ export default defineFacet((host) => {
 							async (bytes) => {
 								if (config.organize && (await interruptedMove(root)))
 									await changeFolder(root, config, bytes, signal);
-								await synchronize(root, config, bytes, signal, counters);
+								await synchronize(root, config, bytes, signal);
 								if (config.draftFolder) {
 									job.phase = "Syncing drafts";
 									try {
@@ -223,9 +217,7 @@ export default defineFacet((host) => {
 							job,
 						);
 						job.phase = "Indexing";
-						if (!previous.last) await job.progress.measure(root, true);
-						job.progress.indexing();
-						await index(root, signal, !previous.last || counters ? job.progress.update : undefined);
+						await index(root, signal);
 						next.last = new Date().toISOString();
 						next.error = publicationError;
 						delete next.reconnect;
@@ -502,7 +494,6 @@ export default defineFacet((host) => {
 					// Never pair pre-sync history with a just-finished job's idle phase.
 					const job = jobs.get(thing);
 					const state = await history(root());
-					if (job && !state.last && job.phase === "Downloading") await job.progress.measure(root());
 					return {
 						app: app.thing.value,
 						microsoft: !!config?.microsoft,
@@ -515,7 +506,7 @@ export default defineFacet((host) => {
 						email: config?.email ?? "",
 						minutes: config?.minutes ?? 5,
 						last: state.last,
-						attempt: state.attempt,
+						attempt: job && !state.last ? job.started : state.attempt,
 						error: state.error,
 						organizing: !!config?.organize,
 						draftFolder: config?.draftFolder,
@@ -531,7 +522,6 @@ export default defineFacet((host) => {
 						available: !!state.last,
 						syncSoon: upcoming.has(thing),
 						phase: job?.phase ?? (editing.has(thing) ? "Updating" : ""),
-						...(job ? { progress: job.progress.snapshot() } : {}),
 					};
 				},
 				setDrafts: ({ draftFolder }, ctx) =>

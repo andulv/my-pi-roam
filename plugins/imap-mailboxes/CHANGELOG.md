@@ -6,7 +6,7 @@ Use the native mailbox tab icon without storing mailbox IDs or injecting styles.
 
 Resume the current folder, search, results page, preview, scroll positions and tab layout when returning to a mailbox within the same page. Remember grouping and list/split preferences across reloads. Pause UI polling and the read timer while the mailbox tab is hidden.
 
-Group Connection and Sending under Account settings. Show saved settings as compact rows and expand only the controls and help you need. Keep Sending open after Microsoft authorization without enabling it automatically.
+Choose the provider and sign-in method in one step. Expand a settings row to edit it. Keep Sending open after Microsoft authorization without enabling it automatically.
 
 Allow Contacts sign-in in the creation dialog for people who can make an address book. Renewals still require management access to the created book.
 
@@ -42,8 +42,6 @@ Drag individual messages or checked batches to folders, including nested and unp
 
 Add a resizable folder sidebar, individual and global collapse controls, and keyboard navigation shared with the dropdown. Align selection controls with the list, distinguish unread senders, and replace the emoji attachment marker with a paperclip icon.
 
-Show live mbsync counters during pending edits, an estimated upload percentage, and elapsed and idle time in the sync panel. Include progress in the mailbox status tool.
-
 Move New folder to the top of the folder list. Give the sidebar its own toolbar pushpin in panes wider than 720 px. Opening the folder dropdown no longer unpins the sidebar.
 
 Show the filtered message or thread total in the list footer and add first and last page buttons.
@@ -54,7 +52,7 @@ Sync automatically after a short pause in organizing, unless the account is manu
 
 Add per-mailbox, opt-in organizing for Editors and Admins. Create folders, move selected messages or move to a configured Trash through the reader or agent tools. Show pending local edits until refresh and indexing succeed. Detect rejected IMAP commands even when mbsync exits successfully. Existing connections remain pull-only until enabled.
 
-Show live first-sync message and folder counts, elapsed time, slow activity and separate search indexing progress. Report the failed stage and recovery steps without showing private server output.
+Show sync stage, elapsed time during first sync and pending edits without scanning mail or parsing terminal output. Report the failed stage and recovery steps without showing private server output.
 
 Check new Microsoft app credentials with an OpenID-only sign-in before saving, flag pasted IDs and masked values as you type, and explain redirect, consent and sign-in errors. Check new IMAP passwords with a folder listing before storing them. Failed validation keeps the previous credential.
 

@@ -23,7 +23,7 @@ export function useMailboxStatus(held: Held) {
 	}, [read, overlap]);
 	const syncing = !!status?.phase && status.phase !== "Updating";
 	const idle = status?.agentDrafts ? 3000 : 15000;
-	const interval = status?.syncSoon || (syncing && status.changes.length) ? 600 : status?.phase ? 1800 : idle;
+	const interval = status?.syncSoon || status?.phase ? 2000 : idle;
 	useEffect(() => {
 		// Pause only the UI timer. Server sync and draft saves have their own lifetimes.
 		if (!shown) return;

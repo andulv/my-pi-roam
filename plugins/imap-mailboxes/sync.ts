@@ -3,7 +3,6 @@ import { join } from "node:path";
 import type { Binding } from "catherder-google-auth/server";
 import type { Change, Sending } from "./contract.ts";
 import { execute, type ImapContext, MailError } from "./process.ts";
-import { indexCounter } from "./progress.ts";
 import { googleAppPassword } from "./validation.ts";
 export type Account = {
 	host: string;
@@ -196,29 +195,20 @@ export async function checkLogin(
 		signal,
 		imap: { provider: imapProvider(account), mode: "login" },
 		timeout: 30000,
-		stream: () => {},
 	});
 }
-export async function synchronize(
-	root: string,
-	account: Account,
-	secret: Uint8Array,
-	signal: AbortSignal,
-	counters?: (chunk: Buffer) => void,
-) {
+export async function synchronize(root: string, account: Account, secret: Uint8Array, signal: AbortSignal) {
 	await writeFile(join(root, ".mbsyncrc"), syncConfig(account), { mode: 0o600 });
-	await execute(root, "mbsync", [...(counters ? [] : ["-q"]), "-c", ".mbsyncrc", "pull"], {
-		...(counters && { terminal: true, stream: counters }),
+	await execute(root, "mbsync", ["-q", "-c", ".mbsyncrc", "pull"], {
 		secret,
 		signal,
 		imap: { provider: imapProvider(account), mode: account.minutes ? "automatic" : "manual" },
 		timeout: 3600000,
 	});
 }
-export async function index(root: string, signal?: AbortSignal, report?: (done: number, total: number) => void) {
-	await execute(root, "notmuch", ["new", "--no-hooks", report ? "--verbose" : "--quiet"], {
+export async function index(root: string, signal?: AbortSignal) {
+	await execute(root, "notmuch", ["new", "--no-hooks", "--quiet"], {
 		signal,
 		timeout: 1800000,
-		...(report ? { stream: indexCounter(report) } : {}),
 	});
 }

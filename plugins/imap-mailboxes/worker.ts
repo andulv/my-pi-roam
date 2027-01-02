@@ -68,17 +68,16 @@ export default defineFacet((_host, self) => {
 			defineTool({
 				name: "status",
 				description:
-					"Last successful sync, current phase, elapsed and quiet seconds, transfer counters, pending change count, error, agent drafting and organizing settings. Counters describe this run, not confirmed delivery.",
+					"Last successful sync, current phase, pending edits, error, agent drafting and organizing settings.",
 				parameters: obj({ mailbox }),
 				structuredOutputSchema: Summary,
 				execute: async ({ mailbox }, _api, context) =>
 					answered(
 						await chord(async (ctx) => {
-							const { organizing, agentDrafts, trashFolder, changes, phase, last, error, progress } = await (
+							const { organizing, agentDrafts, trashFolder, changes, phase, last, error } = await (
 								await getThingWith(Mailbox, mailbox, "read", ctx)
 							).status({}, ctx);
 							return {
-								...(progress && { progress }),
 								agentDrafts: !!agentDrafts,
 								organizing,
 								trashFolder,

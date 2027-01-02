@@ -12,12 +12,12 @@ Choose **Settings → + New → Mailbox**, name it and open it. A human administ
 | [Gmail](#gmail) | Choose a Google registration or an app password. |
 | [Microsoft](#microsoft-365-and-outlookcom) | Sign in after the Pi administrator sets up the Global app. |
 
-**Settings → Connection** controls automatic refresh (default 5 minutes; 0 means manual). First sync downloads all matched folders, then builds the search index. Allow space for both. You can close the tab. **Refresh** retries a failed stage without rebuilding the account. Later refreshes leave the previous index readable.
+**Settings → Connection** controls automatic refresh (default 5 minutes; 0 means manual). First sync shows the current stage and elapsed time while downloading folders and building the search index. Allow space for both. You can close the tab. **Refresh** retries a failed stage without rebuilding the account. Later refreshes leave the previous index readable.
 
 ### Gmail
 
-- **Registered application:** choose an unmarked [Google app registration](../google-auth/) and sign in. Pi uses the verified address. A client can also serve Drive view, but the grants are independent.
-- **Google app password:** enable [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification), create an [app password](https://myaccount.google.com/apppasswords) and enter the 16-character code, not your normal password. Not all accounts qualify.
+- **Gmail · Sign in with Google:** choose an unmarked [Google app registration](../google-auth/) and sign in. Pi uses the verified address. A client can also serve Drive view, but the grants are independent.
+- **Gmail · Google app password:** enable [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification), create an [app password](https://myaccount.google.com/apppasswords) and enter the 16-character code, not your normal password. Not all accounts qualify.
 
 Both use `imap.gmail.com:993`. Google’s IMAP scope (`https://mail.google.com/`) permits full access, including deletion. Pi starts read-only. Review [deployment and data policy](../../docs/AUTH.md#deployment-decisions) before sharing Gmail data with agents or deploying beyond a private pilot.
 
@@ -87,7 +87,7 @@ These settings are independent and off by default. Saving never sends mail.
 | Setting | Who gains access |
 |---|---|
 | **Agent drafting** | **Share with agents** exposes that draft’s recipients (including Bcc), subject and editable body to **all** authorized Editor/Admin agents. Human Editors and Admins can edit or discard agent-created drafts. Stopping sharing does not retract existing model context. |
-| **Draft sync** (not Gmail) | Choose the provider’s existing Drafts folder. On normal refresh, saved edits are published as mail visible to **all mailbox readers**, including Bcc. Enabling alone does not publish untouched copies. Manual accounts require Refresh. |
+| **Draft sync** (not Gmail) | Change **Off** to the provider’s existing Drafts folder. On normal refresh, saved edits are published as mail visible to **all mailbox readers**, including Bcc. Enabling alone does not publish untouched copies. Manual accounts require Refresh. |
 
 Provider drafts remain read-only in the reader. Discarding a linked draft queues its removal on refresh. Disabling sync does not retract uploads. If another client changes the linked message, Pi stops publication. Compare the versions before discarding or saving a new draft.
 
@@ -144,7 +144,7 @@ apt-get install --no-install-recommends isync notmuch ca-certificates libsasl2-m
 
 `libsasl2-modules-kdexoauth2` supplies the XOAUTH2 SASL module for Google and Microsoft sign-in. Existing password-only installations do not need it. On Debian slim, ensure dpkg retains the Notmuch manual pages **before** installing the packages. The plugin reads help directly from `notmuch help <topic>`. Verify `mbsync --version`, `notmuch --version` and `MANPAGER=cat notmuch help search-terms` as the server user.
 
-The server uses `mbsync` and `notmuch` from `PATH` or absolute paths in `ROAM_MAIL_MBSYNC` and `ROAM_MAIL_NOTMUCH`. First import allows one hour per run and can resume. The pending-edit counters use `/usr/bin/script` and `/dev/ptmx` when available.
+The server uses `mbsync` and `notmuch` from `PATH` or absolute paths in `ROAM_MAIL_MBSYNC` and `ROAM_MAIL_NOTMUCH`. First import allows one hour per run and can resume.
 
 Persist Pi’s data directory and vault. Each `server/catherder.imap-mailboxes/<thing-id>/` holds **plaintext** mail, index, local drafts and sync state. Protect the host and backups. Never share a Maildir between sync engines. Removing the Thing permanently deletes its local data, not remote mail. Pausing sync does not remove data.
 

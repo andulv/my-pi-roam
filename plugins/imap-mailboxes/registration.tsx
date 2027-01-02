@@ -6,20 +6,6 @@ import { MicrosoftApp } from "./contract.ts";
 import s from "./mail.module.css";
 import { guid, secretProblem } from "./validation.ts";
 
-export function Callback() {
-	return (
-		<>
-			<code>{location.origin}/x/pi.auth/callback</code>
-			{location.hostname === "127.0.0.1" && (
-				<small className={s.failure}>
-					Using 127.0.0.1? If you registered localhost, reopen Pi at {`${location.protocol}//localhost`}
-					{location.port ? `:${location.port}` : ""} before signing in.
-				</small>
-			)}
-		</>
-	);
-}
-
 export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeof MicrosoftApp, readonly ["client"]>) {
 	const manage = !readOnly && held.can.manage;
 	const saved = held.data.client;
@@ -47,11 +33,11 @@ export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeo
 				<div className={s.form}>
 					<details open={!saved}>
 						<summary>Microsoft Entra setup</summary>
-						<p>Use a Web application for work, school and personal accounts. Register this exact redirect URI:</p>
-						<Callback />
+						<p>Web application · Authorized redirect URI</p>
+						<code>{location.origin}/x/pi.auth/callback</code>
 						<p>
-							Delegated permissions: openid, profile, email, offline_access and IMAP.AccessAsUser.All. Add
-							SMTP.Send only for optional sending. No Graph mail permissions are needed.
+							Delegated: openid, profile, email, offline_access, IMAP.AccessAsUser.All. Add SMTP.Send for
+							sending.
 						</p>
 					</details>
 					<label>
@@ -71,9 +57,7 @@ export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeo
 						/>
 					</label>
 					{id && !guid.test(app) && (
-						<small className={s.failure}>
-							Enter the Application (client) ID from Entra → Overview. It has 36 characters including hyphens.
-						</small>
+						<small className={s.failure}>Enter the client ID from Entra → Overview.</small>
 					)}
 					<label>
 						Client secret Value
@@ -105,10 +89,7 @@ export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeo
 							{secretError}
 						</small>
 					) : (
-						<small>
-							Copy the Value, not the Secret ID, from Certificates &amp; secrets. Pi never displays a saved
-							secret.
-						</small>
+						<small>Use the Value from Certificates &amp; secrets, not the Secret ID.</small>
 					)}
 					{changed && (
 						<label className={s.confirm}>
@@ -116,10 +97,7 @@ export function Registration({ held, readOnly, thing }: ThingSettingsProps<typeo
 							Changing the application ID requires reconnecting every Microsoft mailbox. Use the new ID.
 						</label>
 					)}
-					<p>
-						Verify with a Microsoft account before saving. This checks the app ID, secret and redirect. It does
-						not grant mailbox access. Keep this page open.
-					</p>
+					<p>Keep this page open. Verification checks the app, not mailbox access.</p>
 					{valid ? (
 						<SignInResume value="started-here">
 							<SignInForm
